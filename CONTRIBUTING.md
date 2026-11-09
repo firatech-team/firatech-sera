@@ -27,7 +27,7 @@ Başına hangi bölümü etkilediğini yazın: `backend`, `risk`, `uyari`, `dogr
 
 ## Adımlar arası veri formatları
 
-Adımlar birbirine JSON ile veri verir. Bir şemayı değiştirecekseniz önce takıma haber verin, çünkü başka birinin adımını bozabilir. Şemalar: [docs/mimari/mimari.md](docs/mimari/mimari.md#veri-formatlari)
+Adımlar birbirine JSON ile veri verir. Bir şemayı değiştirecekseniz önce takıma haber verin, çünkü başka birinin adımını bozabilir. Şemalar: [docs/mimari/mimari.md](docs/mimari/mimari.md#veri-formatları)
 
 ## Gizli bilgiler
 

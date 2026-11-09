@@ -57,7 +57,7 @@ Hangi GPIO pinlerinin kullanılacağı, kartın pin şemasına göre `firmware/s
 - Isıtıcıyı asla doğrudan kart pininden beslemeyin; her zaman MOSFET ya da röle üzerinden.
 - Isıtıcıyı tabana sabitleyin ve naylon örtüden en az 8–10 cm uzakta tutun. Altına metal bir plaka koyun.
 - Su haznesini ve hortumu elektronikten uzak, tabanın arka tarafına yerleştirin. Kart ve MOSFET'ler tabanın altında, kapalı bir kutuda dursun.
-- Yazılımdaki azami çalışma süresi ve sensör kopunca kapatma kuralları ([mimari](../mimari/mimari.md#otomatik-aksiyon-kurallari)) donanımda da bir buton ile desteklensin.
+- Yazılımdaki azami çalışma süresi ve sensör kopunca kapatma kuralları ([mimari](../mimari/mimari.md#otomatik-aksiyon-kuralları)) donanımda da bir buton ile desteklensin.
 
 ## Maket ölçüleri
 
