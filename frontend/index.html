@@ -15,10 +15,11 @@
   <aside class="yan">
     <header class="marka">
       <img src="/assets/logo/firatech_ikon.svg" alt="" class="logo">
-      <div>
+      <div class="marka-metin">
         <h1>Sera Risk Paneli</h1>
         <p id="ilce-baslik">Kumluca · don ve aşırı sıcak erken uyarı</p>
       </div>
+      <button class="ekle" id="btn-kayit" title="Çiftçi ve sera kaydet">＋ Sera</button>
     </header>
 
     <div class="sekme" role="tablist" aria-label="Olay seçimi">
@@ -35,6 +36,11 @@
 
     <section class="durum" id="durum"></section>
 
+    <section class="cizelge-kutu">
+      <div class="liste-baslik"><h2>Önümüzdeki saatler</h2><span class="soluk">yüksek riskli sera sayısı</span></div>
+      <div class="cizelge"><canvas id="cizelge"></canvas></div>
+    </section>
+
     <section class="liste-baslik">
       <h2>Seralar</h2><span id="sera-sayisi" class="soluk"></span>
     </section>
@@ -48,6 +54,12 @@
         <button id="btn-sicak" class="turuncu">☀ Sıcak senaryosu</button>
       </div>
       <p class="not">Senaryolar canlı tahmine yapay bir olay ekler; kayıtlar ve mesajlar “DEMO” olarak işaretlenir.</p>
+    </details>
+
+    <details class="esikler">
+      <summary>Ürün eşikleri ve model</summary>
+      <table id="esik-tablosu"></table>
+      <div id="model-durumu" class="model-durumu"></div>
     </details>
 
     <section class="bildirimler">
@@ -83,6 +95,35 @@
     </section>
   </main>
 </div>
+
+<div class="modal-zemin gizli" id="kayit-modal" role="dialog" aria-modal="true" aria-labelledby="kayit-baslik">
+  <form class="modal" id="kayit-formu" autocomplete="off">
+    <button type="button" class="kapat" id="kayit-kapat" aria-label="Kapat">×</button>
+    <h3 id="kayit-baslik">Çiftçi ve sera kaydı</h3>
+    <p class="soluk">Kayıttan sonra çiftçiye verilecek kodla Telegram uyarıları bağlanır.</p>
+    <div class="alanlar">
+      <label>Çiftçi adı<input name="ad" required maxlength="200" placeholder="Ad Soyad"></label>
+      <label>Telefon<input name="telefon" maxlength="30" placeholder="05xx xxx xx xx"></label>
+      <label>Sera adı<input name="sera_ad" required maxlength="200" placeholder="ör. Sahil serası"></label>
+      <label>Ürün
+        <select name="urun" required>
+          <option value="domates">Domates</option>
+          <option value="biber">Biber</option>
+          <option value="salatalik">Salatalık</option>
+        </select>
+      </label>
+      <label>Enlem<input name="enlem" required type="number" step="0.000001" min="35" max="43"></label>
+      <label>Boylam<input name="boylam" required type="number" step="0.000001" min="25" max="45"></label>
+    </div>
+    <button type="button" class="ikincil" id="btn-konum-sec">📍 Haritadan seç</button>
+    <div class="modal-alt">
+      <span class="hata" id="kayit-hata"></span>
+      <button type="submit" class="birincil">Kaydet</button>
+    </div>
+    <div class="kod-kutusu gizli" id="kod-kutusu"></div>
+  </form>
+</div>
+<div class="secim-ipucu gizli" id="secim-ipucu">Seranın yerine haritada tıklayın · <a href="#" id="secim-iptal">vazgeç</a></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/chart.umd.js"></script>

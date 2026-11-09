@@ -4,7 +4,7 @@ const SINIF = { "yüksek": "yuksek", "orta": "orta", "düşük": "dusuk" };
 const OLAY_ADI = { don: "Don", sicak: "Aşırı sıcak" };
 const GUN = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
 
-const durum = { olay: "hepsi", katmanlar: {}, secili: null, grafik: null, veri: null };
+const durum = { olay: "hepsi", katmanlar: {}, secili: null, grafik: null, cizelge: null, veri: null, secimIsareti: null };
 
 const harita = L.map("harita", { zoomControl: false }).setView([36.356, 30.288], 14);
 L.control.zoom({ position: "bottomright" }).addTo(harita);
@@ -46,6 +46,7 @@ async function ozetiYukle() {
   if (o.sonraki_calisma) cipler.push(`<span class="cip">Sonraki ${saat(o.sonraki_calisma)}</span>`);
   o.veri_kaynaklari.forEach((k) => cipler.push(`<span class="cip ${k === "canli" ? "iyi" : "uyari"}">Tahmin: ${k === "canli" ? "canlı" : "önbellek"}</span>`));
   cipler.push(`<span class="cip ${o.dinamik_esik ? "iyi" : "uyari"}">Dinamik eşik ${o.dinamik_esik ? "açık" : "yok"}</span>`);
+  cipler.push(`<span class="cip ${o.model ? "iyi" : ""}">ML modeli ${o.model ? "açık" : "yok"}</span>`);
   if (o.temsili_esik) cipler.push(`<span class="cip uyari">Temsili ürün eşiği</span>`);
   cipler.push(`<span class="cip ${o.bildirim_modu === "gercek" ? "iyi" : ""}">Telegram: ${o.bildirim_modu === "gercek" ? "aktif" : "kuru çalışma"}</span>`);
   $("durum").innerHTML = cipler.join("");
@@ -188,10 +189,109 @@ $("btn-hesapla").addEventListener("click", () => hesapla());
 $("btn-don").addEventListener("click", () => hesapla("don"));
 $("btn-sicak").addEventListener("click", () => hesapla("sicak"));
 
+/* ---------------- bölge zaman çizelgesi ---------------- */
+async function cizelgeYukle() {
+  const z = await api("/api/zaman-cizelgesi");
+  const olaylar = durum.olay === "hepsi" ? ["don", "sicak"] : [durum.olay];
+  const renk = { don: "#2f6fd6", sicak: "#e0662b" };
+  if (durum.cizelge) durum.cizelge.destroy();
+  durum.cizelge = new Chart($("cizelge"), {
+    type: "bar",
+    data: {
+      labels: z.map((h) => gunSaat(h.saat)),
+      datasets: olaylar.map((o) => ({
+        label: OLAY_ADI[o], data: z.map((h) => h[o]), backgroundColor: renk[o], borderRadius: 2,
+        barPercentage: 1, categoryPercentage: 1, stack: "s",
+      })),
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.raw} sera` } } },
+      scales: {
+        x: { stacked: true, ticks: { maxTicksLimit: 4, font: { size: 10 }, maxRotation: 0 }, grid: { display: false } },
+        y: { stacked: true, beginAtZero: true, ticks: { precision: 0, maxTicksLimit: 3, font: { size: 10 } }, grid: { color: "#eef1ed" } },
+      },
+    },
+  });
+}
+
+/* ---------------- ürün eşikleri ve model ---------------- */
+async function esikleriYukle() {
+  const [urunler, model] = await Promise.all([api("/api/urunler"), api("/api/model")]);
+  $("esik-tablosu").innerHTML = `<tr><th>Ürün</th><th>Don</th><th>Aşırı sıcak</th><th>Kaynak</th></tr>` +
+    urunler.map((u) => `<tr><td>${kacis(u.ad)}</td><td class="sayi">${u.don_esik_c}°C</td><td class="sayi">${u.sicak_esik_c}°C</td>
+      <td>${u.temsili ? '<span class="etiket">temsili</span>' : `<span class="etiket iyi">${kacis(u.kaynak)}</span>`}</td></tr>`).join("");
+  const satir = (o) => {
+    const m = model[o];
+    if (!m) return `<div>${OLAY_ADI[o]}: <b>model yok</b> — skor ürün eşiği ve dinamik eşikle hesaplanıyor.</div>`;
+    const k = m.metrikler;
+    return `<div>${OLAY_ADI[o]}: <b>${kacis(m.algoritma)}</b> · PR-AUC ${k.pr_auc} (rastgeleye göre ${k.kazanc}×) · veri: ${kacis(m.egitim.kaynak)}</div>`;
+  };
+  $("model-durumu").innerHTML = satir("don") + satir("sicak");
+}
+
+/* ---------------- kayıt formu ---------------- */
+const form = $("kayit-formu");
+function kayitAc() {
+  form.reset(); $("kayit-hata").textContent = ""; $("kod-kutusu").classList.add("gizli");
+  form.querySelector("button[type=submit]").disabled = false;
+  const m = harita.getCenter();
+  form.enlem.value = m.lat.toFixed(6); form.boylam.value = m.lng.toFixed(6);
+  $("kayit-modal").classList.remove("gizli");
+  form.ad.focus();
+}
+function kayitKapat() {
+  $("kayit-modal").classList.add("gizli");
+  if (durum.secimIsareti) { harita.removeLayer(durum.secimIsareti); durum.secimIsareti = null; }
+}
+function secimBitir() { document.body.classList.remove("secim-modu"); $("secim-ipucu").classList.add("gizli"); }
+$("btn-kayit").addEventListener("click", kayitAc);
+$("kayit-kapat").addEventListener("click", kayitKapat);
+$("kayit-modal").addEventListener("click", (e) => { if (e.target.id === "kayit-modal") kayitKapat(); });
+$("btn-konum-sec").addEventListener("click", () => {
+  $("kayit-modal").classList.add("gizli");
+  document.body.classList.add("secim-modu");
+  $("secim-ipucu").classList.remove("gizli");
+});
+$("secim-iptal").addEventListener("click", (e) => { e.preventDefault(); secimBitir(); $("kayit-modal").classList.remove("gizli"); });
+harita.on("click", (e) => {
+  if (!document.body.classList.contains("secim-modu")) return;
+  form.enlem.value = e.latlng.lat.toFixed(6); form.boylam.value = e.latlng.lng.toFixed(6);
+  if (durum.secimIsareti) harita.removeLayer(durum.secimIsareti);
+  durum.secimIsareti = L.circleMarker(e.latlng, { radius: 9, color: "#1f6b45", weight: 3, fillColor: "#fff", fillOpacity: 1 }).addTo(harita);
+  secimBitir();
+  $("kayit-modal").classList.remove("gizli");
+});
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(form), dugme = form.querySelector("button[type=submit]");
+  dugme.disabled = true; $("kayit-hata").textContent = "";
+  try {
+    const r = await fetch("/api/register-farmer", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ad: f.get("ad"), telefon: f.get("telefon") || null,
+        seralar: [{ ad: f.get("sera_ad"), urun: f.get("urun"), enlem: +f.get("enlem"), boylam: +f.get("boylam") }],
+      }),
+    });
+    const v = await r.json();
+    if (!r.ok) throw new Error(Array.isArray(v.detail) ? v.detail.map((d) => d.msg).join(", ") : v.detail);
+    $("kod-kutusu").innerHTML = `Kayıt tamam. Çiftçiye bu kodu verin:<div class="kod">${kacis(v.kayit_kodu)}</div>
+      Telegram'da botu açıp <code>/start ${kacis(v.kayit_kodu)}</code> yazınca uyarılar başlar.`;
+    $("kod-kutusu").classList.remove("gizli");
+    await yenile();
+  } catch (err) {
+    $("kayit-hata").textContent = "Kaydedilemedi: " + err.message;
+    dugme.disabled = false;
+  }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { secimBitir(); kayitKapat(); } });
+
 async function yenile(ilk = false) {
-  try { await haritayiYukle(ilk); await ozetiYukle(); }
+  try { await haritayiYukle(ilk); await Promise.all([ozetiYukle(), cizelgeYukle()]); }
   catch (e) { console.error(e); $("durum").innerHTML = `<span class="cip uyari">Servise ulaşılamadı: ${kacis(e.message)}</span>`; }
 }
+esikleriYukle().catch(console.error);
 yenile(true).then(() => {
   const m = location.hash.match(/sera=(\d+)/);  // paylaşılabilir bağlantı: /panel/#sera=3
   if (m) seraSec(+m[1], true);

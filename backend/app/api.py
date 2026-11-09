@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, text
 
 from . import bildirim, db, hesaplama, zamanlayici
+from .model import cikarim
 from .ayar import AYAR, URUN_ADLARI, urun_tablosu
 
 
@@ -19,12 +21,13 @@ def _veritabani_gerekli():
         raise HTTPException(503, "Veritabanı tanımlı değil (DATABASE_URL)")
 
 
+log = logging.getLogger("firatech.api")
 router = APIRouter(prefix="/api", tags=["api"], dependencies=[Depends(_veritabani_gerekli)])
 
 SON_RISK_SQL = text("""
     SELECT DISTINCT ON (sera_id, olay)
            sera_id, olay, en_yuksek_skor, seviye, pencereler, hesaplama_zamani,
-           temsili_esik, senaryo, veri_kaynagi, esik_c, dinamik_esik_var
+           temsili_esik, senaryo, veri_kaynagi, esik_c, dinamik_esik_var, model_var
     FROM risk_kayitlari
     ORDER BY sera_id, olay, hesaplama_zamani DESC, id DESC
 """)
@@ -41,7 +44,7 @@ def _son_riskler(s) -> dict[int, dict[str, dict]]:
             "hesaplama_zamani": r["hesaplama_zamani"].isoformat(timespec="minutes"),
             "temsili_esik": r["temsili_esik"], "senaryo": r["senaryo"],
             "veri_kaynagi": r["veri_kaynagi"], "esik_c": r["esik_c"],
-            "dinamik_esik_var": r["dinamik_esik_var"],
+            "dinamik_esik_var": r["dinamik_esik_var"], "model_var": r["model_var"],
         }
     return sonuc
 
@@ -72,6 +75,12 @@ def urunler():
     return urun_tablosu()
 
 
+@router.get("/model")
+def model_durumu():
+    """Etkin modeller (don / sıcak): algoritma, test metrikleri, eğitim verisi. Model yoksa null."""
+    return cikarim.durum()
+
+
 @router.get("/ozet")
 def ozet():
     """Panel üst bilgisi: seviye sayıları, son hesaplama, bildirim modu, son bildirimler."""
@@ -84,7 +93,7 @@ def ozet():
             .join(db.Sera, db.Bildirim.sera_id == db.Sera.id)
             .order_by(db.Bildirim.id.desc()).limit(8)).all()
     sayim = {o: {"yüksek": 0, "orta": 0, "düşük": 0} for o in ("don", "sicak")}
-    zamanlar, senaryolar, kaynaklar, temsili, dinamik = [], set(), set(), False, False
+    zamanlar, senaryolar, kaynaklar, temsili, dinamik, model = [], set(), set(), False, False, False
     for olaylar in riskler.values():
         for olay, r in olaylar.items():
             sayim[olay][r["seviye"]] += 1
@@ -93,13 +102,14 @@ def ozet():
             kaynaklar.add(r["veri_kaynagi"])
             temsili |= r["temsili_esik"]
             dinamik |= r["dinamik_esik_var"]
+            model |= bool(r["model_var"])
     return {
         "ilce": AYAR["konum"]["ilce"], "sera_sayisi": sera_sayisi, "ciftci_sayisi": ciftci_sayisi,
         "seviyeler": sayim, "son_hesaplama": max(zamanlar, default=None),
         "sonraki_calisma": zamanlayici.sonraki_calisma(),
         "senaryo": next((x for x in senaryolar if x), None),
         "veri_kaynaklari": sorted(k for k in kaynaklar if k),
-        "temsili_esik": temsili, "dinamik_esik": dinamik,
+        "temsili_esik": temsili, "dinamik_esik": dinamik, "model": model,
         "bildirim_modu": "gercek" if bildirim.token() else "kuru_calisma",
         "son_bildirimler": [
             {"zaman": z.isoformat(timespec="minutes"), "olay": o, "durum": d, "mesaj": m, "sera": a}
@@ -134,6 +144,29 @@ def risk_haritasi(olay: Literal["hepsi", "don", "sicak"] = "hepsi"):
             },
         })
     return {"type": "FeatureCollection", "features": ozellikler}
+
+
+ZAMAN_SQL = text("""
+    SELECT DISTINCT ON (sera_id, olay) sera_id, olay, saatlik
+    FROM risk_kayitlari
+    ORDER BY sera_id, olay, hesaplama_zamani DESC, id DESC
+""")
+
+
+@router.get("/zaman-cizelgesi")
+def zaman_cizelgesi(esik: float = Query(0.6, ge=0, le=1)):
+    """Bölge zaman çizelgesi: her saat için skoru `esik` üstündeki sera sayısı ve en yüksek skor (don / sıcak)."""
+    saatler: dict[str, dict] = {}
+    with db.oturum() as s:
+        for r in s.execute(ZAMAN_SQL).mappings():
+            for h in r["saatlik"] or []:
+                k = saatler.setdefault(h["saat"], {"saat": h["saat"], "don": 0, "sicak": 0,
+                                                   "don_en_yuksek": 0.0, "sicak_en_yuksek": 0.0})
+                k[f"{r['olay']}_en_yuksek"] = max(k[f"{r['olay']}_en_yuksek"], h["skor"])
+                if h["skor"] >= esik:
+                    k[r["olay"]] += 1
+    simdi = hesaplama.simdi_yerel().replace(minute=0).isoformat(timespec="minutes")
+    return [v for k, v in sorted(saatler.items()) if k >= simdi]
 
 
 @router.get("/seralar/yakin")
@@ -215,8 +248,17 @@ def _sera_ekle(s, ciftci: db.Ciftci, g: SeraGirdi) -> db.Sera:
     return sera
 
 
+def _ilk_hesap(sera_idleri: list[int]) -> None:
+    """Yeni seranın riski saat başını beklemeden hesaplanır (arka planda)."""
+    if sera_idleri:
+        try:
+            hesaplama.calistir(sera_idleri=sera_idleri)
+        except Exception:
+            log.exception("ilk risk hesabı başarısız")
+
+
 @router.post("/register-farmer", status_code=201)
-def ciftci_kaydet(k: CiftciKayit):
+def ciftci_kaydet(k: CiftciKayit, arka: BackgroundTasks):
     """Çiftçi ve seralarını kaydeder. Dönen kayit_kodu ile çiftçi Telegram'da /start KOD yazar."""
     with db.oturum() as s:
         if k.kurum_id is not None and not s.get(db.Kurum, k.kurum_id):
@@ -225,19 +267,23 @@ def ciftci_kaydet(k: CiftciKayit):
         s.add(c)
         seralar = [_sera_ekle(s, c, g) for g in k.seralar]
         s.flush()
-        return {"ciftci_id": c.id, "kayit_kodu": c.kayit_kodu, "sera_idleri": [x.id for x in seralar],
-                "bot_talimati": f"Telegram'da botu açıp şunu yazın: /start {c.kayit_kodu}"}
+        idler = [x.id for x in seralar]
+    arka.add_task(_ilk_hesap, idler)
+    return {"ciftci_id": c.id, "kayit_kodu": c.kayit_kodu, "sera_idleri": idler,
+            "bot_talimati": f"Telegram'da botu açıp şunu yazın: /start {c.kayit_kodu}"}
 
 
 @router.post("/ciftciler/{ciftci_id}/seralar", status_code=201)
-def sera_kaydet(ciftci_id: int, g: SeraGirdi):
+def sera_kaydet(ciftci_id: int, g: SeraGirdi, arka: BackgroundTasks):
     with db.oturum() as s:
         c = s.get(db.Ciftci, ciftci_id)
         if not c:
             raise HTTPException(404, "Çiftçi bulunamadı")
         sera = _sera_ekle(s, c, g)
         s.flush()
-        return {"sera_id": sera.id}
+        sera_id = sera.id
+    arka.add_task(_ilk_hesap, [sera_id])
+    return {"sera_id": sera_id}
 
 
 class KurumGirdi(BaseModel):
@@ -297,4 +343,4 @@ def telegram_durum(chat_id: str, x_bot_anahtari: str | None = Header(None)):
         seralar = [{"id": x[0], "ad": x[1], "urun": URUN_ADLARI.get(x[2], x[2]), "ilce": x[3],
                     "don": riskler.get(x[0], {}).get("don"), "sicak": riskler.get(x[0], {}).get("sicak")}
                    for x in _sera_satirlari(s, c.id)]
-    return {"ciftci": c.ad, "seralar": seralar}
+    return {"ciftci": c.ad, "ciftci_id": c.id, "seralar": seralar}

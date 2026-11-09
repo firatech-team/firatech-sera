@@ -133,3 +133,43 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
   .yan { grid-row: 2; }
   .detay-govde { grid-template-columns: 1fr; }
 }
+
+/* ---------- ek: kayıt, çizelge, eşikler ---------- */
+.marka-metin { flex: 1; min-width: 0; }
+.ekle { border: 1px solid var(--marka); color: var(--marka); background: var(--marka-acik); border-radius: 9px; padding: 7px 10px; font-weight: 600; font-size: 13px; }
+.ekle:hover { background: var(--marka); color: #fff; }
+.cizelge-kutu { display: flex; flex-direction: column; gap: 6px; }
+.cizelge-kutu .liste-baslik { margin-bottom: 0; }
+.cizelge-kutu .soluk { font-size: 11.5px; }
+.cizelge { height: 96px; position: relative; }
+.esikler { border: 1px solid var(--cizgi); border-radius: 12px; padding: 10px 12px; }
+.esikler summary { font-weight: 600; cursor: pointer; font-size: 13px; }
+.esikler table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+.esikler th, .esikler td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--cizgi); }
+.esikler th { color: var(--soluk); font-weight: 500; font-size: 11.5px; }
+.esikler td.sayi { font-family: "JetBrains Mono", ui-monospace, monospace; }
+.etiket { font-size: 10.5px; padding: 2px 6px; border-radius: 99px; background: var(--orta-acik); color: #8a560a; }
+.etiket.iyi { background: var(--dusuk-acik); color: var(--dusuk); }
+.model-durumu { font-size: 12px; color: var(--soluk); margin-top: 10px; line-height: 1.5; }
+.model-durumu b { color: var(--murekkep); }
+
+.modal-zemin { position: fixed; inset: 0; background: rgba(20, 37, 28, .35); z-index: 2000; display: grid; place-items: center; padding: 16px; }
+.modal-zemin.gizli, .secim-ipucu.gizli, .kod-kutusu.gizli { display: none; }
+.modal { position: relative; background: var(--kart); border-radius: 16px; box-shadow: var(--golge); padding: 22px; width: min(520px, 100%); }
+.modal h3 { margin: 0; font-size: 18px; }
+.modal > p { margin: 4px 0 14px; font-size: 12.5px; }
+.alanlar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.alanlar label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--soluk); }
+.alanlar input, .alanlar select { font: inherit; color: var(--murekkep); border: 1px solid var(--cizgi); border-radius: 8px; padding: 8px 10px; background: #fff; }
+.alanlar input:focus, .alanlar select:focus { outline: 2px solid var(--marka-acik); border-color: var(--marka); }
+.ikincil { margin-top: 10px; border: 1px dashed var(--cizgi); background: var(--zemin); border-radius: 8px; padding: 8px 10px; width: 100%; font-weight: 500; }
+.modal-alt { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 12px; }
+.birincil { background: var(--marka); color: #fff; border: 0; border-radius: 9px; padding: 9px 18px; font-weight: 600; }
+.birincil:disabled { opacity: .6; }
+.hata { color: var(--yuksek); font-size: 12.5px; }
+.kod-kutusu { margin-top: 14px; background: var(--marka-acik); border-radius: 12px; padding: 14px; text-align: center; }
+.kod-kutusu .kod { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 26px; font-weight: 600; letter-spacing: .12em; color: var(--marka); margin: 6px 0; }
+.kod-kutusu code { background: #fff; padding: 2px 6px; border-radius: 6px; }
+.secim-ipucu { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 1500; background: var(--murekkep); color: #fff; padding: 10px 16px; border-radius: 99px; font-size: 13px; box-shadow: var(--golge); }
+.secim-ipucu a { color: #9fe0b8; }
+body.secim-modu #harita { cursor: crosshair; }
