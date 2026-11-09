@@ -40,9 +40,8 @@ if ($dockerVar) {
     Durum "api_saglik" $saglikli
     if ($saglikli) {
         Yaz "Servis ayakta; hat çalıştırılıyor"
-        try { Invoke-RestMethod -Method Post "http://localhost:8000/api/hesapla?bildir=false" -TimeoutSec 180 | ConvertTo-Json -Depth 6 | Out-File (Join-Path $Sonuc "hesapla.json") -Encoding utf8 } catch { Yaz "hesapla hatası: $_" }
-        try { Invoke-RestMethod "http://localhost:8000/api/ozet" | ConvertTo-Json -Depth 6 | Out-File (Join-Path $Sonuc "ozet.json") -Encoding utf8 } catch { Yaz "özet hatası: $_" }
-        try { Invoke-RestMethod "http://localhost:8000/api/risk-map" | ConvertTo-Json -Depth 8 | Out-File (Join-Path $Sonuc "risk_map.json") -Encoding utf8 } catch {}
+        $py = 'import json; from app import hesaplama; print(json.dumps(hesaplama.calistir(bildir=False), ensure_ascii=False, default=str))'
+        $py | docker compose exec -T backend python - 2>&1 | Out-File (Join-Path $Sonuc "hesapla.json") -Encoding utf8
         docker compose ps 2>&1 | Out-File (Join-Path $Sonuc "compose_ps.txt") -Encoding utf8
         docker compose logs --tail 80 backend 2>&1 | Out-File (Join-Path $Sonuc "backend_log.txt") -Encoding utf8
         docker compose logs --tail 30 bot 2>&1 | Out-File (Join-Path $Sonuc "bot_log.txt") -Encoding utf8

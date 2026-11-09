@@ -18,11 +18,14 @@ if (-not (Test-Path "backend\veri\kumluca.csv")) { Yaz "backend\veri\kumluca.csv
 Calistir "1/3 imaj derleniyor ve servis yeniden başlatılıyor" @("compose", "up", "-d", "--build")
 for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod "http://localhost:8000/api/saglik" -TimeoutSec 5 | Out-Null; break } catch { Start-Sleep 3 } }
 Calistir "2/3 geçmiş veri bugüne kadar uzatılıyor; tahmin düzeltme ve modeller yenileniyor" @("compose", "exec", "-T", "backend", "python", "-m", "app.model.guncelle")
-Yaz "3/3 hat yeniden çalıştırılıyor"
-try {
-    Invoke-RestMethod -Method Post "http://localhost:8000/api/hesapla?bildir=false" -TimeoutSec 180 | ConvertTo-Json -Depth 6 | Out-File (Join-Path $Sonuc "guncelle_hesapla.json") -Encoding utf8
-    Invoke-RestMethod "http://localhost:8000/api/model" | ConvertTo-Json -Depth 6 | Out-File (Join-Path $Sonuc "guncelle_model.json") -Encoding utf8
-    Invoke-RestMethod "http://localhost:8000/api/veri-durumu" | ConvertTo-Json -Depth 4 | Out-File (Join-Path $Sonuc "guncelle_veri.json") -Encoding utf8
-    Invoke-RestMethod "http://localhost:8000/api/ozet" | ConvertTo-Json -Depth 6 | Out-File (Join-Path $Sonuc "guncelle_ozet.json") -Encoding utf8
-} catch { Yaz "API hatası: $_" }
+Yaz "3/3 hat yeniden çalıştırılıyor (container içinden; panel girişi açık olsa da çalışır)"
+$py = @'
+import json
+from app import hesaplama
+from app.model import cikarim, guncelle
+o = hesaplama.calistir(bildir=False)
+print(json.dumps({"hesaplama": {k: o.get(k) for k in ("zaman", "sera_sayisi", "kayit_sayisi", "yuksek", "kalibre_sera", "tahmin_duzeltme", "veri_kaynaklari", "hatalar")},
+                  "model": cikarim.durum(), "veri": guncelle.son_durum()}, ensure_ascii=False, default=str, indent=2))
+'@
+$py | docker compose exec -T backend python - 2>&1 | Out-File (Join-Path $Sonuc "guncelle_sonuc.json") -Encoding utf8
 Yaz "BITTI — panel: http://localhost:8000/panel/"
