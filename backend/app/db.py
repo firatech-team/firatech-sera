@@ -1,0 +1,142 @@
+"""Veritabanı katmanı: PostgreSQL + PostGIS şeması (SQLAlchemy 2 + GeoAlchemy2).
+
+Bağlantı DATABASE_URL ortam değişkeninden okunur, ör.
+    postgresql+psycopg://firatech:firatech@db:5432/firatech
+
+Tablolar
+    kurumlar        kooperatif, belediye vb.
+    ciftciler       çiftçi kaydı, Telegram sohbet kimliği, bot eşleştirme kodu
+    seralar         sera poligonu (alan) + merkez noktası (konum), ürün
+    risk_kayitlari  her hesaplamada sera × olay başına skor, pencereler ve saatlik seri
+    bildirimler     gönderilen uyarılar (aynı pencere için ikinci kez mesaj atılmaz)
+"""
+from __future__ import annotations
+
+import os
+import secrets
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from functools import lru_cache
+
+from geoalchemy2 import Geometry
+from sqlalchemy import (Boolean, DateTime, Float, ForeignKey, Integer, String, Text,
+                        UniqueConstraint, create_engine, text)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
+
+URUNLER = ("domates", "biber", "salatalik")
+
+
+def _simdi() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def kayit_kodu_uret() -> str:
+    return secrets.token_hex(3).upper()  # ör. "A1B2C3" — bota /start A1B2C3 yazılır
+
+
+class Taban(DeclarativeBase):
+    pass
+
+
+class Kurum(Taban):
+    __tablename__ = "kurumlar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ad: Mapped[str] = mapped_column(String(200))
+    tur: Mapped[str] = mapped_column(String(50), default="kooperatif")  # kooperatif | belediye | sigorta | diger
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
+    ciftciler: Mapped[list["Ciftci"]] = relationship(back_populates="kurum")
+
+
+class Ciftci(Taban):
+    __tablename__ = "ciftciler"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ad: Mapped[str] = mapped_column(String(200))
+    telefon: Mapped[str | None] = mapped_column(String(30))
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    kayit_kodu: Mapped[str] = mapped_column(String(12), unique=True, default=kayit_kodu_uret)
+    kurum_id: Mapped[int | None] = mapped_column(ForeignKey("kurumlar.id"))
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
+    kurum: Mapped[Kurum | None] = relationship(back_populates="ciftciler")
+    seralar: Mapped[list["Sera"]] = relationship(back_populates="ciftci", cascade="all, delete-orphan")
+
+
+class Sera(Taban):
+    __tablename__ = "seralar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ad: Mapped[str] = mapped_column(String(200))
+    ciftci_id: Mapped[int] = mapped_column(ForeignKey("ciftciler.id", ondelete="CASCADE"))
+    urun: Mapped[str] = mapped_column(String(30))
+    ilce: Mapped[str] = mapped_column(String(60), default="Kumluca")
+    alan = mapped_column(Geometry("POLYGON", srid=4326), nullable=True)
+    konum = mapped_column(Geometry("POINT", srid=4326), nullable=False)
+    temsili: Mapped[bool] = mapped_column(Boolean, default=False)  # demo için elle çizilmiş örnek
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
+    ciftci: Mapped[Ciftci] = relationship(back_populates="seralar")
+
+
+class RiskKaydi(Taban):
+    __tablename__ = "risk_kayitlari"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sera_id: Mapped[int] = mapped_column(ForeignKey("seralar.id", ondelete="CASCADE"), index=True)
+    olay: Mapped[str] = mapped_column(String(10))  # don | sicak
+    hesaplama_zamani: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi, index=True)
+    en_yuksek_skor: Mapped[float] = mapped_column(Float)
+    seviye: Mapped[str] = mapped_column(String(10))
+    esik_c: Mapped[float] = mapped_column(Float)
+    temsili_esik: Mapped[bool] = mapped_column(Boolean)
+    dinamik_esik_var: Mapped[bool] = mapped_column(Boolean)
+    veri_kaynagi: Mapped[str] = mapped_column(String(20))  # canli | onbellek
+    senaryo: Mapped[str | None] = mapped_column(String(20))  # demo senaryosu uygulandıysa
+    pencereler: Mapped[list] = mapped_column(JSONB, default=list)
+    saatlik: Mapped[list] = mapped_column(JSONB, default=list)
+
+
+class Bildirim(Taban):
+    __tablename__ = "bildirimler"
+    __table_args__ = (UniqueConstraint("sera_id", "olay", "pencere_baslangic", name="tek_bildirim"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sera_id: Mapped[int] = mapped_column(ForeignKey("seralar.id", ondelete="CASCADE"))
+    olay: Mapped[str] = mapped_column(String(10))
+    pencere_baslangic: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    gonderim_zamani: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
+    kanal: Mapped[str] = mapped_column(String(20), default="telegram")
+    durum: Mapped[str] = mapped_column(String(20))  # gonderildi | sohbet_yok | hata | kuru_calisma
+    mesaj: Mapped[str] = mapped_column(Text)
+
+
+def veritabani_adresi() -> str | None:
+    return os.getenv("DATABASE_URL")
+
+
+@lru_cache
+def motor():
+    adres = veritabani_adresi()
+    if not adres:
+        raise RuntimeError("DATABASE_URL tanımlı değil")
+    return create_engine(adres, pool_pre_ping=True, future=True)
+
+
+@lru_cache
+def _oturum_fabrikasi():
+    return sessionmaker(bind=motor(), expire_on_commit=False)
+
+
+@contextmanager
+def oturum():
+    s: Session = _oturum_fabrikasi()()
+    try:
+        yield s
+        s.commit()
+    except Exception:
+        s.rollback()
+        raise
+    finally:
+        s.close()
+
+
+def kur() -> None:
+    """PostGIS uzantısını ve tabloları oluşturur (idempotent)."""
+    with motor().begin() as b:
+        b.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
+    Taban.metadata.create_all(motor())

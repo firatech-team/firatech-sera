@@ -1,25 +1,62 @@
-"""Fıratech servisi: hattı çalıştırır, cihazla konuşur, günlüğü sunar.
+"""Fıratech servisi: hattı çalıştırır, cihazla konuşur, günlüğü sunar, kurum panelini yayınlar.
 
 Çalıştırma:  uvicorn app.main:app --reload   (backend/ klasöründen)
+
+DATABASE_URL tanımlıysa açılışta PostGIS şeması kurulur, örnek seralar yüklenir (ORNEK_VERI=0 ile kapatılır)
+ve saatlik zamanlayıcı başlar (ZAMANLAYICI_AKTIF=0 ile kapatılır). Panel: /panel/
 """
 from __future__ import annotations
 
+import logging
+import os
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-import yaml
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import aksiyon, dogrulama, gunluk, risk, uyari, veri
+from .ayar import AYAR
 
-AYAR = yaml.safe_load((Path(__file__).resolve().parent.parent / "config" / "esikler.yaml").read_text())
+logging.basicConfig(level=os.getenv("LOG_SEVIYESI", "INFO"), format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("firatech")
+KOK = Path(__file__).resolve().parent.parent.parent
+FRONTEND = Path(os.getenv("FRONTEND_DIZINI", KOK / "frontend"))
+ASSETS = Path(os.getenv("ASSETS_DIZINI", KOK / "assets"))
 risk.TEMKIN_PAYI = AYAR["ayarlar"]["temkin_payi_c"]
 risk.BOSLUK_TOLERANSI = AYAR["ayarlar"]["bosluk_toleransi_saat"]
 risk.EN_KISA_SURE = AYAR["ayarlar"]["en_kisa_sure_saat"]
 risk.HAZIRLIK_SURESI = AYAR["ayarlar"]["hazirlik_suresi_saat"]
 
-app = FastAPI(title="Fıratech", description="Sera don erken uyarı ve otomasyon servisi")
+
+
+@asynccontextmanager
+async def omur(_: FastAPI):
+    """Veritabanı varsa: şema → örnek veri → zamanlayıcı. Yoksa yalnızca cihaz/hat uç noktaları çalışır."""
+    from . import db
+    zamanlayici = None
+    if db.veritabani_adresi():
+        from . import ornek_veri
+        from . import zamanlayici as z
+        db.kur()
+        if os.getenv("ORNEK_VERI", "1") != "0":
+            eklenen = ornek_veri.yukle_bossa()
+            if eklenen:
+                log.info("Örnek veri yüklendi: %s sera", eklenen)
+        if os.getenv("ZAMANLAYICI_AKTIF", "1") != "0":
+            zamanlayici = z
+            z.baslat()
+    else:
+        log.warning("DATABASE_URL yok: /api uç noktaları ve zamanlayıcı kapalı")
+    yield
+    if zamanlayici:
+        zamanlayici.durdur()
+
+
+app = FastAPI(title="Fıratech", description="Sera don ve aşırı sıcak erken uyarı servisi", lifespan=omur)
 DURUM = aksiyon.Durum()
 SON_RISK: dict = {"pencereler": []}
 SON_UYARI: dict = {}
@@ -138,3 +175,20 @@ def mod_degistir(m: Mod):
 @app.get("/gunluk")
 def gunluk_oku(adet: int = 20):
     return gunluk.son(adet)
+
+
+# --------------------------------------------------------------- kurum paneli ve REST API
+from .api import router as api_router  # noqa: E402
+
+app.include_router(api_router)
+
+
+@app.get("/", include_in_schema=False)
+def kok():
+    return RedirectResponse("/panel/")
+
+
+if FRONTEND.exists():
+    app.mount("/panel", StaticFiles(directory=FRONTEND, html=True), name="panel")
+if ASSETS.exists():
+    app.mount("/assets", StaticFiles(directory=ASSETS), name="assets")

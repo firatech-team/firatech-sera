@@ -1,0 +1,90 @@
+"""Bildirim adımı: yüksek riskli pencereler için çiftçiye Telegram mesajı.
+
+Mesajdaki her saat ve sıcaklık doğrudan risk çıktısından gelir (dil modeli yok, uydurma sayı yok).
+TELEGRAM_BOT_TOKEN tanımlı değilse ya da "DUMMY" ile başlıyorsa mesaj gönderilmez, "kuru_calisma"
+olarak günlüğe ve bildirimler tablosuna yazılır — demo ve test böylece token olmadan çalışır.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from datetime import datetime
+
+import httpx
+
+from .ayar import URUN_ADLARI
+
+log = logging.getLogger("firatech.bildirim")
+
+GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+AKSIYONLAR = {
+    "don": "Isıtmayı {hazirlik} hazır tutun; örtü ve kapıları kontrol edin.",
+    "sicak": "Havalandırma ve gölgelemeyi {hazirlik} açın; sulamayı sabah erken yapın.",
+}
+
+
+def _dt(x) -> datetime:
+    return x if isinstance(x, datetime) else datetime.fromisoformat(x)
+
+
+def bulunma_eki(ad: str) -> str:
+    """'Kumluca' → "Kumluca'daki", 'Serik' → "Serik'teki" (ünlü uyumu + sert ünsüz)."""
+    unluler = [h for h in ad.lower() if h in "aıoueiöü"]
+    kalin = not unluler or unluler[-1] in "aıou"
+    sert = ad[-1].lower() in "fstkçşhp"
+    return f"{ad}'{'t' if sert else 'd'}{'a' if kalin else 'e'}ki"
+
+
+def gun_saat(x) -> str:
+    d = _dt(x)
+    return f"{GUNLER[d.weekday()]} {d:%H:%M}"
+
+
+def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False,
+                  senaryo: str | None = None, simdi: datetime | None = None) -> str:
+    """Ör.: Perşembe 02:00–06:00 arası Kumluca'daki domates seranızda (Sera 3) don riski yüksek ..."""
+    bas, bit = _dt(pencere["baslangic"]), _dt(pencere["bitis"])
+    urun = URUN_ADLARI.get(sera["urun"], sera["urun"])
+    olay_adi = "don" if olay == "don" else "aşırı sıcak"
+    uc = "en düşük" if olay == "don" else "en yüksek"
+    satirlar = []
+    if senaryo:
+        satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
+    satirlar.append(
+        f"⚠️ {GUNLER[bas.weekday()]} {bas:%H:%M}–{bit:%H:%M} arası {bulunma_eki(sera['ilce'])} {urun} "
+        f"seranızda ({sera['ad']}) {olay_adi} riski {pencere['seviye']} "
+        f"(risk skoru {pencere['skor']:.2f})."
+    )
+    satirlar.append(
+        f"Beklenen {uc} dış sıcaklık {pencere['uc_deger_c']}°C ({_dt(pencere['uc_saat']):%H:%M}); "
+        f"{pencere['model_sayisi']} hava modeli eşiği aşıyor, güven {pencere['guven']}."
+    )
+    hazirlik = _dt(pencere["hazirlik_saati"])
+    zaman = "hemen" if simdi and hazirlik <= simdi else f"{gun_saat(hazirlik)} itibarıyla"
+    satirlar.append(AKSIYONLAR[olay].format(hazirlik=zaman))
+    if temsili_esik:
+        satirlar.append("Not: ürün eşiği temsilidir (kaynak teyidi bekleniyor).")
+    return "\n".join(satirlar)
+
+
+def token() -> str | None:
+    t = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    return None if not t or t.upper().startswith("DUMMY") else t
+
+
+def telegram_gonder(chat_id: str | None, metin: str) -> str:
+    """Durum döndürür: gonderildi | kuru_calisma | sohbet_yok | hata."""
+    if not chat_id:
+        return "sohbet_yok"
+    t = token()
+    if t is None:
+        log.info("[kuru çalışma] %s ← %s", chat_id, metin.replace("\n", " | "))
+        return "kuru_calisma"
+    try:
+        r = httpx.post(f"https://api.telegram.org/bot{t}/sendMessage",
+                       json={"chat_id": chat_id, "text": metin}, timeout=10)
+        r.raise_for_status()
+        return "gonderildi"
+    except Exception as e:  # ağ hatası uyarıyı kaybettirmez; durum tabloya yazılır
+        log.warning("Telegram hatası: %s", e)
+        return "hata"
