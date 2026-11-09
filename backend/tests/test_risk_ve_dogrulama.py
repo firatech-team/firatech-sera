@@ -65,3 +65,15 @@ def test_uc_denemeden_sonra_sablona_duser():
     sonuc = dogrulama.dogrulanmis_uyari(r, lambda _: "Kumluca domates 05:00 riskli", uyari.sablon_mesaj)
     assert sonuc["kaynak"] == "sablon"
     assert len(sonuc["denemeler"]) == 3
+
+
+def test_tarih_saat_sanilmaz():
+    r = risk_sozlugu()
+    mesaj = uyari.sablon_mesaj(r) + " (15.01 gecesi)"
+    assert dogrulama.dogrula(mesaj, r)[0]
+
+
+def test_derece_ile_yazilan_uydurma_sicaklik_yakalanir():
+    r = risk_sozlugu()
+    mesaj = "Kumluca domates seralarında 02:00–07:00 arası sıcaklık 0 dereceye düşebilir."
+    assert not dogrulama.dogrula(mesaj, r)[0]

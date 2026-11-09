@@ -4,8 +4,8 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-SAAT = re.compile(r"\b([01]\d|2[0-3])[:.]([0-5]\d)\b")
-SICAKLIK = re.compile(r"(-?\d+(?:[.,]\d+)?)\s*°\s*C")
+SAAT = re.compile(r"\b([01]\d|2[0-3]):([0-5]\d)\b")  # yalnızca SS:DD; "15.01" gibi tarihler saat sayılmaz
+SICAKLIK = re.compile(r"(-?\d+(?:[.,]\d+)?)\s*(?:°\s*C|°|derece)", re.IGNORECASE)
 EN_FAZLA_DENEME = 3
 
 

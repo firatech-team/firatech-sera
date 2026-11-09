@@ -31,7 +31,7 @@ Isıtma ve sulamayı otomatikleştirmek için eldeki Deneyap setleri yeterli de�
 | Su haznesi | Küçük plastik kap ya da pet şişe | 1 | Tabanın arkasına |
 | Güç kaynağı | 12 V, en az 3 A adaptör | 1 | Isıtıcı ve fan için. Kart ve sensörler powerbank'ten ya da USB'den beslenir |
 | Ayarlı voltaj düşürücü (buck) modül | 12 V → 5 V | 1 | Pompayı aynı adaptörden beslemek için |
-| Butona | Basit buton | 1 | Elle acil kapatma |
+| Buton | Basit buton | 1 | Elle acil kapatma |
 | Buz aküsü | Küçük | 1–2 | Jüri önünde soğuma demosu |
 
 ## Bağlantı özeti

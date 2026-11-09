@@ -3,7 +3,7 @@
 ## Kurulum
 
 1. Arduino IDE'ye Deneyap kart paketini ekleyin ve kart olarak **Deneyap Kart 1A v2**'yi seçin.
-2. Kütüphane Yöneticisi'nden `ArduinoJson` ve kullanılan Deneyap modüllerinin kütüphanelerini kurun (Sıcaklık-Nem, Toprak Nemi, OLED, Gerçek Zamanlı Saat).
+2. Kütüphane Yöneticisi'nden `ArduinoJson` (sürüm 7) ve kullanılan Deneyap modüllerinin kütüphanelerini kurun (Sıcaklık-Nem, Toprak Nemi, OLED, Gerçek Zamanlı Saat).
 3. `sera_cihazi/gizli.h.ornek` dosyasını `gizli.h` adıyla kopyalayın, Wi-Fi ve sunucu adresini yazın.
 4. `ayarlar.h` içindeki pin numaralarını kartın pin şemasına göre doldurun.
 5. Kodda `TODO(kutuphane)` yazan yerleri, kurulan kütüphanelerin örnek kodlarına bakarak doldurun.
