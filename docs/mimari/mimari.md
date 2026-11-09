@@ -25,7 +25,23 @@ Risk penceresi tanımı: "02:00–06:00" demek 02, 03, 04 ve 05 saatleri riskli,
 | İklim (dinamik eşik) | Aynı rampa, ama eşik olarak o konum ve ayın 1. (soğuk) / 99. (sıcak) yüzdeliği. Open-Meteo arşivinden son 10 yıl, `backend/app/iklim.py`. Arşive ulaşılamazsa bu terim düşer. |
 | Uyum | Eşiği (temkin payıyla) aşan model oranı |
 
-`skor = (0.7·ürün + 0.3·iklim) · (0.5 + 0.5·uyum)`. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek (Telegram uyarısı), ≥ 0,3 orta, altı düşük. Ağırlıklar `config/esikler.yaml → skor`.
+| Model | Eğitilmiş modelin "sonraki 24 saatte olay" olasılığı (`backend/app/model/`); model yoksa bu terim düşer |
+
+`skor = (0.7·ürün + 0.3·iklim + 0.25·model) / Σağırlık · (0.5 + 0.5·uyum)`. Eksik terimler düşer, ağırlıklar yeniden normalize edilir. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek (Telegram uyarısı), ≥ 0,3 orta, altı düşük. Ağırlıklar `config/esikler.yaml → skor`.
+
+Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı 0 olsa bile skor ≥ 0,74 kalır; model tek başına bir eşik aşımını sessize alamaz, yalnızca sınırdaki durumları yukarı ya da aşağı iter.
+
+## Model katmanı
+
+| Dosya | Görev |
+| --- | --- |
+| `model/ozellikler.py` | Saatlik çok modelli tahminden özellikler (model ortalaması, modeller arası std, ileriye bakan 3/6/12/24 saatlik min-maks, eğilim, saat/ay döngüsü, dinamik eşiğe uzaklık) ve 24 saat ufuklu etiket. Eğitim ve canlı çıkarım aynı fonksiyonu kullanır. |
+| `model/egitim.py` | Lojistik regresyon, LightGBM (tekdüzelik kısıtlı: daha uç tahmin olasılığı düşüremez), 1D-CNN. Zamana göre bölme, PR-AUC, kazanç, ROC-AUC, Brier. |
+| `model/cnn.py` | PyTorch 1D-CNN; her saat için ileriye 24 saatlik özellik dizisi |
+| `model/cikarim.py` | `MODEL_DIZINI/{olay}.joblib` varsa yükler (dosya değişince yeniden), yoksa `None` |
+| `model/veri_hazirla.py` | Open-Meteo geçmiş tahmin (3 model) + ERA5 → eğitim CSV'si |
+
+Ürün eşiği bilerek model özelliği değildir: model bölgesel iklim ekstremini öğrenir, ürün eşiği skor adımında birleşir; böylece yeni ürün eklemek yeniden eğitim gerektirmez.
 
 ## Veritabanı (PostgreSQL + PostGIS)
 
@@ -65,6 +81,8 @@ Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
 | `POST /api/ciftciler/{id}/seralar`, `POST /api/kurumlar` | Sera ve kurum ekleme |
 | `POST /api/hesapla?senaryo=don\|sicak` | Hattı hemen çalıştırır; senaryo demo amaçlı yapay olay ekler (işaretli) |
 | `GET /api/ozet`, `GET /api/urunler`, `GET /api/saglik` | Panel özeti, ürün eşikleri, sağlık |
+| `GET /api/zaman-cizelgesi` | Bölge zaman çizelgesi: saat başına yüksek riskli sera sayısı |
+| `GET /api/model` | Etkin modeller ve test metrikleri |
 | `POST /api/telegram/bagla`, `GET /api/telegram/durum` | Bot uçları (`X-Bot-Anahtari` başlığı) |
 
 ## Veri formatları

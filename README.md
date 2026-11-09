@@ -46,7 +46,7 @@ Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
 | [`frontend/`](frontend) | Kurumlar için tek sayfalık risk paneli (Leaflet + Chart.js), backend `/panel/` altında sunar |
 | [`docker/`](docker) | Backend ve bot imajları; kökte `docker-compose.yml` |
 | [`firmware/`](firmware) | Deneyap Kart (Arduino IDE) kodu: sensör okuma, OLED, ısıtıcı ve pompa kontrolü |
-| [`backtest/`](backtest) | Geçmiş bir don gecesinde sistemin kaç saat önce uyaracağını gösteren test |
+| [`backtest/`](backtest) | Geçmiş bir don gecesinde kaç saat önce uyarılırdı; dönem boyunca isabet ve yanlış alarm |
 | [`docs/yarisma/`](docs/yarisma) | Şartname, afiş, tanıtım dosyası kuralları |
 | [`docs/basvuru/`](docs/basvuru) | Gönderdiğimiz takım tanıtım dosyası ve proje sunumu |
 | [`docs/proje-raporlari/`](docs/proje-raporlari) | Proje raporunun sürümleri |
@@ -69,7 +69,37 @@ docker compose up --build
 Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve hat hemen bir kez, sonra saat başı çalışır.
 Final demosu için panelde **Demo ve hesaplama → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir.
 
-Temel akış: Open-Meteo (ECMWF, GFS, ICON) → dinamik eşik (ayın 1./99. yüzdeliği) + ürün eşiği → 0–1 risk skoru → PostGIS → skor ≥ 0,6 ise Telegram → haritada kırmızı.
+Temel akış: Open-Meteo (ECMWF, GFS, ICON) → dinamik eşik (ayın 1./99. yüzdeliği) + ürün eşiği + ML olasılığı → 0–1 risk skoru → PostGIS → skor ≥ 0,6 ise Telegram → haritada kırmızı.
+
+Panelden **＋ Sera** ile çiftçi ve sera kaydedilir (konum haritadan seçilir); verilen kodla çiftçi Telegram'a bağlanır. Yeni seranın riski kayıt anında hesaplanır.
+
+### Telegram botu
+
+| Komut | Ne yapar |
+| --- | --- |
+| `/kayit` | Ad → ürün (düğme) → 📍 konum paylaş; kayıt Telegram'dan tamamlanır |
+| `/seraekle` | Kayıtlı çiftçiye yeni sera |
+| `/start KOD` | Kurumun panelden yaptığı kaydı sohbete bağlar |
+| `/durum` | Seraların güncel don ve aşırı sıcak riski |
+
+`.env` içine BotFather token'ını yazıp `docker compose up -d` yeterli; token `DUMMY` iken bot bekler, backend mesajları yalnızca kaydeder.
+
+### Model katmanı (isteğe bağlı)
+
+Eğitilmiş model yoksa sistem ürün eşiği + dinamik eşikle çalışır. Model eklemek için:
+
+```bash
+cd backend
+python -m app.model.veri_hazirla --baslangic 2022-01-01 --bitis 2026-10-31 --cikti veri/kumluca.csv   # Open-Meteo, internet gerekir
+python -m app.model.egitim --veri veri/kumluca.csv --olay don   --algoritma hepsi --etkin
+python -m app.model.egitim --veri veri/kumluca.csv --olay sicak --algoritma hepsi --etkin
+```
+
+Algoritmalar: lojistik regresyon (scikit-learn), LightGBM (fiziksel tekdüzelik kısıtlı), 1D-CNN (PyTorch, `requirements-ml.txt`). Bölme zamana göre; metrik PR-AUC ve rastgele modele göre kazanç. `--etkin` en iyi PR-AUC'luyu servise verir; servis dosya değişince yeniden başlamadan yükler. Docker'da modeller `uygulama_veri` biriminde (`/veri/modeller`) durur. `--sentetik` yalnızca boru hattı denemesidir, o modeli etkinleştirmeyin.
+
+### Geriye dönük test
+
+"Sistem geçmiş bir don gecesinde kaç saat önce uyarırdı?" → [backtest/README.md](backtest/README.md)
 
 Çiftçi kaydı ve Telegram eşleştirme:
 
