@@ -61,10 +61,20 @@ Ham tahminler gece Kumluca'yı belirgin şekilde fazla sıcak gösteriyor (gece 
 
 Sınırlılık: Gerçekleşen değer olarak ERA5 kullanıldı; sera bölgesindeki istasyon ya da sensör verisiyle teyit edilmeli. Tek bir kış dönemidir, istatistiksel genelleme için daha fazla sezon gerekir.
 
+### Sunum grafikleri
+
+`python backtest/grafik.py --veri backtest/veri/kumluca_2025_subat.csv --duzeltme backend/modeller_aday/duzeltme.json --egitim backend/veri/kumluca.csv`
+
+| | |
+| --- | --- |
+| ![](grafikler/2_yakalama_orani.png) | ![](grafikler/3_13_subat_gecesi.png) |
+| ![](grafikler/1_gece_minimumlari.png) | ![](grafikler/4_gece_sapmasi.png) |
+
 ## Yapılacaklar
 
 - [x] Don dönemi: 21–25 Şubat 2025 MGM sahil kesimi zirai don uyarısı (Serik Kaymakamlığı açıklaması, Yeni Akit); Gazipaşa'da −2 °C (AA, 23.02.2025)
 - [x] `indir.py`: tahmin ve gerçekleşen veriyi `veri/` klasörüne indirmek
 - [x] `calistir.py`: risk hesabını her tahmin günü için çalıştırıp ilk uyarı saatini bulmak; dönem için POD/FAR
 - [x] Gerçek veriyle sonuç tablosu
-- [ ] Sunum grafiği; istasyon verisiyle teyit
+- [x] Sunum grafikleri (`grafikler/`)
+- [ ] İstasyon verisiyle teyit
