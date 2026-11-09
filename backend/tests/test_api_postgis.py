@@ -34,7 +34,7 @@ def sahte_tahmin(simdi):
 def istemci(monkeypatch, tmp_path):
     from sqlalchemy import create_engine, text
     with create_engine(ADRES).begin() as b:
-        b.execute(text("DROP TABLE IF EXISTS bildirimler, risk_kayitlari, seralar, ciftciler, kurumlar CASCADE"))
+        b.execute(text("DROP TABLE IF EXISTS sensor_okumalari, cihazlar, bildirimler, risk_kayitlari, seralar, ciftciler, kurumlar CASCADE"))
     monkeypatch.setenv("DATABASE_URL", ADRES)
     monkeypatch.setenv("ZAMANLAYICI_AKTIF", "0")
     monkeypatch.setenv("ORNEK_VERI", "1")
