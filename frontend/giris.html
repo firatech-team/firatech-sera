@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Giriş · Fıratech Sera Risk Paneli</title>
+  <link rel="icon" href="/assets/logo/firatech_ikon.svg">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("firatech-tema"); } catch (e) {}
+      if (t !== "acik" && t !== "koyu") t = matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik";
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+  <link rel="stylesheet" href="/panel/style.css">
+</head>
+<body class="giris-govde">
+  <main class="giris-kart">
+    <img src="/assets/logo/firatech_ikon.svg" alt="" class="giris-logo">
+    <h1>Sera Risk Paneli</h1>
+    <p class="soluk">Kumluca don ve aşırı sıcak erken uyarı · kurum girişi</p>
+    <form id="giris-formu" novalidate>
+      <label for="kullanici">Kullanıcı adı</label>
+      <input id="kullanici" name="kullanici" autocomplete="username" required autofocus>
+      <label for="sifre">Şifre</label>
+      <input id="sifre" name="sifre" type="password" autocomplete="current-password" required>
+      <p class="hata" id="giris-hata" role="alert"></p>
+      <button type="submit" class="birincil">Giriş yap</button>
+    </form>
+    <p class="giris-not">Çiftçiler panele girmez; uyarılar Telegram'dan gelir.</p>
+  </main>
+  <script src="/panel/giris.js"></script>
+</body>
+</html>

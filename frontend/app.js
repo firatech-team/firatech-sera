@@ -61,6 +61,7 @@ const seraKatmani = L.layerGroup().addTo(harita);
 const $ = (id) => document.getElementById(id);
 const api = async (yol, secenek) => {
   const r = await fetch(yol, secenek);
+  if (r.status === 401 && !yol.startsWith("/api/ben")) { location.href = "/giris?sonra=" + encodeURIComponent(location.pathname + location.hash); }
   if (!r.ok) throw new Error(`${yol}: ${r.status}`);
   return r.json();
 };
@@ -449,6 +450,19 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
   if (!kayitli) temaUygula(e.matches ? "koyu" : "acik", false);
 });
 temaEtiketi();
+
+/* ---------------- kullanıcı ve rol ---------------- */
+async function kullaniciYukle() {
+  const b = await api("/api/ben").catch(() => null);
+  if (!b) return;
+  document.body.classList.toggle("izleyici", b.rol !== "yonetici");
+  if (!b.giris_gerekli) return;
+  const k = $("kullanici-satiri");
+  k.innerHTML = `<span>${kacis(b.kullanici)} · ${b.rol === "yonetici" ? "yönetici" : "izleyici (salt okunur)"}</span><button type="button" id="btn-cikis">Çıkış</button>`;
+  k.hidden = false;
+  $("btn-cikis").addEventListener("click", async () => { await fetch("/api/cikis", { method: "POST" }); location.href = "/giris"; });
+}
+kullaniciYukle();
 
 esikleriYukle().catch(console.error);
 yenile(true).then(() => {

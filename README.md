@@ -131,6 +131,20 @@ Tahmin: son 2 gün + önümüzdeki 7 gün, saatlik, 3 model, saat başı yenilen
 
 Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sağ üstteki düğmeyle değiştirilir ve hatırlanır; `?tema=koyu` bağlantısı sunum için.
 
+### Panel girişi ve roller
+
+`.env`'de `PANEL_KULLANICILAR=admin:<şifre>:yonetici,belediye:<şifre>:izleyici` tanımlanınca panel ve API giriş ister (`/giris`). **yonetici** her şeyi yapar; **izleyici** (belediye, kooperatif) yalnızca görür — kayıt, hesaplama ve demo düğmeleri gizlenir, yazma istekleri 403 döner. Oturum imzalı, HttpOnly çerezle 12 saat sürer. Şifre özeti: `docker compose exec backend python -m app.yetki sifre`. Cihaz ve bot uçları oturum istemez, kendi anahtarlarıyla korunur.
+
+### Çevrim dışı çalışma ve demo yedeği
+
+İnternet kesilirse servis bunu 2 sn içinde fark eder: tahmin, canlı hava ve iklim eşikleri diskteki son veriden gelir, sensörler ve risk hesabı çalışmaya devam eder, Telegram mesajları kuyruğa alınıp bağlantı gelince gönderilir; panelde "Çevrim dışı mod" bandı çıkar, harita altlığı yüklenmezse seralar sade zeminde görünür.
+
+| Betik | Ne yapar |
+| --- | --- |
+| `DEMO_YEDEKLE.bat` | Veritabanı + önbellekler + modeller → `kurulum/demo_yedek/` (final öncesi, internet varken) |
+| `DEMO_GERI_YUKLE.bat` | Yedeği geri yükler (internet gerekmez) |
+| `PROVA_CEVRIMDISI.bat` / `PROVA_CEVRIMDISI.bat bitir` | Servisi çevrim dışıymış gibi çalıştırır (prova) |
+
 ### Uyarı metni: yerel dil modeli
 
 `LLM_SAGLAYICI=ollama` ile uyarı cümlelerini bilgisayardaki Ollama modeli yazar (varsayılan `gemma3:4b`, internet gerekmez). Metindeki her saat, sıcaklık, ilçe ve ürün `dogrulama.py` ile risk çıktısına karşı kontrol edilir; 3 denemede tutmazsa ya da Ollama yoksa sabit şablon gider. Sera adı, risk skoru, demo ve "teyit bekliyor" notlarını kod ekler. Aynı ilçe/ürün/pencere için tek çağrı yapılır.

@@ -14,11 +14,12 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi import Request, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import aksiyon, dogrulama, gunluk, risk, uyari, veri
+from . import aksiyon, dogrulama, gunluk, risk, uyari, veri, yetki
 from .ayar import AYAR
 from .ayar import esik as ayar_esik
 
@@ -222,6 +223,59 @@ def mod_degistir(m: Mod):
 @app.get("/gunluk")
 def gunluk_oku(adet: int = 20):
     return gunluk.son(adet)
+
+
+# --------------------------------------------------------------- giriş ve roller
+@app.middleware("http")
+async def yetki_kontrolu(istek: Request, sonraki):
+    oturum = yetki.cerez_coz(istek.cookies.get(yetki.CEREZ))
+    k = yetki.karar(istek.url.path, istek.method, oturum)
+    if k:
+        kod, neden = k
+        sayfa = istek.method == "GET" and not istek.url.path.startswith("/api/")
+        if kod == 401 and sayfa:
+            return RedirectResponse(f"/giris?sonra={istek.url.path}")
+        return JSONResponse({"detail": neden}, status_code=kod)
+    istek.state.oturum = oturum
+    return await sonraki(istek)
+
+
+class Giris(BaseModel):
+    kullanici: str
+    sifre: str
+
+
+@app.get("/giris", include_in_schema=False)
+def giris_sayfasi():
+    if not yetki.acik_mi():
+        return RedirectResponse("/panel/")
+    return FileResponse(FRONTEND / "giris.html")
+
+
+@app.post("/api/giris", tags=["giriş"])
+async def giris(g: Giris, yanit: Response):
+    rol = yetki.dogrula(g.kullanici, g.sifre)
+    if not rol:
+        import asyncio
+        await asyncio.sleep(0.6)          # kaba kuvvet denemelerini yavaşlat
+        raise HTTPException(401, "Kullanıcı adı ya da şifre hatalı")
+    yanit.set_cookie(yetki.CEREZ, yetki.cerez_uret(g.kullanici, rol), max_age=yetki.SURE_SN, httponly=True,
+                     samesite="lax", secure=os.getenv("OTURUM_GUVENLI") == "1")
+    gunluk.yaz("giris", {"kullanici": g.kullanici, "rol": rol})
+    return {"kullanici": g.kullanici, "rol": rol}
+
+
+@app.post("/api/cikis", tags=["giriş"])
+def cikis(yanit: Response):
+    yanit.delete_cookie(yetki.CEREZ)
+    return {"tamam": True}
+
+
+@app.get("/api/ben", tags=["giriş"])
+def ben(istek: Request):
+    o = yetki.cerez_coz(istek.cookies.get(yetki.CEREZ))
+    return {"giris_gerekli": yetki.acik_mi(), "kullanici": o["k"] if o else None,
+            "rol": (o["r"] if o else None) if yetki.acik_mi() else "yonetici"}
 
 
 # --------------------------------------------------------------- kurum paneli ve REST API
