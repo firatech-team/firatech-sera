@@ -49,6 +49,12 @@ const uydu = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/W
   maxZoom: 19, attribution: "Görüntü &copy; Esri, Maxar, Earthstar Geographics",
 });
 uydu.addTo(harita);
+/* Karo hataları birikirse (internet yok) altlığı gizle; ilk başarılı karoda geri getir */
+let karoHatasi = 0;
+[uydu, sokak].forEach((k) => {
+  k.on("tileerror", () => { if (++karoHatasi >= 4) $("harita").classList.add("harita-cevrimdisi"); });
+  k.on("tileload", () => { karoHatasi = 0; $("harita").classList.remove("harita-cevrimdisi"); });
+});
 L.control.layers({ "Uydu": uydu, "Harita": sokak }, null, { position: "topleft" }).addTo(harita);
 const seraKatmani = L.layerGroup().addTo(harita);
 
@@ -77,9 +83,16 @@ async function ozetiYukle() {
     $("say-yuksek").textContent = t("yüksek"); $("say-orta").textContent = t("orta"); $("say-dusuk").textContent = t("düşük");
   }
   $("ilce-baslik").textContent = `${o.ilce} · ${o.sera_sayisi} sera · ${o.ciftci_sayisi} çiftçi`;
+  const bant = $("cevrimdisi-bant");
+  if (o.cevrimdisi) {
+    bant.innerHTML = `<b>Çevrim dışı mod</b> — tahminler ${o.tahmin_onbellek_zamani ? gunSaat(o.tahmin_onbellek_zamani) : "son kayıt"} önbelleğinden; ` +
+      `sensörler ve risk hesabı yerel olarak çalışmaya devam ediyor. Telegram mesajları bağlantı gelince gönderilecek.`;
+    bant.classList.remove("gizli");
+  } else bant.classList.add("gizli");
 
   const cipler = [];
   if (o.senaryo) cipler.push(`<span class="cip demo">DEMO: ${OLAY_ADI[o.senaryo]} senaryosu</span>`);
+  if (o.cevrimdisi) cipler.push(`<span class="cip uyari">İnternet yok · önbellek</span>`);
   if (o.son_hesaplama) cipler.push(`<span class="cip">Son hesaplama ${gunSaat(o.son_hesaplama)}</span>`);
   if (o.sonraki_calisma) cipler.push(`<span class="cip">Sonraki ${saat(o.sonraki_calisma)}</span>`);
   o.veri_kaynaklari.forEach((k) => cipler.push(`<span class="cip ${k === "canli" ? "iyi" : "uyari"}">Tahmin: ${k === "canli" ? "canlı" : "önbellek"}</span>`));

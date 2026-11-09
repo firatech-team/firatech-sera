@@ -67,6 +67,9 @@ def dinamik_esikler(enlem: float, boylam: float, yil: int = 10,
         "daily": "temperature_2m_min,temperature_2m_max",
         "timezone": "Europe/Istanbul",
     }
+    from . import ag
+    if not ag.cevrimici():
+        return None
     try:
         cevap = httpx.get(ARSIV_ADRESI, params=parametreler, timeout=30)
         cevap.raise_for_status()

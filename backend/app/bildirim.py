@@ -74,13 +74,16 @@ def token() -> str | None:
 
 
 def telegram_gonder(chat_id: str | None, metin: str) -> str:
-    """Durum döndürür: gonderildi | kuru_calisma | sohbet_yok | hata."""
+    """Durum döndürür: gonderildi | kuru_calisma | sohbet_yok | kuyrukta (çevrim dışı) | hata."""
     if not chat_id:
         return "sohbet_yok"
     t = token()
     if t is None:
         log.info("[kuru çalışma] %s ← %s", chat_id, metin.replace("\n", " | "))
         return "kuru_calisma"
+    from . import ag
+    if not ag.cevrimici("api.telegram.org"):
+        return "kuyrukta"
     try:
         r = httpx.post(f"https://api.telegram.org/bot{t}/sendMessage",
                        json={"chat_id": chat_id, "text": metin}, timeout=10)

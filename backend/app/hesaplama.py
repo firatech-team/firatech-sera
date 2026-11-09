@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -84,6 +84,23 @@ def _sera_listesi(s, sera_idleri: list[int] | None = None) -> list[dict]:
                  chat_id=r[6], ciftci=r[7]) for r in satirlar]
 
 
+# ---------------------------------------------------------------- bekleyen bildirimler
+def kuyrugu_gonder(s, saat: int = 6) -> int:
+    """Çevrim dışıyken 'kuyrukta' kalan (ya da hata alan) son `saat` saatin mesajlarını yeniden dener."""
+    sinir = datetime.now(timezone.utc) - timedelta(hours=saat)
+    bekleyen = s.execute(
+        select(db.Bildirim, db.Ciftci.telegram_chat_id)
+        .join(db.Sera, db.Bildirim.sera_id == db.Sera.id).join(db.Ciftci, db.Sera.ciftci_id == db.Ciftci.id)
+        .where(db.Bildirim.durum.in_(("kuyrukta", "hata")), db.Bildirim.gonderim_zamani >= sinir)).all()
+    n = 0
+    for b, chat in bekleyen:
+        durum = bildirim.telegram_gonder(chat, b.mesaj)
+        if durum != b.durum:
+            b.durum, b.gonderim_zamani = durum, datetime.now(timezone.utc)
+            n += durum == "gonderildi"
+    return n
+
+
 # ---------------------------------------------------------------- hat
 def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[int] | None = None) -> dict:
     """Seralar için (varsayılan: hepsi) risk skorlarını hesaplar ve yazar; yüksek riskte bildirim gönderir."""
@@ -103,6 +120,11 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
     ozet["tahmin_duzeltme"] = duz_tablo is not None
 
     with db.oturum() as s:
+        if bildir:
+            try:
+                ozet["kuyruktan_gonderilen"] = kuyrugu_gonder(s)
+            except Exception as e:
+                ozet["hatalar"].append(f"bekleyen bildirimler: {e}")
         seralar = _sera_listesi(s, sera_idleri)
         ozet["sera_sayisi"] = len(seralar)
         gruplar: dict[tuple, list[dict]] = {}
@@ -120,6 +142,8 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                 ozet["hatalar"].append(f"{enlem},{boylam}: tahmin alınamadı ({e})")
                 continue
             ozet["veri_kaynaklari"][f"{enlem},{boylam}"] = tahmin["kaynak"]
+            if tahmin["kaynak"] == "onbellek":
+                ozet["onbellek_zamani"] = min(ozet.get("onbellek_zamani", "9999"), tahmin.get("onbellek_zamani", "9999"))
             # ham: ML modeli ham tahminle eğitildi; modeller: sistematik sapması düzeltilmiş tahmin (risk skoru için)
             ham = tahmin["modeller"]
             modeller = duzeltme.uygula(tahmin["saatler"], ham, duz_tablo)

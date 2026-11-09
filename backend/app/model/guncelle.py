@@ -73,6 +73,10 @@ def modelleri_yenile(csv: Path = CSV, dizin: Path = MODEL_DIZINI) -> dict:
 
 
 def calistir(sadece_veri: bool = False) -> dict:
+    from .. import ag
+    if not ag.cevrimici("archive-api.open-meteo.com"):
+        log.warning("Çevrim dışı: geçmiş veri güncellemesi atlandı")
+        return {"zaman": datetime.now().isoformat(timespec="seconds"), "atlandi": "çevrim dışı"}
     ozet = {"zaman": datetime.now().isoformat(timespec="seconds"), "veri": veriyi_uzat()}
     if not sadece_veri:
         ozet["modeller"] = modelleri_yenile()

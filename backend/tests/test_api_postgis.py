@@ -176,3 +176,27 @@ def test_firmware_uclari_seraya_baglanir(istemci):
     istemci.post("/api/hesapla?bildir=false")
     d = istemci.get("/cihaz/durum", params={"cihaz_id": "sera-09"}).json()
     assert d["isitici"] in ("acik", "kapali") and len(d["oled"]) == 3 and "Ic: 9.5C" in d["oled"][2]
+
+
+def test_cevrimdisi_kuyruk_baglaninca_gonderilir(istemci, monkeypatch):
+    from sqlalchemy import select
+
+    from app import ag, bildirim, db
+    gonderilen = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:gercek")
+    monkeypatch.setattr(ag, "cevrimici", lambda *a, **k: False)
+    k = istemci.post("/api/register-farmer", json={"ad": "K", "telegram_chat_id": "55",
+                     "seralar": [{"ad": "Q1", "urun": "domates", "enlem": 36.355, "boylam": 30.281}]}).json()
+    sid = k["sera_idleri"][0]
+
+    def durumlar():
+        with db.oturum() as s:
+            return [d for d, in s.execute(select(db.Bildirim.durum).where(db.Bildirim.sera_id == sid))]
+
+    assert istemci.get("/api/ozet").json()["cevrimdisi"] is True
+    assert durumlar() and set(durumlar()) == {"kuyrukta"}
+    monkeypatch.setattr(ag, "cevrimici", lambda *a, **k: True)
+    monkeypatch.setattr(bildirim.httpx, "post", lambda *a, **k: gonderilen.append(k["json"]) or type("C", (), {"raise_for_status": lambda self: None})())
+    o = istemci.post("/api/hesapla").json()
+    assert o["kuyruktan_gonderilen"] >= 1 and set(durumlar()) == {"gonderildi"}
+    assert all(g["chat_id"] == "55" for g in gonderilen)

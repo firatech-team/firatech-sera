@@ -90,13 +90,29 @@ def _sera_satirlari(s, ciftci_id: int | None = None):
 def saglik():
     with db.oturum() as s:
         s.execute(text("SELECT 1"))
-    return {"durum": "tamam", "veritabani": "bagli", "sonraki_calisma": zamanlayici.sonraki_calisma()}
+    from . import ag
+    return {"durum": "tamam", "veritabani": "bagli", "internet": ag.cevrimici(),
+            "sonraki_calisma": zamanlayici.sonraki_calisma()}
 
 
 @router.get("/urunler")
 def urunler():
     """Ürün kritik sıcaklık eşikleri ve kaynak durumu."""
     return urun_tablosu()
+
+
+def _internet() -> bool:
+    from . import ag
+    return ag.cevrimici()
+
+
+def _tahmin_onbellek_zamani() -> str | None:
+    """Disk önbelleğindeki en eski tahmin dosyasının zamanı (çevrim dışı modda verinin yaşı)."""
+    from .veri import VERI_DIZINI
+    dosyalar = list(VERI_DIZINI.glob("onbellek_tahmin_*.json"))
+    if not dosyalar:
+        return None
+    return datetime.fromtimestamp(min(f.stat().st_mtime for f in dosyalar), TZ).isoformat(timespec="minutes")
 
 
 @router.get("/model")
@@ -159,6 +175,8 @@ def ozet():
         "senaryo": next((x for x in senaryolar if x), None),
         "veri_kaynaklari": sorted(k for k in kaynaklar if k),
         "temsili_esik": temsili, "dinamik_esik": dinamik, "model": model,
+        "cevrimdisi": not _internet(),
+        "tahmin_onbellek_zamani": _tahmin_onbellek_zamani(),
         "sensorlu_sera": len(sensorler), "cevrimici_sensor": sum(1 for o in sensorler.values() if o["cevrimici"]),
         "simulasyon": any(o["kaynak"] == "simulasyon" for o in sensorler.values()),
         "bildirim_modu": "gercek" if bildirim.token() else "kuru_calisma",

@@ -31,7 +31,10 @@ def tahmin_cek(enlem: float, boylam: float, gun: int = 3, onbellek: Path | None 
         "forecast_days": gun,
         "past_days": gecmis_gun,
     }
+    from . import ag
     try:
+        if not ag.cevrimici():
+            raise ConnectionError("çevrim dışı")
         cevap = httpx.get(ADRES, params=parametreler, timeout=15)
         cevap.raise_for_status()
         ham = cevap.json()
@@ -45,6 +48,7 @@ def tahmin_cek(enlem: float, boylam: float, gun: int = 3, onbellek: Path | None 
         kaynak = "onbellek"
     sonuc = ayristir(ham)
     sonuc["kaynak"] = kaynak
+    sonuc["onbellek_zamani"] = datetime.fromtimestamp(onbellek.stat().st_mtime).isoformat(timespec="minutes")
     return sonuc
 
 

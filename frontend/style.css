@@ -205,6 +205,21 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
 .popup b { font-size: 14px; }
 .popup .satir { display: flex; justify-content: space-between; gap: 16px; margin-top: 4px; font-size: 12.5px; }
 
+/* ---------- çevrim dışı ---------- */
+.cevrimdisi-bant {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 700; max-width: min(560px, 70%);
+  background: var(--orta-acik); color: var(--orta-metin); border: 1px solid var(--orta-cizgi); border-radius: 10px;
+  padding: 8px 14px; font-size: 12.5px; box-shadow: var(--golge); text-align: center;
+}
+.cevrimdisi-bant.gizli { display: none; }
+/* Altlık karoları yüklenemezse: karolar gizlenir, seralar sade bir ızgara üzerinde görünür */
+.harita-cevrimdisi .leaflet-tile-pane { display: none; }
+.harita-cevrimdisi {
+  background-color: var(--kart-2) !important;
+  background-image: linear-gradient(var(--cizgi) 1px, transparent 1px), linear-gradient(90deg, var(--cizgi) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
 /* ---------- detay ---------- */
 .detay {
   position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 1100;

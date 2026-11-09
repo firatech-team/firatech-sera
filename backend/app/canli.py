@@ -6,10 +6,14 @@ kartlarını doldurmak için kullanılır.
 """
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime
 
 import httpx
+
+from . import ag
+from .veri import VERI_DIZINI
 
 ADRES = "https://api.open-meteo.com/v1/forecast"
 DEGISKENLER = ("temperature_2m", "relative_humidity_2m", "apparent_temperature", "dew_point_2m",
@@ -34,7 +38,10 @@ def simdiki(enlem: float, boylam: float, onbellek_sn: int = ONBELLEK_SN, istemci
     simdi = time.time()
     if k in _onbellek and simdi - _onbellek[k][0] < onbellek_sn:
         return _onbellek[k][1]
+    disk = VERI_DIZINI / f"canli_{k[0]:.2f}_{k[1]:.2f}.json"
     try:
+        if istemci is httpx and not ag.cevrimici():
+            raise ConnectionError("çevrim dışı")
         r = istemci.get(ADRES, params={
             "latitude": k[0], "longitude": k[1], "current": ",".join(DEGISKENLER),
             "hourly": "temperature_2m", "past_days": 1, "forecast_days": 1, "timezone": "Europe/Istanbul",
@@ -42,10 +49,13 @@ def simdiki(enlem: float, boylam: float, onbellek_sn: int = ONBELLEK_SN, istemci
         r.raise_for_status()
         j = r.json()
     except Exception:
-        if k in _onbellek:
-            eski = dict(_onbellek[k][1], kaynak="onbellek")
-            return eski
-        return None
+        eski = _onbellek[k][1] if k in _onbellek else None
+        if eski is None and disk.exists():               # servis yeniden başladıysa diskteki son değer
+            try:
+                eski = json.loads(disk.read_text(encoding="utf-8"))
+            except Exception:
+                eski = None
+        return dict(eski, kaynak="onbellek") if eski else None
     c = j["current"]
     simdi_dt = datetime.fromisoformat(c["time"])
     saatler = [(datetime.fromisoformat(t), v) for t, v in zip(j["hourly"]["time"], j["hourly"]["temperature_2m"])]
@@ -59,11 +69,18 @@ def simdiki(enlem: float, boylam: float, onbellek_sn: int = ONBELLEK_SN, istemci
                         for s, v in saatler if 0 <= (simdi_dt - s).total_seconds() <= 24 * 3600],
     }
     _onbellek[k] = (simdi, veri)
+    try:
+        disk.parent.mkdir(parents=True, exist_ok=True)
+        disk.write_text(json.dumps(veri, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
     return veri
 
 
 def gecmis_saatlik(enlem: float, boylam: float, gun: int = 7, istemci=httpx) -> list[dict]:
     """Son `gun` günün saatlik dış sıcaklık ve bulutluluğu (Open-Meteo forecast past_days). Hata → []."""
+    if istemci is httpx and not ag.cevrimici():
+        return []
     try:
         r = istemci.get(ADRES, params={"latitude": round(enlem, 2), "longitude": round(boylam, 2),
                                        "hourly": "temperature_2m,cloud_cover", "past_days": gun, "forecast_days": 1,
