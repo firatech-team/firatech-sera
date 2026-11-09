@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-DB = Path(__file__).resolve().parent.parent / "gunluk.db"
+DB = Path(os.getenv("VERI_DIZINI", Path(__file__).resolve().parent.parent)) / "gunluk.db"
 
 
 def _baglan():
+    DB.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB)
     con.execute(
         "CREATE TABLE IF NOT EXISTS calistirmalar ("

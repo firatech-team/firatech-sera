@@ -2,18 +2,26 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
 import httpx
 
 MODELLER = {"ecmwf": "ecmwf_ifs025", "gfs": "gfs_seamless", "icon": "icon_seamless"}
-ONBELLEK = Path(__file__).resolve().parent.parent / "onbellek_tahmin.json"
+VERI_DIZINI = Path(os.getenv("VERI_DIZINI", Path(__file__).resolve().parent.parent))
+ONBELLEK = VERI_DIZINI / "onbellek_tahmin.json"
 ADRES = "https://api.open-meteo.com/v1/forecast"
 
 
-def tahmin_cek(enlem: float, boylam: float, gun: int = 3) -> dict:
+def onbellek_yolu(enlem: float, boylam: float) -> Path:
+    """Konuma özel önbellek dosyası (birden çok sera bölgesi için)."""
+    return VERI_DIZINI / f"onbellek_tahmin_{enlem:.3f}_{boylam:.3f}.json"
+
+
+def tahmin_cek(enlem: float, boylam: float, gun: int = 3, onbellek: Path | None = None) -> dict:
     """Canlı tahmini çeker; başarısız olursa son önbelleği döndürür (final günü internet kesilirse)."""
+    onbellek = onbellek or ONBELLEK
     parametreler = {
         "latitude": enlem,
         "longitude": boylam,
@@ -26,12 +34,13 @@ def tahmin_cek(enlem: float, boylam: float, gun: int = 3) -> dict:
         cevap = httpx.get(ADRES, params=parametreler, timeout=15)
         cevap.raise_for_status()
         ham = cevap.json()
-        ONBELLEK.write_text(json.dumps(ham))
+        onbellek.parent.mkdir(parents=True, exist_ok=True)
+        onbellek.write_text(json.dumps(ham))
         kaynak = "canli"
     except Exception:
-        if not ONBELLEK.exists():
+        if not onbellek.exists():
             raise
-        ham = json.loads(ONBELLEK.read_text())
+        ham = json.loads(onbellek.read_text())
         kaynak = "onbellek"
     sonuc = ayristir(ham)
     sonuc["kaynak"] = kaynak

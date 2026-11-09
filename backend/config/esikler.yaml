@@ -1,25 +1,47 @@
 # Ürün kritik sıcaklık eşikleri.
 # KURAL: Kaynağı ve uzman teyidi olmayan eşikle sistem gerçek uyarı üretmez.
-# esik_c boş (null) olduğu sürece servis "temsili eşik" ile çalışır ve bunu çıktıda açıkça işaretler.
-surum: "0.1"
+# esik_c / sicak_esik_c boş (null) olduğu sürece servis "temsili eşik" ile çalışır ve bunu çıktıda açıkça işaretler.
+#   esik_c       : don (soğuk) kritik sıcaklığı, °C — bunun altı risk
+#   sicak_esik_c : aşırı sıcak kritik sıcaklığı, °C — bunun üstü risk
+surum: "0.2"
 
 urunler:
   domates:
     esik_c: null            # TODO: ziraat literatüründen kaynaklı değer
+    sicak_esik_c: null      # TODO
     kaynak: null            # TODO: yayın / kurum adı ve bağlantı
     uzman_teyidi: null      # TODO: teyit eden uzman ve tarih
   biber:
     esik_c: null
+    sicak_esik_c: null
+    kaynak: null
+    uzman_teyidi: null
+  salatalik:
+    esik_c: null
+    sicak_esik_c: null
     kaynak: null
     uzman_teyidi: null
 
-temsili_esik_c: 2.0         # yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir
+# Yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir.
+temsili_esik_c: 2.0
+temsili_sicak_esik_c: 35.0
 
 ayarlar:
   temkin_payi_c: 1.0        # dış tahmin ile sera içi fark belirsizliği
   bosluk_toleransi_saat: 1
   en_kisa_sure_saat: 1
   hazirlik_suresi_saat: 2
+
+# Risk skoru (0–1) ayarları — bkz. backend/app/skor.py
+skor:
+  urun_agirligi: 0.7        # ürün eşiğine yakınlık
+  iklim_agirligi: 0.3       # dinamik (yüzdelik) eşiğe göre ekstremlik
+  rampa_c: 3.0              # eşik + temkin payının bu kadar uzağından itibaren skor artmaya başlar
+  seviye_yuksek: 0.6        # bu ve üstü: "yüksek" → Telegram uyarısı
+  seviye_orta: 0.3
+  yuzdelik_soguk: 1         # dinamik eşik: soğuk için 1. yüzdelik (makale)
+  yuzdelik_sicak: 99        # sıcak için 99. yüzdelik
+  iklim_yili: 10            # dinamik eşik için kullanılan geçmiş yıl sayısı
 
 konum:
   ilce: Kumluca

@@ -1,6 +1,6 @@
-"""Fıratech - risk penceresi hesabı (örnek).
+"""Fıratech - risk penceresi hesabı.
 
-Saatlik tahminden, ürünün kritik eşiğinin altında kalan saat aralıklarını bulur.
+Saatlik tahminden, ürünün kritik eşiğinin altında (don) ya da üstünde (aşırı sıcak) kalan saat aralıklarını bulur.
 Üç model ayrı ayrı değerlendirilir; güven, eşiğin altına inen model sayısına göre verilir.
 Saatler Europe/Istanbul saatidir (Open-Meteo'dan timezone=Europe/Istanbul ile istenir).
 """
@@ -19,8 +19,9 @@ class Pencere:
     bitis: datetime            # eşiğin üstüne çıkılan ilk saat (dahil değil)
     en_dusuk: float
     en_dusuk_saat: datetime
-    model_sayisi: int          # bu aralıkta eşiğin altına inen model sayısı
+    model_sayisi: int          # bu aralıkta eşiği aşan model sayısı
     guven: str
+    yon: str = "don"           # "don" ya da "sicak"; sıcakta en_dusuk alanı en yüksek değeri tutar
 
     @property
     def sure_saat(self) -> int:
@@ -31,8 +32,15 @@ class Pencere:
         return self.baslangic - timedelta(hours=HAZIRLIK_SURESI)
 
 
-def riskli_saatler(saatler, sicakliklar, esik):
-    """Eşik + temkin payının altında kalan saatleri döndürür. Eksik veri (None) riskli sayılmaz ama işaretlenir."""
+def riskli_saatler(saatler, sicakliklar, esik, yon: str = "don"):
+    """Eşiği (temkin payıyla) aşan saatleri döndürür. Eksik veri (None) riskli sayılmaz ama işaretlenir.
+
+    don  : sıcaklık < eşik + temkin payı
+    sicak: sıcaklık > eşik - temkin payı
+    """
+    if yon == "sicak":
+        sinir = esik - TEMKIN_PAYI
+        return [s for s, t in zip(saatler, sicakliklar) if t is not None and t > sinir]
     sinir = esik + TEMKIN_PAYI
     return [s for s, t in zip(saatler, sicakliklar) if t is not None and t < sinir]
 
@@ -52,23 +60,24 @@ def birlestir(riskli, saatler):
     return [a for a in araliklar if (a[1] - a[0]) >= timedelta(hours=EN_KISA_SURE)]
 
 
-def risk_pencereleri(saatler, modeller: dict, esik: float):
+def risk_pencereleri(saatler, modeller: dict, esik: float, yon: str = "don"):
     """modeller: {"ecmwf": [...], "gfs": [...], "icon": [...]} saatlik sıcaklıklar."""
-    model_riskleri = {ad: set(riskli_saatler(saatler, t, esik)) for ad, t in modeller.items()}
+    model_riskleri = {ad: set(riskli_saatler(saatler, t, esik, yon)) for ad, t in modeller.items()}
     herhangi = sorted(set().union(*model_riskleri.values()))
     pencereler = []
     for bas, bit in birlestir(herhangi, saatler):
         aralik = [s for s in saatler if bas <= s < bit]
         sayi = sum(1 for r in model_riskleri.values() if r & set(aralik))
-        # en düşük değer: modellerin saatlik ortalamasından
+        # uç değer (don: en düşük, sıcak: en yüksek): modellerin saatlik ortalamasından
         ort = []
         for s in aralik:
             i = saatler.index(s)
             degerler = [t[i] for t in modeller.values() if t[i] is not None]
             ort.append(sum(degerler) / len(degerler))
-        k = min(range(len(ort)), key=ort.__getitem__)
+        sec = max if yon == "sicak" else min
+        k = sec(range(len(ort)), key=ort.__getitem__)
         guven = "yüksek" if sayi == len(modeller) else ("orta" if sayi >= 2 else "düşük")
-        pencereler.append(Pencere(bas, bit, round(ort[k], 1), aralik[k], sayi, guven))
+        pencereler.append(Pencere(bas, bit, round(ort[k], 1), aralik[k], sayi, guven, yon))
     return pencereler
 
 

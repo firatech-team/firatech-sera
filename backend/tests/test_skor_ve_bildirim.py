@@ -1,0 +1,112 @@
+from datetime import datetime, timedelta
+
+from app import bildirim, iklim, risk, skor
+from app.hesaplama import senaryo_uygula
+
+T0 = datetime(2026, 1, 14, 18)
+SAATLER = [T0 + timedelta(hours=i) for i in range(16)]
+MODELLER = {
+    "ecmwf": [9.0, 8.1, 7.2, 6.4, 5.6, 4.9, 4.2, 3.6, 3.0, 1.9, 1.2, 1.6, 3.0, 4.4, 6.0, 7.6],
+    "gfs":   [9.4, 8.5, 7.5, 6.6, 5.9, 5.1, 4.5, 3.8, 3.2, 2.2, 1.5, 1.9, 3.3, 4.7, 6.3, 7.9],
+    "icon":  [8.7, 7.9, 7.0, 6.1, 5.3, 4.6, 3.9, 3.3, 2.7, 1.7, 1.0, 1.4, 2.8, 4.2, 5.8, 7.4],
+}
+A = skor.SkorAyari()
+
+
+def test_yakinlik_sinirlari():
+    assert skor.yakinlik(2.0, 2.0, "don", 1.0, 3.0) == 1.0
+    assert skor.yakinlik(6.0, 2.0, "don", 1.0, 3.0) == 0.0
+    assert skor.yakinlik(4.0, 2.0, "don", 1.0, 3.0) == 0.5
+    assert skor.yakinlik(35.0, 35.0, "sicak", 1.0, 3.0) == 1.0
+    assert skor.yakinlik(31.0, 35.0, "sicak", 1.0, 3.0) == 0.0
+
+
+def test_skor_0_ile_1_arasinda():
+    sonuc = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A)
+    assert all(0.0 <= h["skor"] <= 1.0 for h in sonuc["saatlik"])
+
+
+def test_don_gecesi_yuksek_risk():
+    sonuc = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A)
+    assert sonuc["seviye"] == "yüksek"
+    p = sonuc["pencereler"][0]
+    assert (p["baslangic"].hour, p["bitis"].hour) == (2, 7)
+    assert p["seviye"] == "yüksek" and p["uc_deger_c"] == 1.2
+
+
+def test_sicak_olayinda_bu_gece_risk_yok():
+    sonuc = skor.olay_degerlendir(SAATLER, MODELLER, 35.0, "sicak", A)
+    assert sonuc["pencereler"] == [] and sonuc["seviye"] == "düşük"
+
+
+def test_sicak_penceresi_en_yuksek_degeri_tutar():
+    sicak = {ad: [t + 30 for t in d] for ad, d in MODELLER.items()}
+    sonuc = skor.olay_degerlendir(SAATLER, sicak, 35.0, "sicak", A)
+    p = sonuc["pencereler"][0]
+    assert p["uc_deger_c"] == max(round(sum(v) / 3, 1) for v in zip(*sicak.values()))
+
+
+def test_model_uyumu_skoru_artirir():
+    tek = dict(MODELLER, gfs=[t + 5 for t in MODELLER["gfs"]], icon=[t + 5 for t in MODELLER["icon"]])
+    hepsi = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A)["en_yuksek_skor"]
+    azi = skor.olay_degerlendir(SAATLER, tek, 2.0, "don", A)["en_yuksek_skor"]
+    assert hepsi > azi
+
+
+def test_dinamik_esik_ekstrem_gecede_skoru_artirir():
+    ekstrem = {1: {"soguk_c": 1.5, "sicak_c": 20.0}}
+    olagan = {1: {"soguk_c": -10.0, "sicak_c": 20.0}}
+    a = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A, ekstrem)["en_yuksek_skor"]
+    b = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A, olagan)["en_yuksek_skor"]
+    assert a > b
+
+
+def test_bitmis_pencere_ozete_katilmaz():
+    sonuc = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A, simdi=SAATLER[-1])
+    assert sonuc["pencereler"] == [] and sonuc["seviye"] == "düşük"
+
+
+def test_aylik_yuzdelik_esikler():
+    gunler = [f"2020-01-{g:02d}" for g in range(1, 32)]
+    esikler = iklim.aylik_esikler(gunler, list(range(31)), list(range(31)), 1, 99)
+    assert esikler[1]["soguk_c"] == 0.3 and esikler[1]["sicak_c"] == 29.7
+
+
+def test_don_senaryosu_gece_sogutur():
+    saatler = [datetime(2026, 11, 10, 0) + timedelta(hours=i) for i in range(72)]
+    modeller = {"a": [12.0] * 72, "b": [13.0] * 72}
+    yeni = senaryo_uygula(saatler, modeller, "don", datetime(2026, 11, 10, 9))
+    i = saatler.index(datetime(2026, 11, 11, 4))
+    assert abs((yeni["a"][i] + yeni["b"][i]) / 2 - 0.5) < 0.01
+    assert max(yeni["a"][i - 2], yeni["b"][i + 2]) < 3.0  # birkaç saatlik pencere oluşur
+    assert yeni["a"][i] < yeni["b"][i]  # modeller arası fark korunur
+    assert yeni["a"][0] == 12.0
+
+
+def test_mesaj_degerleri_risk_ciktisindan_gelir():
+    sonuc = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A)
+    p = {k: (v.isoformat(timespec="minutes") if isinstance(v, datetime) else v) for k, v in sonuc["pencereler"][0].items()}
+    sera = {"ad": "Sera 1", "urun": "domates", "ilce": "Kumluca"}
+    m = bildirim.mesaj_olustur(sera, "don", p, temsili_esik=True)
+    assert "Perşembe 02:00–07:00" in m and "Kumluca" in m and "domates" in m
+    assert "1.2°C" in m and "temsili" in m
+    assert "Çarşamba 23:59" not in m and "Perşembe 00:00 itibarıyla" in m
+    gec = bildirim.mesaj_olustur(sera, "don", p, simdi=datetime(2026, 1, 15, 1))
+    assert "hemen hazır" in gec
+
+
+def test_dummy_token_ile_gonderilmez(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "DUMMY")
+    assert bildirim.telegram_gonder("123", "deneme") == "kuru_calisma"
+    assert bildirim.telegram_gonder(None, "deneme") == "sohbet_yok"
+
+
+def test_risk_modulu_geriye_uyumlu():
+    risk.TEMKIN_PAYI = 1.0
+    assert risk.risk_pencereleri(SAATLER, MODELLER, 2.0)[0].yon == "don"
+
+
+def test_bulunma_eki():
+    assert bildirim.bulunma_eki("Kumluca") == "Kumluca'daki"
+    assert bildirim.bulunma_eki("Serik") == "Serik'teki"
+    assert bildirim.bulunma_eki("Aksu") == "Aksu'daki"
