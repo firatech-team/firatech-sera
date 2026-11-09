@@ -8,10 +8,15 @@ const durum = { olay: "hepsi", katmanlar: {}, secili: null, grafik: null, cizelg
 
 const harita = L.map("harita", { zoomControl: false }).setView([36.356, 30.288], 14);
 L.control.zoom({ position: "bottomright" }).addTo(harita);
-L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-  maxZoom: 19, subdomains: "abcd",
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
-}).addTo(harita);
+// Altlık: OpenStreetMap (sokak) + Esri World Imagery (uydu; seralar görünür). İkisi de anahtarsız, atıf zorunlu.
+const sokak = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları',
+});
+const uydu = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19, attribution: "Görüntü &copy; Esri, Maxar, Earthstar Geographics",
+});
+uydu.addTo(harita);
+L.control.layers({ "Uydu": uydu, "Harita": sokak }, null, { position: "bottomleft" }).addTo(harita);
 const seraKatmani = L.layerGroup().addTo(harita);
 
 const $ = (id) => document.getElementById(id);

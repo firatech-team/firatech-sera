@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from zoneinfo import ZoneInfo
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
@@ -22,6 +23,14 @@ def _veritabani_gerekli():
 
 
 log = logging.getLogger("firatech.api")
+TZ = ZoneInfo("Europe/Istanbul")
+
+
+def _yerel(dt) -> str:
+    """Veritabanındaki zaman damgasını Europe/Istanbul yerel saatine çevirir (panel ve bot yerel saat gösterir)."""
+    if dt.tzinfo is None:
+        return dt.isoformat(timespec="minutes")
+    return dt.astimezone(TZ).isoformat(timespec="minutes")
 router = APIRouter(prefix="/api", tags=["api"], dependencies=[Depends(_veritabani_gerekli)])
 
 SON_RISK_SQL = text("""
@@ -41,7 +50,7 @@ def _son_riskler(s) -> dict[int, dict[str, dict]]:
             "skor": r["en_yuksek_skor"], "seviye": r["seviye"],
             "ilk_pencere": pencereler[0] if pencereler else None,
             "pencere_sayisi": len(pencereler),
-            "hesaplama_zamani": r["hesaplama_zamani"].isoformat(timespec="minutes"),
+            "hesaplama_zamani": _yerel(r["hesaplama_zamani"]),
             "temsili_esik": r["temsili_esik"], "senaryo": r["senaryo"],
             "veri_kaynagi": r["veri_kaynagi"], "esik_c": r["esik_c"],
             "dinamik_esik_var": r["dinamik_esik_var"], "model_var": r["model_var"],
@@ -116,7 +125,7 @@ def ozet():
         "temsili_esik": temsili, "dinamik_esik": dinamik, "model": model,
         "bildirim_modu": "gercek" if bildirim.token() else "kuru_calisma",
         "son_bildirimler": [
-            {"zaman": z.isoformat(timespec="minutes"), "olay": o, "durum": d, "mesaj": m, "sera": a}
+            {"zaman": _yerel(z), "olay": o, "durum": d, "mesaj": m, "sera": a}
             for z, o, d, m, a in son_bildirimler
         ],
     }
@@ -202,7 +211,7 @@ def sera_riski(sera_id: int):
                 cevap["olaylar"][olay] = {
                     "skor": k.en_yuksek_skor, "seviye": k.seviye, "esik_c": k.esik_c,
                     "temsili_esik": k.temsili_esik, "senaryo": k.senaryo,
-                    "hesaplama_zamani": k.hesaplama_zamani.isoformat(timespec="minutes"),
+                    "hesaplama_zamani": _yerel(k.hesaplama_zamani),
                     "pencereler": k.pencereler, "saatlik": k.saatlik,
                 }
     return cevap
