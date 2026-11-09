@@ -6,12 +6,14 @@ POST /api/hesapla ile elle de tetiklenebilir. Yakın seralar (≈1 km) tek tahmi
 from __future__ import annotations
 
 import logging
+import math
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
 from . import bildirim, db, gunluk, iklim, skor, veri
+from .model import cikarim
 from .ayar import AYAR, esik
 
 log = logging.getLogger("firatech.hesaplama")
@@ -28,11 +30,12 @@ def simdi_yerel() -> datetime:
 def senaryo_uygula(saatler: list[datetime], modeller: dict, senaryo: str, simdi: datetime) -> dict:
     """Canlı tahmine yapay bir don gecesi ya da sıcak gün ekler (yalnızca demo; çıktıda işaretlenir).
 
-    don  : en az 5 saat sonraki ilk 04:00 çevresinde (±7 saat) ortalama 0.5°C'ye inen soğuma
-    sicak: en az 5 saat sonraki ilk 14:00 çevresinde (±4 saat) ortalama 37.5°C'ye çıkan ısınma
+    don  : en az 5 saat sonraki ilk 04:00 çevresinde (±14 saat) ortalama 0.5°C'ye inen kademeli soğuma
+           (soğuk hava girişi gibi: gündüz de serinler, gece eşiğin altına iner)
+    sicak: en az 5 saat sonraki ilk 14:00 çevresinde (±10 saat) ortalama 37.5°C'ye çıkan sıcak hava dalgası
     Modeller arasındaki fark korunur, böylece güven hesabı anlamlı kalır.
     """
-    tepe_saat, yayilim, hedef = (4, 7, 0.5) if senaryo == "don" else (14, 4, 37.5)
+    tepe_saat, yayilim, hedef = (4, 14, 0.5) if senaryo == "don" else (14, 10, 37.5)
     tepe = next((s for s in saatler if s >= simdi + timedelta(hours=5) and s.hour == tepe_saat), None)
     if tepe is None:
         return modeller
@@ -45,8 +48,9 @@ def senaryo_uygula(saatler: list[datetime], modeller: dict, senaryo: str, simdi:
     for ad, seri in modeller.items():
         yeni[ad] = []
         for s, t in zip(saatler, seri):
-            # düz tepeli üçgen: tepenin çevresinde birkaç saat tam etki, kenarlara doğru azalır
-            w = min(1.0, max(0.0, 1.6 * (1 - abs((s - tepe).total_seconds() / 3600) / yayilim)))
+            # yumuşak çan eğrisi: tepe saatinde tam etki, ±yayilim saatte sıfıra iner
+            u = abs((s - tepe).total_seconds() / 3600) / yayilim
+            w = 0.0 if u >= 1 else (1 + math.cos(math.pi * u)) / 2
             yeni[ad].append(None if t is None else round(t + fark * w, 1))
     return yeni
 
@@ -62,20 +66,22 @@ def _jsonla(sonuc: dict) -> tuple[list, list]:
     return pencereler, saatlik
 
 
-def _sera_listesi(s) -> list[dict]:
-    satirlar = s.execute(
+def _sera_listesi(s, sera_idleri: list[int] | None = None) -> list[dict]:
+    q = (
         select(db.Sera.id, db.Sera.ad, db.Sera.urun, db.Sera.ilce,
                func.ST_Y(db.Sera.konum), func.ST_X(db.Sera.konum),
                db.Ciftci.telegram_chat_id, db.Ciftci.ad)
-        .join(db.Ciftci, db.Sera.ciftci_id == db.Ciftci.id)
-    ).all()
+        .join(db.Ciftci, db.Sera.ciftci_id == db.Ciftci.id))
+    if sera_idleri:
+        q = q.where(db.Sera.id.in_(sera_idleri))
+    satirlar = s.execute(q).all()
     return [dict(id=r[0], ad=r[1], urun=r[2], ilce=r[3], enlem=r[4], boylam=r[5],
                  chat_id=r[6], ciftci=r[7]) for r in satirlar]
 
 
 # ---------------------------------------------------------------- hat
-def calistir(senaryo: str | None = None, bildir: bool = True) -> dict:
-    """Tüm seralar için risk skorlarını hesaplar ve yazar; yüksek riskte bildirim gönderir."""
+def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[int] | None = None) -> dict:
+    """Seralar için (varsayılan: hepsi) risk skorlarını hesaplar ve yazar; yüksek riskte bildirim gönderir."""
     if senaryo is not None and senaryo not in SENARYOLAR:
         raise ValueError(f"bilinmeyen senaryo: {senaryo}")
     a = skor.SkorAyari.yamldan(AYAR)
@@ -85,7 +91,7 @@ def calistir(senaryo: str | None = None, bildir: bool = True) -> dict:
             "yuksek": 0, "bildirimler": [], "veri_kaynaklari": {}, "hatalar": []}
 
     with db.oturum() as s:
-        seralar = _sera_listesi(s)
+        seralar = _sera_listesi(s, sera_idleri)
         ozet["sera_sayisi"] = len(seralar)
         gruplar: dict[tuple, list[dict]] = {}
         for sera in seralar:
@@ -104,15 +110,24 @@ def calistir(senaryo: str | None = None, bildir: bool = True) -> dict:
                 modeller = senaryo_uygula(tahmin["saatler"], modeller, senaryo, simdi)
             dinamik = iklim.dinamik_esikler(enlem, boylam, s_ayar.get("iklim_yili", 10),
                                             s_ayar.get("yuzdelik_soguk", 1), s_ayar.get("yuzdelik_sicak", 99))
+            olasiliklar = {}
+            for olay in skor.OLAYLAR:  # model olasılığı konuma bağlı, ürüne değil: grup başına bir kez
+                try:
+                    olasiliklar[olay] = cikarim.olasilik(tahmin["saatler"], modeller, olay, dinamik)
+                except Exception as e:
+                    olasiliklar[olay] = None
+                    ozet["hatalar"].append(f"{olay} modeli çalışmadı: {e}")
             for sera in grup:
                 for olay in skor.OLAYLAR:
                     e, temsili = esik(sera["urun"], olay)
-                    sonuc = skor.olay_degerlendir(tahmin["saatler"], modeller, e, olay, a, dinamik, simdi)
+                    sonuc = skor.olay_degerlendir(tahmin["saatler"], modeller, e, olay, a, dinamik, simdi,
+                                                  olasiliklar[olay])
                     pencereler, saatlik = _jsonla(sonuc)
                     s.add(db.RiskKaydi(
                         sera_id=sera["id"], olay=olay, en_yuksek_skor=sonuc["en_yuksek_skor"],
                         seviye=sonuc["seviye"], esik_c=e, temsili_esik=temsili,
-                        dinamik_esik_var=dinamik is not None, veri_kaynagi=tahmin["kaynak"],
+                        dinamik_esik_var=dinamik is not None, model_var=sonuc["model_var"],
+                        veri_kaynagi=tahmin["kaynak"],
                         senaryo=senaryo, pencereler=pencereler, saatlik=saatlik,
                     ))
                     ozet["kayit_sayisi"] += 1

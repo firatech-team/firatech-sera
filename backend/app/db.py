@@ -86,6 +86,7 @@ class RiskKaydi(Taban):
     esik_c: Mapped[float] = mapped_column(Float)
     temsili_esik: Mapped[bool] = mapped_column(Boolean)
     dinamik_esik_var: Mapped[bool] = mapped_column(Boolean)
+    model_var: Mapped[bool] = mapped_column(Boolean, default=False)
     veri_kaynagi: Mapped[str] = mapped_column(String(20))  # canli | onbellek
     senaryo: Mapped[str | None] = mapped_column(String(20))  # demo senaryosu uygulandıysa
     pencereler: Mapped[list] = mapped_column(JSONB, default=list)
@@ -140,3 +141,5 @@ def kur() -> None:
     with motor().begin() as b:
         b.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
     Taban.metadata.create_all(motor())
+    with motor().begin() as b:  # önceki sürümden kalan tablolar için küçük göç
+        b.execute(text("ALTER TABLE risk_kayitlari ADD COLUMN IF NOT EXISTS model_var BOOLEAN DEFAULT FALSE"))

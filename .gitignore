@@ -30,3 +30,7 @@ Thumbs.db
 # Önbellek
 onbellek_*.json
 iklim_*.json
+
+# Model ve eğitim verisi (büyük dosyalar repoya girmez)
+backend/modeller/
+backend/veri/

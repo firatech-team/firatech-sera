@@ -3,10 +3,11 @@
 Her saat için:
     urun  = ürün eşiğine yakınlık (eşik + temkin payı + rampa uzaktayken 0, eşiğe ulaşınca 1)
     iklim = ayın dinamik eşiğine (1./99. yüzdelik) yakınlık; aynı rampa ile
+    model = eğitilmiş modelin 24 saat ufukta olay olasılığı (app/model; model yoksa yok)
     uyum  = eşiği (temkin payıyla) aşan model oranı (0–1)
-    skor  = (w_urun * urun + w_iklim * iklim) * (0.5 + 0.5 * uyum)
+    skor  = (w_urun * urun + w_iklim * iklim + w_model * model) / Σw * (0.5 + 0.5 * uyum)
 
-Dinamik eşik yoksa iklim terimi düşer ve ürün ağırlığı 1 kabul edilir.
+Dinamik eşik ya da eğitilmiş model yoksa ilgili terim düşer, ağırlıklar yeniden normalize edilir.
 Pencere skoru, penceredeki saatlerin en yüksek skorudur. Seviye: yüksek / orta / düşük.
 Tüm fonksiyonlar saf (I/O yok) ve ayrı ayrı test edilir.
 """
@@ -27,6 +28,7 @@ class SkorAyari:
     rampa_c: float = 3.0
     urun_agirligi: float = 0.7
     iklim_agirligi: float = 0.3
+    model_agirligi: float = 0.25
     seviye_yuksek: float = 0.6
     seviye_orta: float = 0.3
 
@@ -38,6 +40,7 @@ class SkorAyari:
             rampa_c=s.get("rampa_c", 3.0),
             urun_agirligi=s.get("urun_agirligi", 0.7),
             iklim_agirligi=s.get("iklim_agirligi", 0.3),
+            model_agirligi=s.get("model_agirligi", 0.25),
             seviye_yuksek=s.get("seviye_yuksek", 0.6),
             seviye_orta=s.get("seviye_orta", 0.3),
         )
@@ -66,7 +69,8 @@ def seviye(skor: float, a: SkorAyari) -> str:
 
 
 def saatlik_skorlar(saatler: list[datetime], modeller: dict[str, list], esik: float, yon: str,
-                    a: SkorAyari, dinamik: dict[int, dict] | None = None) -> list[dict]:
+                    a: SkorAyari, dinamik: dict[int, dict] | None = None,
+                    olasiliklar: list[float] | None = None) -> list[dict]:
     """Her saat için ortalama sıcaklık, bileşenler ve skor."""
     sonuc = []
     for i, s in enumerate(saatler):
@@ -78,32 +82,35 @@ def saatlik_skorlar(saatler: list[datetime], modeller: dict[str, list], esik: fl
         urun = yakinlik(ort, esik, yon, a.temkin_payi_c, a.rampa_c)
         uyum = sum(asiyor_mu(t, esik, yon, a.temkin_payi_c) for t in degerler) / len(degerler)
         ay = dinamik.get(s.month) if dinamik else None
+        agirlikli, toplam = a.urun_agirligi * urun, a.urun_agirligi
+        d_esik = iklim = None
         if ay:
             d_esik = ay["sicak_c"] if yon == "sicak" else ay["soguk_c"]
             iklim = yakinlik(ort, d_esik, yon, 0.0, a.rampa_c)
-            toplam = a.urun_agirligi + a.iklim_agirligi
-            ham = (a.urun_agirligi * urun + a.iklim_agirligi * iklim) / toplam
-        else:
-            d_esik, iklim, ham = None, None, urun
-        skor = round(ham * (0.5 + 0.5 * uyum), 3)
+            agirlikli, toplam = agirlikli + a.iklim_agirligi * iklim, toplam + a.iklim_agirligi
+        model_p = olasiliklar[i] if olasiliklar is not None else None
+        if model_p is not None:
+            agirlikli, toplam = agirlikli + a.model_agirligi * model_p, toplam + a.model_agirligi
+        skor = round(agirlikli / toplam * (0.5 + 0.5 * uyum), 3)
         sonuc.append({
             "saat": s, "sicaklik_c": round(ort, 1), "skor": skor, "uyum": round(uyum, 2),
             "urun_bileseni": round(urun, 3),
             "iklim_bileseni": None if iklim is None else round(iklim, 3),
             "dinamik_esik_c": d_esik,
+            "model_olasiligi": model_p,
         })
     return sonuc
 
 
 def olay_degerlendir(saatler: list[datetime], modeller: dict[str, list], esik: float, yon: str,
                      a: SkorAyari, dinamik: dict[int, dict] | None = None,
-                     simdi: datetime | None = None) -> dict:
+                     simdi: datetime | None = None, olasiliklar: list[float] | None = None) -> dict:
     """Tek olay (don / sıcak) için saatlik skorlar, risk pencereleri ve özet seviye.
 
     simdi verilirse bitmiş pencereler ve geçmiş saatler özet skora katılmaz.
     """
     risk.TEMKIN_PAYI = a.temkin_payi_c
-    saatlik = saatlik_skorlar(saatler, modeller, esik, yon, a, dinamik)
+    saatlik = saatlik_skorlar(saatler, modeller, esik, yon, a, dinamik, olasiliklar)
     skor_haritasi = {h["saat"]: h["skor"] for h in saatlik}
     pencereler = []
     for p in risk.risk_pencereleri(saatler, modeller, esik, yon):
@@ -124,6 +131,7 @@ def olay_degerlendir(saatler: list[datetime], modeller: dict[str, list], esik: f
         "esik_c": esik,
         "en_yuksek_skor": round(en_yuksek, 3),
         "seviye": seviye(en_yuksek, a),
+        "model_var": olasiliklar is not None,
         "pencereler": pencereler,
         "saatlik": saatlik,
     }

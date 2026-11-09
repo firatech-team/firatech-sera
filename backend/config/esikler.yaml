@@ -36,6 +36,7 @@ ayarlar:
 skor:
   urun_agirligi: 0.7        # ürün eşiğine yakınlık
   iklim_agirligi: 0.3       # dinamik (yüzdelik) eşiğe göre ekstremlik
+  model_agirligi: 0.25      # eğitilmiş modelin olay olasılığı (backend/modeller/{olay}.joblib varsa)
   rampa_c: 3.0              # eşik + temkin payının bu kadar uzağından itibaren skor artmaya başlar
   seviye_yuksek: 0.6        # bu ve üstü: "yüksek" → Telegram uyarısı
   seviye_orta: 0.3
