@@ -54,6 +54,12 @@ Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
 | [`docs/donanim/`](docs/donanim) | Malzeme listesi, maket ölçüleri, bağlantı şeması, 3D görseller |
 | [`assets/`](assets) | Logo dosyaları |
 
+## Windows'ta tek tıkla
+
+1. Docker Desktop'ı açın.
+2. `CALISTIR.bat`: sistemi Docker'da başlatır, gerçek veriyi indirir, geriye dönük testi ve model eğitimini yapar (çıktılar `kurulum\sonuc\`).
+3. `GUNCELLE.bat`: tahmin düzeltmeyi ve modelleri container içinde eğitip etkinleştirir, hattı yeniden çalıştırır.
+
 ## Hızlı başlangıç (Docker, önerilen)
 
 ```bash
@@ -96,6 +102,10 @@ python -m app.model.egitim --veri veri/kumluca.csv --olay sicak --algoritma heps
 ```
 
 Algoritmalar: lojistik regresyon (scikit-learn), LightGBM (fiziksel tekdüzelik kısıtlı), 1D-CNN (PyTorch, `requirements-ml.txt`). Bölme zamana göre; metrik PR-AUC ve rastgele modele göre kazanç. `--etkin` en iyi PR-AUC'luyu servise verir; servis dosya değişince yeniden başlamadan yükler. Docker'da modeller `uygulama_veri` biriminde (`/veri/modeller`) durur. `--sentetik` yalnızca boru hattı denemesidir, o modeli etkinleştirmeyin.
+
+### Tahmin düzeltme
+
+Kumluca'da ham tahminler gece belirgin şekilde fazla sıcak (ECMWF ortalama +4 °C). `python -m app.model.duzeltme --veri veri/kumluca.csv` her model için ay × saat sapmasını öğrenir; servis canlı tahmini risk hesabından önce düzeltir. Gerçek Şubat 2025 testinde don yakalama oranı %30'dan %80'e çıktı.
 
 ### Geriye dönük test
 

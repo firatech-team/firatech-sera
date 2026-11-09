@@ -47,9 +47,24 @@ Notlar:
 - ERA5 gece minimumlarını yumuşatır; seçilen gecede don olduğunu bir haber ya da istasyon kaydıyla ayrıca doğrulayın.
 - Hangi modelin hangi tarihten beri arşivlendiğini Open-Meteo dokümantasyonundan kontrol edin.
 
+## Sonuç: Kumluca, Şubat 2025 (gerçek veri)
+
+Ayrıntı: [sonuc_kumluca_2025_subat.md](sonuc_kumluca_2025_subat.md). 23 gece, eşik 2 °C:
+
+| Tahmin | Tahmin düzeltme | Yakalanan don | Yanlış alarm | POD | FAR |
+| --- | --- | --- | --- | --- | --- |
+| 1 gün önce | kapalı | 3 / 10 | 0 | 0,30 | 0,00 |
+| 1 gün önce | **açık** | **8 / 10** | 1 | **0,80** | 0,11 |
+| 3 gün önce | **açık** | **8 / 10** | 1 | **0,80** | 0,11 |
+
+Ham tahminler gece Kumluca'yı belirgin şekilde fazla sıcak gösteriyor (gece ortalama sapma ECMWF +4,1, GFS +2,4, ICON +1,4 °C; Şubat 2025'te ECMWF +6 °C). Model × ay × saat bazlı düzeltme (`backend/app/model/duzeltme.py`, Şubat–Mart 2025 hariç öğrenildi) bu sapmayı +0,7…+1,1 °C'ye indiriyor ve düzeltmesiz sistemin tamamen kaçırdığı 13 Şubat gecesini (−2,5 °C) 3 gün önceden "yüksek" olarak yakalıyor.
+
+Sınırlılık: Gerçekleşen değer olarak ERA5 kullanıldı; sera bölgesindeki istasyon ya da sensör verisiyle teyit edilmeli. Tek bir kış dönemidir, istatistiksel genelleme için daha fazla sezon gerekir.
+
 ## Yapılacaklar
 
-- [ ] Don gecesi seçmek ve kaynağını `secilen_gece.md`'ye yazmak
+- [x] Don dönemi: 21–25 Şubat 2025 MGM sahil kesimi zirai don uyarısı (Serik Kaymakamlığı açıklaması, Yeni Akit); Gazipaşa'da −2 °C (AA, 23.02.2025)
 - [x] `indir.py`: tahmin ve gerçekleşen veriyi `veri/` klasörüne indirmek
 - [x] `calistir.py`: risk hesabını her tahmin günü için çalıştırıp ilk uyarı saatini bulmak; dönem için POD/FAR
-- [ ] Gerçek veriyle sonuç tablosu ve sunum grafiği
+- [x] Gerçek veriyle sonuç tablosu
+- [ ] Sunum grafiği; istasyon verisiyle teyit

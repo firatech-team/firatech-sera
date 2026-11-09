@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, text
 
 from . import bildirim, db, hesaplama, zamanlayici
-from .model import cikarim
+from .model import cikarim, duzeltme
 from .ayar import AYAR, URUN_ADLARI, urun_tablosu
 
 
@@ -77,8 +77,12 @@ def urunler():
 
 @router.get("/model")
 def model_durumu():
-    """Etkin modeller (don / sıcak): algoritma, test metrikleri, eğitim verisi. Model yoksa null."""
-    return cikarim.durum()
+    """Etkin modeller (don / sıcak) ve tahmin düzeltme tablosunun test sonuçları. Yoksa null."""
+    d = cikarim.durum()
+    d["duzeltme"] = None
+    if duzeltme.yukle() is not None:
+        d["duzeltme"] = duzeltme._onbellek["veri"].get("test")
+    return d
 
 
 @router.get("/ozet")

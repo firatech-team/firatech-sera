@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from . import bildirim, db, gunluk, iklim, skor, veri
-from .model import cikarim
+from .model import cikarim, duzeltme
 from .ayar import AYAR, esik
 
 log = logging.getLogger("firatech.hesaplama")
@@ -90,6 +90,13 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
     ozet = {"zaman": _iso(simdi), "senaryo": senaryo, "sera_sayisi": 0, "kayit_sayisi": 0,
             "yuksek": 0, "bildirimler": [], "veri_kaynaklari": {}, "hatalar": []}
 
+    try:
+        duz_tablo = duzeltme.yukle()
+    except Exception as e:
+        duz_tablo = None
+        ozet["hatalar"].append(f"tahmin düzeltme tablosu okunamadı: {e}")
+    ozet["tahmin_duzeltme"] = duz_tablo is not None
+
     with db.oturum() as s:
         seralar = _sera_listesi(s, sera_idleri)
         ozet["sera_sayisi"] = len(seralar)
@@ -105,15 +112,18 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                 ozet["hatalar"].append(f"{enlem},{boylam}: tahmin alınamadı ({e})")
                 continue
             ozet["veri_kaynaklari"][f"{enlem},{boylam}"] = tahmin["kaynak"]
-            modeller = tahmin["modeller"]
+            # ham: ML modeli ham tahminle eğitildi; modeller: sistematik sapması düzeltilmiş tahmin (risk skoru için)
+            ham = tahmin["modeller"]
+            modeller = duzeltme.uygula(tahmin["saatler"], ham, duz_tablo)
             if senaryo:
                 modeller = senaryo_uygula(tahmin["saatler"], modeller, senaryo, simdi)
+                ham = senaryo_uygula(tahmin["saatler"], ham, senaryo, simdi)
             dinamik = iklim.dinamik_esikler(enlem, boylam, s_ayar.get("iklim_yili", 10),
                                             s_ayar.get("yuzdelik_soguk", 1), s_ayar.get("yuzdelik_sicak", 99))
             olasiliklar = {}
             for olay in skor.OLAYLAR:  # model olasılığı konuma bağlı, ürüne değil: grup başına bir kez
                 try:
-                    olasiliklar[olay] = cikarim.olasilik(tahmin["saatler"], modeller, olay, dinamik)
+                    olasiliklar[olay] = cikarim.olasilik(tahmin["saatler"], ham, olay, dinamik)
                 except Exception as e:
                     olasiliklar[olay] = None
                     ozet["hatalar"].append(f"{olay} modeli çalışmadı: {e}")

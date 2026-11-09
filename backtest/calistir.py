@@ -9,6 +9,7 @@ Sonuç ekrana Markdown tablo olarak yazılır; --rapor ile dosyaya da kaydedilir
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -77,6 +78,7 @@ def main():
     a.add_argument("--urun", default="domates")
     a.add_argument("--esik", type=float, help="ürün eşiğinin yerine elle eşik (°C)")
     a.add_argument("--rapor", type=Path, help="Markdown çıktısını bu dosyaya da yaz")
+    a.add_argument("--duzeltme", type=Path, help="tahmin düzeltme tablosu (backend/modeller/duzeltme.json)")
     g = a.parse_args()
     if not (g.gece or g.donem):
         a.error("--gece ya da --donem verin")
@@ -84,15 +86,18 @@ def main():
     tablo = sentetik_tablo(g.gece or "2026-01-15") if g.sentetik else pd.read_csv(g.veri, parse_dates=["zaman"])
     e, temsili = (g.esik, False) if g.esik is not None else esik(g.urun, g.olay)
     ayar = skor.SkorAyari.yamldan(AYAR)
+    duz = json.loads(g.duzeltme.read_text(encoding="utf-8"))["tablo"] if g.duzeltme else None
     parcalar = []
+    if duz:
+        parcalar.append(f"> Tahmin düzeltme açık ({g.duzeltme.name}).")
     if g.sentetik:
         parcalar.append("> SENTETİK veri — yalnızca aracın denemesi, gerçek sonuç değildir.")
     if temsili:
         parcalar.append(f"> Ürün eşiği temsili ({e}°C).")
     if g.gece:
-        parcalar.append(gece_tablosu(gd.gece_testi(tablo, g.gece, e, g.olay, ayar)))
+        parcalar.append(gece_tablosu(gd.gece_testi(tablo, g.gece, e, g.olay, ayar, duzeltme=duz)))
     if g.donem:
-        parcalar.append(donem_tablosu(gd.donem_testi(tablo, e, g.olay, g.gun_once, ayar)))
+        parcalar.append(donem_tablosu(gd.donem_testi(tablo, e, g.olay, g.gun_once, ayar, duzeltme=duz)))
     cikti = "\n\n".join(parcalar)
     print(cikti)
     if g.rapor:

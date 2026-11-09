@@ -227,7 +227,11 @@ async function esikleriYukle() {
     const k = m.metrikler;
     return `<div>${OLAY_ADI[o]}: <b>${kacis(m.algoritma)}</b> · PR-AUC ${k.pr_auc} (rastgeleye göre ${k.kazanc}×) · veri: ${kacis(m.egitim.kaynak)}</div>`;
   };
-  $("model-durumu").innerHTML = satir("don") + satir("sicak");
+  const dz = model.duzeltme;
+  const duz = dz ? `<div>Tahmin düzeltme: <b>açık</b> · gece sapması ${Object.entries(dz).map(([m, r]) =>
+      `${m} ${r.gece_sapma_once > 0 ? "+" : ""}${r.gece_sapma_once}→${r.gece_sapma_sonra > 0 ? "+" : ""}${r.gece_sapma_sonra}°C`).join(", ")}</div>`
+    : `<div>Tahmin düzeltme: <b>yok</b> — ham model tahmini kullanılıyor.</div>`;
+  $("model-durumu").innerHTML = duz + satir("don") + satir("sicak");
 }
 
 /* ---------------- kayıt formu ---------------- */

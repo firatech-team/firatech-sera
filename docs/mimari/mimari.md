@@ -38,6 +38,7 @@ Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı
 | `model/ozellikler.py` | Saatlik çok modelli tahminden özellikler (model ortalaması, modeller arası std, ileriye bakan 3/6/12/24 saatlik min-maks, eğilim, saat/ay döngüsü, dinamik eşiğe uzaklık) ve 24 saat ufuklu etiket. Eğitim ve canlı çıkarım aynı fonksiyonu kullanır. |
 | `model/egitim.py` | Lojistik regresyon, LightGBM (tekdüzelik kısıtlı: daha uç tahmin olasılığı düşüremez), 1D-CNN. Zamana göre bölme, PR-AUC, kazanç, ROC-AUC, Brier. |
 | `model/cnn.py` | PyTorch 1D-CNN; her saat için ileriye 24 saatlik özellik dizisi |
+| `model/duzeltme.py` | Tahmin düzeltme (MOS): model × ay × saat sistematik sapması öğrenilir, canlı tahminden risk hesabı öncesi çıkarılır. ML modeli ham tahminle eğitildiği için olasılık ham tahminden, skor düzeltilmiş tahminden hesaplanır. |
 | `model/cikarim.py` | `MODEL_DIZINI/{olay}.joblib` varsa yükler (dosya değişince yeniden), yoksa `None` |
 | `model/veri_hazirla.py` | Open-Meteo geçmiş tahmin (3 model) + ERA5 → eğitim CSV'si |
 
