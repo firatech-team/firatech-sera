@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fıratech · Sera Risk Paneli</title>
+  <link rel="icon" href="/assets/logo/firatech_ikon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="uygulama">
+  <aside class="yan">
+    <header class="marka">
+      <img src="/assets/logo/firatech_ikon.svg" alt="" class="logo">
+      <div>
+        <h1>Sera Risk Paneli</h1>
+        <p id="ilce-baslik">Kumluca · don ve aşırı sıcak erken uyarı</p>
+      </div>
+    </header>
+
+    <div class="sekme" role="tablist" aria-label="Olay seçimi">
+      <button class="aktif" data-olay="hepsi">Tümü</button>
+      <button data-olay="don">❄ Don</button>
+      <button data-olay="sicak">☀ Aşırı sıcak</button>
+    </div>
+
+    <section class="kutucuklar">
+      <div class="kutu yuksek"><span id="say-yuksek">–</span><small>Yüksek risk</small></div>
+      <div class="kutu orta"><span id="say-orta">–</span><small>Orta</small></div>
+      <div class="kutu dusuk"><span id="say-dusuk">–</span><small>Düşük</small></div>
+    </section>
+
+    <section class="durum" id="durum"></section>
+
+    <section class="liste-baslik">
+      <h2>Seralar</h2><span id="sera-sayisi" class="soluk"></span>
+    </section>
+    <ul class="liste" id="sera-listesi"></ul>
+
+    <details class="demo">
+      <summary>Demo ve hesaplama</summary>
+      <div class="dugmeler">
+        <button id="btn-hesapla">↻ Şimdi hesapla</button>
+        <button id="btn-don" class="mavi">❄ Don senaryosu</button>
+        <button id="btn-sicak" class="turuncu">☀ Sıcak senaryosu</button>
+      </div>
+      <p class="not">Senaryolar canlı tahmine yapay bir olay ekler; kayıtlar ve mesajlar “DEMO” olarak işaretlenir.</p>
+    </details>
+
+    <section class="bildirimler">
+      <h2>Son bildirimler</h2>
+      <ul id="bildirim-listesi"></ul>
+    </section>
+
+    <footer class="alt">Hava verisi: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</footer>
+  </aside>
+
+  <main class="ana">
+    <div id="harita"></div>
+    <div class="lejant">
+      <span><i class="r-yuksek"></i>Yüksek</span>
+      <span><i class="r-orta"></i>Orta</span>
+      <span><i class="r-dusuk"></i>Düşük</span>
+      <span><i class="r-yok"></i>Veri yok</span>
+    </div>
+
+    <section class="detay gizli" id="detay" aria-live="polite">
+      <button class="kapat" id="detay-kapat" aria-label="Kapat">×</button>
+      <header>
+        <div>
+          <h3 id="detay-ad"></h3>
+          <p id="detay-alt" class="soluk"></p>
+        </div>
+        <div class="rozetler" id="detay-rozetler"></div>
+      </header>
+      <div class="detay-govde">
+        <div class="grafik"><canvas id="grafik"></canvas></div>
+        <div class="pencereler" id="detay-pencereler"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
