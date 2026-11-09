@@ -15,6 +15,22 @@ Sistem, saatte bir sırayla çalışan küçük adımlardan oluşan bir hattır.
 
 Risk penceresi tanımı: "02:00–06:00" demek 02, 03, 04 ve 05 saatleri riskli, 06:00'da sıcaklık eşiğin üstüne çıkmış demek.
 
+## Risk skoru (0–1)
+
+`backend/app/skor.py`. Her saat için modellerin ortalama sıcaklığı `T` ile:
+
+| Bileşen | Tanım |
+| --- | --- |
+| Ürün | Don: `T` ≥ eşik + temkin payı + rampa (3 °C) iken 0, `T` ≤ eşik iken 1, arası doğrusal. Sıcak için ayna. |
+| İklim (dinamik eşik) | Aynı rampa, ama eşik olarak o konum ve ayın 1. (soğuk) / 99. (sıcak) yüzdeliği. Open-Meteo arşivinden son 10 yıl, `backend/app/iklim.py`. Arşive ulaşılamazsa bu terim düşer. |
+| Uyum | Eşiği (temkin payıyla) aşan model oranı |
+
+`skor = (0.7·ürün + 0.3·iklim) · (0.5 + 0.5·uyum)`. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek (Telegram uyarısı), ≥ 0,3 orta, altı düşük. Ağırlıklar `config/esikler.yaml → skor`.
+
+## Veritabanı (PostgreSQL + PostGIS)
+
+`backend/app/db.py`. Tablolar: `kurumlar`, `ciftciler` (Telegram sohbet kimliği, eşleştirme kodu), `seralar` (`alan` POLYGON + `konum` POINT, EPSG:4326, ürün), `risk_kayitlari` (her saatlik çalıştırmada sera × olay: skor, pencereler, saatlik seri; JSONB), `bildirimler` (aynı pencere için ikinci mesaj atılmaz). Şema servis açılışında oluşturulur.
+
 ## Otomatik aksiyon kuralları
 
 Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
@@ -42,6 +58,14 @@ Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
 | `POST /calistir` | Hattı elle tetikler (canlı demo için) |
 | `GET /gunluk` | Son çalıştırmaların kayıtları |
 | `POST /mod` | Otomatik modu açar/kapatır, elle kapatma |
+| `GET /api/risk-map?olay=hepsi\|don\|sicak` | GeoJSON: sera poligonları + son skor ve seviye (panel haritası) |
+| `GET /api/seralar/{id}/risk` | Seranın son değerlendirmesi, pencereler ve saatlik seri (panel grafiği) |
+| `GET /api/seralar/yakin?enlem=&boylam=&km=` | PostGIS `ST_DWithin` ile yakındaki seralar |
+| `POST /api/register-farmer` | Çiftçi + seralar (nokta ya da GeoJSON poligon); bot eşleştirme kodu döner |
+| `POST /api/ciftciler/{id}/seralar`, `POST /api/kurumlar` | Sera ve kurum ekleme |
+| `POST /api/hesapla?senaryo=don\|sicak` | Hattı hemen çalıştırır; senaryo demo amaçlı yapay olay ekler (işaretli) |
+| `GET /api/ozet`, `GET /api/urunler`, `GET /api/saglik` | Panel özeti, ürün eşikleri, sağlık |
+| `POST /api/telegram/bagla`, `GET /api/telegram/durum` | Bot uçları (`X-Bot-Anahtari` başlığı) |
 
 ## Veri formatları
 
@@ -103,8 +127,8 @@ OLED'de Türkçe karakter sorunu yaşamamak için cihaza giden metin ASCII'ye ç
 | Konu | Karar | Neden |
 | --- | --- | --- |
 | Ajan çerçevesi | Yok; düz Python fonksiyonları | Her adım ayrı test edilir, 24 saatte hata ayıklamak kolay |
-| Zamanlama | APScheduler, saatte bir | Ek altyapı gerektirmez |
-| Veritabanı | Finalde SQLite, sonrasında PostgreSQL/PostGIS | Kurulum yok |
+| Zamanlama | APScheduler, saatte bir + açılışta bir kez (`backend/app/zamanlayici.py`) | Ek altyapı gerektirmez |
+| Veritabanı | PostgreSQL/PostGIS (Docker Compose); cihaz günlüğü SQLite'ta kalır | Sera poligonları ve mekânsal sorgular; tek komutla kurulum |
 | Dil modeli | Bulut API + yerel yedek (Ollama) + sabit şablon | İnternet kesilse de demo durmaz |
 | Cihaz iletişimi | HTTP, 60 saniyede bir | MQTT'den basit |
 | Final günü | Telefon hotspot'u, önbellekte son tahmin, kayıtlı bir çalıştırma | Her şey çökerse kayıt oynatılır |

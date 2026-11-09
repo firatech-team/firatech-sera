@@ -41,7 +41,10 @@ Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
 
 | Klasör | İçerik |
 | --- | --- |
-| [`backend/`](backend) | Python servisi: veri, risk, uyarı, doğrulama ve aksiyon adımları, FastAPI |
+| [`backend/`](backend) | Python servisi: veri, dinamik eşik, risk skoru, uyarı, doğrulama, aksiyon, PostGIS, REST API, zamanlayıcı |
+| [`bot/`](bot) | Telegram botu: çiftçi eşleştirme (`/start KOD`) ve `/durum` sorgusu |
+| [`frontend/`](frontend) | Kurumlar için tek sayfalık risk paneli (Leaflet + Chart.js), backend `/panel/` altında sunar |
+| [`docker/`](docker) | Backend ve bot imajları; kökte `docker-compose.yml` |
 | [`firmware/`](firmware) | Deneyap Kart (Arduino IDE) kodu: sensör okuma, OLED, ısıtıcı ve pompa kontrolü |
 | [`backtest/`](backtest) | Geçmiş bir don gecesinde sistemin kaç saat önce uyaracağını gösteren test |
 | [`docs/yarisma/`](docs/yarisma) | Şartname, afiş, tanıtım dosyası kuralları |
@@ -51,7 +54,34 @@ Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
 | [`docs/donanim/`](docs/donanim) | Malzeme listesi, maket ölçüleri, bağlantı şeması, 3D görseller |
 | [`assets/`](assets) | Logo dosyaları |
 
-## Hızlı başlangıç (backend)
+## Hızlı başlangıç (Docker, önerilen)
+
+```bash
+cp .env.example .env          # TELEGRAM_BOT_TOKEN'ı buraya yazın (DUMMY kalırsa mesajlar yalnızca kaydedilir)
+docker compose up --build
+```
+
+| Adres | Ne |
+| --- | --- |
+| http://localhost:8000/panel/ | Kurum paneli: risk haritası, sera listesi, saatlik grafik, demo senaryoları |
+| http://localhost:8000/docs | API dokümantasyonu |
+
+Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve hat hemen bir kez, sonra saat başı çalışır.
+Final demosu için panelde **Demo ve hesaplama → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir.
+
+Temel akış: Open-Meteo (ECMWF, GFS, ICON) → dinamik eşik (ayın 1./99. yüzdeliği) + ürün eşiği → 0–1 risk skoru → PostGIS → skor ≥ 0,6 ise Telegram → haritada kırmızı.
+
+Çiftçi kaydı ve Telegram eşleştirme:
+
+```bash
+curl -X POST localhost:8000/api/register-farmer -H 'content-type: application/json' -d '{
+  "ad": "Ahmet Yılmaz", "telefon": "05xx",
+  "seralar": [{"ad": "Sera 1", "urun": "domates", "enlem": 36.356, "boylam": 30.281}]
+}'
+# → {"kayit_kodu": "A1B2C3", ...}   Çiftçi Telegram'da botu açıp: /start A1B2C3
+```
+
+## Hızlı başlangıç (yalnızca backend, veritabanısız)
 
 ```bash
 cd backend
