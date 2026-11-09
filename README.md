@@ -1,0 +1,83 @@
+<p align="center">
+  <img src="assets/logo/firatech_logo.svg" alt="Fıratech" height="72">
+</p>
+
+# Fıratech: Sera Don Erken Uyarı ve Otomasyon Sistemi
+
+COP31 İklim Teknolojileri Creathonu finalist projesi. Final: 17–18 Kasım 2026, Antalya.
+
+Fıratech, seracılara zirai don riskini olaydan saatler önce, bölge ve ürün bazında haber veren bir erken uyarı sistemi. Uyarı metnini bir dil modeli yazıyor, ama metindeki her saat ve sıcaklık değeri kodla doğrulanmadan çiftçiye gitmiyor. Sera içine koyduğumuz sensörle sistem kendini kalibre ediyor; güven yüksek olduğunda ısıtma ve sulama gibi önlemleri otomatik başlatabiliyor.
+
+Sistemin çekirdeği donanımsız çalışır. Sensörler ve otomasyon, çekirdeğin üstüne eklenen katmanlardır.
+
+## Nasıl çalışıyor
+
+```
+Open-Meteo tahmini ──► Veri ──► Risk ──► Uyarı (dil modeli) ──► Doğrulama ──► Bildirim ve aksiyon
+                                  ▲                               │  tutmazsa       │
+               sera içi sıcaklık  │                               └─ en fazla 3 ────┤
+                                  │                                  deneme, sonra  ▼
+                          Sera cihazı (Deneyap Kart) ◄──── OLED mesajı, ısıtıcı / pompa komutu
+                                       
+Her adımın girdisi ve çıktısı günlüğe yazılır.
+```
+
+| Adım | Türü | Görevi |
+| --- | --- | --- |
+| Veri | Kod | Üç hava modelinden (ECMWF, GFS, ICON) saatlik tahmini çeker, eksik ve tutarsız değerleri işaretler |
+| Risk | Kod | Ürün eşiği ve sensör kalibrasyonuyla risk saat aralıklarını ve güven düzeyini hesaplar |
+| Uyarı | Dil modeli | Risk sonucunu çiftçinin anlayacağı kısa bir mesaja çevirir, yeni sayı üretmez |
+| Doğrulama | Kod | Mesajdaki her saat ve sıcaklığı risk sonucuyla karşılaştırır; tutmazsa yeniden üretir, olmazsa sabit şablon kullanır |
+| Bildirim ve aksiyon | Kod | OLED ve Telegram'a uyarı gönderir; açık kurallarla ısıtıcıyı ve sulamayı yönetir |
+| Günlük | Kayıt | Her kararın izlenebilir olması için tüm adımları kaydeder |
+
+Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
+
+## Repo yapısı
+
+| Klasör | İçerik |
+| --- | --- |
+| [`backend/`](backend) | Python servisi: veri, risk, uyarı, doğrulama ve aksiyon adımları, FastAPI |
+| [`firmware/`](firmware) | Deneyap Kart (Arduino IDE) kodu: sensör okuma, OLED, ısıtıcı ve pompa kontrolü |
+| [`backtest/`](backtest) | Geçmiş bir don gecesinde sistemin kaç saat önce uyaracağını gösteren test |
+| [`docs/yarisma/`](docs/yarisma) | Şartname, afiş, tanıtım dosyası kuralları |
+| [`docs/basvuru/`](docs/basvuru) | Gönderdiğimiz takım tanıtım dosyası ve proje sunumu |
+| [`docs/proje-raporlari/`](docs/proje-raporlari) | Proje raporunun sürümleri |
+| [`docs/mimari/`](docs/mimari) | Sistem mimarisi ve final planı |
+| [`docs/donanim/`](docs/donanim) | Malzeme listesi, maket ölçüleri, bağlantı şeması, 3D görseller |
+| [`assets/`](assets) | Logo dosyaları |
+
+## Hızlı başlangıç (backend)
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pytest                       # risk hesabının testleri
+uvicorn app.main:app --reload
+```
+
+Servis açıldıktan sonra `http://localhost:8000/docs` adresinde API dokümantasyonu görünür.
+
+## Ekip
+
+| Üye | Rol |
+| --- | --- |
+| Alieren Kaya | Takım kaptanı · servis iskeleti, demo ekranı, saha görüşmeleri, sunum |
+| Muhammed Abdullah Demir | Veri ve risk adımları, eşikler, kalibrasyon, geriye dönük test |
+| Yusuf Şimşek | Uyarı ve doğrulama adımları, dil modeli istemleri |
+| Mehmet Aydemir | Deneyap Kart kodu, sera maketi, ısıtma ve sulama düzeneği |
+
+Fırat Üniversitesi, Yapay Zekâ ve Veri Mühendisliği.
+
+## Akademik temel
+
+Demir, M. A. ve ark., "Multi-Criteria Extreme Weather Forecasting Using Dynamic Thresholding and Machine Learning", The International Conference on Smart Cities & Applications (SCA'26), kabul edildi.
+
+## Veri kaynağı
+
+Hava durumu verisi: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Weather data by Open-Meteo.com
+
+## Final öncesi ve final sırasında yapılanlar
+
+Şartname gereği finalde hangi kısmın önceden hazırlandığını, hangisinin 24 saat içinde geliştirildiğini ayrıca göstereceğiz. Bunu commit geçmişi ve `final-24-saat` etiketinden sonraki değişiklikler üzerinden yapacağız.

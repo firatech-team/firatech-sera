@@ -1,0 +1,27 @@
+# Ürün kritik sıcaklık eşikleri.
+# KURAL: Kaynağı ve uzman teyidi olmayan eşikle sistem gerçek uyarı üretmez.
+# esik_c boş (null) olduğu sürece servis "temsili eşik" ile çalışır ve bunu çıktıda açıkça işaretler.
+surum: "0.1"
+
+urunler:
+  domates:
+    esik_c: null            # TODO: ziraat literatüründen kaynaklı değer
+    kaynak: null            # TODO: yayın / kurum adı ve bağlantı
+    uzman_teyidi: null      # TODO: teyit eden uzman ve tarih
+  biber:
+    esik_c: null
+    kaynak: null
+    uzman_teyidi: null
+
+temsili_esik_c: 2.0         # yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir
+
+ayarlar:
+  temkin_payi_c: 1.0        # dış tahmin ile sera içi fark belirsizliği
+  bosluk_toleransi_saat: 1
+  en_kisa_sure_saat: 1
+  hazirlik_suresi_saat: 2
+
+konum:
+  ilce: Kumluca
+  enlem: 36.37
+  boylam: 30.29

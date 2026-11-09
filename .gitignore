@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Ortam ve gizli bilgiler
+.env
+firmware/sera_cihazi/gizli.h
+
+# Veritabanı ve veri
+*.db
+*.sqlite
+backtest/veri/*.csv
+!backtest/veri/.gitkeep
+
+# Arduino
+build/
+*.bin
+*.elf
+
+# Editör ve sistem
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

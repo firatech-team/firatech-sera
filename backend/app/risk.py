@@ -1,0 +1,88 @@
+"""Fıratech - risk penceresi hesabı (örnek).
+
+Saatlik tahminden, ürünün kritik eşiğinin altında kalan saat aralıklarını bulur.
+Üç model ayrı ayrı değerlendirilir; güven, eşiğin altına inen model sayısına göre verilir.
+Saatler Europe/Istanbul saatidir (Open-Meteo'dan timezone=Europe/Istanbul ile istenir).
+"""
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+BOSLUK_TOLERANSI = 1   # arada en fazla 1 saat eşiğin üstüne çıkarsa iki pencere birleşir
+EN_KISA_SURE = 1       # en az 1 saatlik pencere uyarı sayılır
+TEMKIN_PAYI = 1.0      # °C: dış tahmin belirsizliği için eşik bu kadar yukarı çekilir
+HAZIRLIK_SURESI = 2    # saat: çiftçiye "şu saate kadar hazırlan" demek için
+
+
+@dataclass
+class Pencere:
+    baslangic: datetime        # eşiğin altına inilen ilk saat
+    bitis: datetime            # eşiğin üstüne çıkılan ilk saat (dahil değil)
+    en_dusuk: float
+    en_dusuk_saat: datetime
+    model_sayisi: int          # bu aralıkta eşiğin altına inen model sayısı
+    guven: str
+
+    @property
+    def sure_saat(self) -> int:
+        return int((self.bitis - self.baslangic).total_seconds() // 3600)
+
+    @property
+    def hazirlik_saati(self) -> datetime:
+        return self.baslangic - timedelta(hours=HAZIRLIK_SURESI)
+
+
+def riskli_saatler(saatler, sicakliklar, esik):
+    """Eşik + temkin payının altında kalan saatleri döndürür. Eksik veri (None) riskli sayılmaz ama işaretlenir."""
+    sinir = esik + TEMKIN_PAYI
+    return [s for s, t in zip(saatler, sicakliklar) if t is not None and t < sinir]
+
+
+def birlestir(riskli, saatler):
+    """Ardışık riskli saatleri aralıklara çevirir; küçük boşlukları kapatır."""
+    if not riskli:
+        return []
+    araliklar, bas, son = [], riskli[0], riskli[0]
+    for s in riskli[1:]:
+        if s - son <= timedelta(hours=1 + BOSLUK_TOLERANSI):
+            son = s
+        else:
+            araliklar.append((bas, son + timedelta(hours=1)))
+            bas = son = s
+    araliklar.append((bas, son + timedelta(hours=1)))
+    return [a for a in araliklar if (a[1] - a[0]) >= timedelta(hours=EN_KISA_SURE)]
+
+
+def risk_pencereleri(saatler, modeller: dict, esik: float):
+    """modeller: {"ecmwf": [...], "gfs": [...], "icon": [...]} saatlik sıcaklıklar."""
+    model_riskleri = {ad: set(riskli_saatler(saatler, t, esik)) for ad, t in modeller.items()}
+    herhangi = sorted(set().union(*model_riskleri.values()))
+    pencereler = []
+    for bas, bit in birlestir(herhangi, saatler):
+        aralik = [s for s in saatler if bas <= s < bit]
+        sayi = sum(1 for r in model_riskleri.values() if r & set(aralik))
+        # en düşük değer: modellerin saatlik ortalamasından
+        ort = []
+        for s in aralik:
+            i = saatler.index(s)
+            degerler = [t[i] for t in modeller.values() if t[i] is not None]
+            ort.append(sum(degerler) / len(degerler))
+        k = min(range(len(ort)), key=ort.__getitem__)
+        guven = "yüksek" if sayi == len(modeller) else ("orta" if sayi >= 2 else "düşük")
+        pencereler.append(Pencere(bas, bit, round(ort[k], 1), aralik[k], sayi, guven))
+    return pencereler
+
+
+if __name__ == "__main__":
+    # Temsili örnek gece: 18:00'den ertesi gün 09:00'a
+    t0 = datetime(2026, 1, 14, 18)
+    saatler = [t0 + timedelta(hours=i) for i in range(16)]
+    modeller = {
+        "ecmwf": [9.0, 8.1, 7.2, 6.4, 5.6, 4.9, 4.2, 3.6, 3.0, 1.9, 1.2, 1.6, 3.0, 4.4, 6.0, 7.6],
+        "gfs":   [9.4, 8.5, 7.5, 6.6, 5.9, 5.1, 4.5, 3.8, 3.2, 2.2, 1.5, 1.9, 3.3, 4.7, 6.3, 7.9],
+        "icon":  [8.7, 7.9, 7.0, 6.1, 5.3, 4.6, 3.9, 3.3, 2.7, 1.7, 1.0, 1.4, 2.8, 4.2, 5.8, 7.4],
+    }
+    ESIK = 2.0  # temsili ürün eşiği; gerçek değer kaynaklı ayar dosyasından gelecek
+    for p in risk_pencereleri(saatler, modeller, ESIK):
+        print(f"Risk: {p.baslangic:%d.%m %H:%M} – {p.bitis:%H:%M} ({p.sure_saat} saat), "
+              f"en düşük {p.en_dusuk}°C ({p.en_dusuk_saat:%H:%M}), "
+              f"{p.model_sayisi}/3 model, güven {p.guven}, hazırlık {p.hazirlik_saati:%H:%M}'e kadar")

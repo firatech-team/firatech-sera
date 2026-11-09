@@ -1,0 +1,5 @@
+#pragma once
+// Bu dosyayı "gizli.h" adıyla kopyalayıp doldurun. gizli.h repoya eklenmez.
+#define WIFI_ADI   "telefon-hotspot-adi"
+#define WIFI_SIFRE "sifre"
+#define SUNUCU     "http://192.168.1.10:8000"   // backend'in çalıştığı bilgisayarın yerel IP adresi
