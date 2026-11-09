@@ -1,0 +1,58 @@
+# Fıratech MVP — tek komutla:  cp .env.example .env && docker compose up --build
+# Panel: http://localhost:8000/panel/   API dokümantasyonu: http://localhost:8000/docs
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-firatech}
+      POSTGRES_USER: ${POSTGRES_USER:-firatech}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-firatech}
+    volumes:
+      - db_veri:/var/lib/postgresql/data
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-firatech} -d ${POSTGRES_DB:-firatech}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-firatech}:${POSTGRES_PASSWORD:-firatech}@db:5432/${POSTGRES_DB:-firatech}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-DUMMY}
+      BOT_API_ANAHTARI: ${BOT_API_ANAHTARI:-degistir-beni}
+      ORNEK_VERI: ${ORNEK_VERI:-1}
+      ZAMANLAYICI_AKTIF: ${ZAMANLAYICI_AKTIF:-1}
+      ZAMANLAYICI_DAKIKA: ${ZAMANLAYICI_DAKIKA:-0}
+      LLM_SAGLAYICI: ${LLM_SAGLAYICI:-}
+      TZ: Europe/Istanbul
+    volumes:
+      - uygulama_veri:/veri          # tahmin ve iklim önbelleği, günlük
+    ports:
+      - "${API_PORT:-8000}:8000"
+
+  bot:
+    build:
+      context: .
+      dockerfile: docker/bot.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-DUMMY}
+      BOT_API_ANAHTARI: ${BOT_API_ANAHTARI:-degistir-beni}
+      API_ADRESI: http://backend:8000
+
+volumes:
+  db_veri:
+  uygulama_veri:

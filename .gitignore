@@ -26,3 +26,7 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Önbellek
+onbellek_*.json
+iklim_*.json

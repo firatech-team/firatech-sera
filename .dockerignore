@@ -1,0 +1,11 @@
+.git
+**/__pycache__
+**/.pytest_cache
+**/.venv
+**/*.db
+**/onbellek_*.json
+**/iklim_*.json
+.env
+docs/
+firmware/
+backtest/veri/
