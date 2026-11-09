@@ -131,6 +131,10 @@ Tahmin: son 2 gün + önümüzdeki 7 gün, saatlik, 3 model, saat başı yenilen
 
 Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sağ üstteki düğmeyle değiştirilir ve hatırlanır; `?tema=koyu` bağlantısı sunum için.
 
+### Uyarı metni: yerel dil modeli
+
+`LLM_SAGLAYICI=ollama` ile uyarı cümlelerini bilgisayardaki Ollama modeli yazar (varsayılan `gemma3:4b`, internet gerekmez). Metindeki her saat, sıcaklık, ilçe ve ürün `dogrulama.py` ile risk çıktısına karşı kontrol edilir; 3 denemede tutmazsa ya da Ollama yoksa sabit şablon gider. Sera adı, risk skoru, demo ve "teyit bekliyor" notlarını kod ekler. Aynı ilçe/ürün/pencere için tek çağrı yapılır.
+
 ### Tahmin düzeltme
 
 Kumluca'da ham tahminler gece belirgin şekilde fazla sıcak (ECMWF ortalama +4 °C). `python -m app.model.duzeltme --veri veri/kumluca.csv` her model için ay × saat sapmasını öğrenir; servis canlı tahmini risk hesabından önce düzeltir. Gerçek Şubat 2025 testinde don yakalama oranı %30'dan %80'e çıktı.

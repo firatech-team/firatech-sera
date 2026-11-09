@@ -36,12 +36,69 @@ def llm_cagir(istem: str) -> str:
 
     Ortam değişkeni LLM_SAGLAYICI tanımlı değilse NotImplementedError fırlatır ve şablona düşülür.
     """
-    saglayici = os.getenv("LLM_SAGLAYICI")
+    saglayici = (os.getenv("LLM_SAGLAYICI") or "").lower()
     if not saglayici:
         raise NotImplementedError("Dil modeli tanımlı değil")
-    # TODO: seçilen sağlayıcıya göre çağrı (temperature=0)
-    raise NotImplementedError(f"{saglayici} henüz bağlanmadı")
+    if saglayici == "ollama":
+        return ollama(istem)
+    raise NotImplementedError(f"{saglayici} henüz bağlanmadı (desteklenen: ollama)")
 
 
 def uyari_yaz(risk: dict) -> str:
     return llm_cagir(ISTEM.format(veri=json.dumps(risk, ensure_ascii=False)))
+
+
+# ------------------------------------------------------------------ sera uyarıları (hesaplama hattı)
+ISTEM_SERA = """Sen Antalya'daki seracılara zirai uyarı yazan bir asistansın. Aşağıdaki bilgilerle çiftçiye 2-3 cümlelik, sade ve samimi Türkçe bir Telegram uyarısı yaz.
+KURALLAR:
+- Yalnızca aşağıdaki saatleri ve sıcaklıkları kullan, aynen yazıldığı biçimde (SS:DD ve {ornek}°C gibi). Başka saat, tarih, sıcaklık ya da sayı YAZMA.
+- İlçe ve ürün adını geçir. Ne yapması gerektiğini ve {hazirlik_kurali} söyle.
+- Başlık, madde işareti, emoji kullanma. Selamlama ya da imza ekleme.
+BİLGİLER:
+Olay: {olay}
+İlçe: {ilce}
+Ürün: {urun}
+Riskli aralık: {gun} {bas} ile {bit} arası
+Beklenen {uc_ad} {yer} sıcaklık: {uc}°C ({uc_saat})
+Güven: {guven}
+{hazirlik_satiri}
+Önerilen önlem: {onlem}"""
+
+ONLEM = {"don": "ısıtmayı hazır tut, örtü ve kapıları kontrol et",
+         "sicak": "havalandırma ve gölgelemeyi aç, sulamayı sabah erken yap"}
+GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+
+def sera_istemi(ilce: str, urun_adi: str, olay: str, p: dict, sera_ici: bool, hazirlik_gecti: bool) -> str:
+    from datetime import datetime
+    bas = datetime.fromisoformat(p["baslangic"])
+    return ISTEM_SERA.format(
+        ornek=p["uc_deger_c"], olay="don" if olay == "don" else "aşırı sıcak", ilce=ilce, urun=urun_adi,
+        gun=GUNLER[bas.weekday()], bas=p["baslangic"][11:16], bit=p["bitis"][11:16],
+        uc_ad="en düşük" if olay == "don" else "en yüksek", yer="sera içi" if sera_ici else "dış",
+        uc=p["uc_deger_c"], uc_saat=p["uc_saat"][11:16], guven=p["guven"], onlem=ONLEM[olay],
+        hazirlik_kurali="hazırlığa hemen başlaması gerektiğini" if hazirlik_gecti else "en geç hangi saatte hazırlanması gerektiğini",
+        hazirlik_satiri="Hazırlık: hemen" if hazirlik_gecti else f"Hazırlık saati: {p['hazirlik_saati'][11:16]}",
+    )
+
+
+def dogrulama_sozlugu(ilce: str, urun_adi: str, p: dict) -> dict:
+    """dogrulama.dogrula'nın beklediği biçim (risk penceresi alanları)."""
+    return {"ilce": ilce, "urun": urun_adi, "pencereler": [{
+        "baslangic": p["baslangic"], "bitis": p["bitis"], "en_dusuk_c": p["uc_deger_c"],
+        "en_dusuk_saat": p["uc_saat"], "hazirlik_saati": p["hazirlik_saati"]}]}
+
+
+def llm_etkin() -> bool:
+    return os.getenv("LLM_SAGLAYICI", "").lower() == "ollama"
+
+
+def ollama(istem: str) -> str:
+    """Yerel Ollama (internet gerekmez). temperature=0: aynı girdi → aynı metin."""
+    import httpx
+    adres = os.getenv("OLLAMA_ADRES", "http://host.docker.internal:11434").rstrip("/")
+    r = httpx.post(f"{adres}/api/generate", timeout=float(os.getenv("LLM_ZAMAN_ASIMI", "90")), json={
+        "model": os.getenv("OLLAMA_MODEL", "gemma3:4b"), "prompt": istem, "stream": False,
+        "options": {"temperature": 0, "num_predict": 220}})
+    r.raise_for_status()
+    return r.json()["response"].strip()

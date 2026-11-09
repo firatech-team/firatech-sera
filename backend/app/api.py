@@ -176,6 +176,7 @@ def ozet():
         "veri_kaynaklari": sorted(k for k in kaynaklar if k),
         "temsili_esik": temsili, "dinamik_esik": dinamik, "model": model,
         "cevrimdisi": not _internet(),
+        "llm": os.getenv("OLLAMA_MODEL", "gemma3:4b") if os.getenv("LLM_SAGLAYICI", "").lower() == "ollama" else None,
         "tahmin_onbellek_zamani": _tahmin_onbellek_zamani(),
         "sensorlu_sera": len(sensorler), "cevrimici_sensor": sum(1 for o in sensorler.values() if o["cevrimici"]),
         "simulasyon": any(o["kaynak"] == "simulasyon" for o in sensorler.values()),

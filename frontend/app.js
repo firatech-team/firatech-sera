@@ -101,6 +101,7 @@ async function ozetiYukle() {
   if (o.sensorlu_sera) cipler.push(`<span class="cip ${o.cevrimici_sensor ? "iyi" : "uyari"}">Sensör ${o.cevrimici_sensor}/${o.sensorlu_sera} çevrimiçi</span>`);
   if (o.simulasyon) cipler.push(`<span class="cip demo">Sensör simülasyonu</span>`);
   if (o.temsili_esik) cipler.push(`<span class="cip uyari">Eşik uzman teyidi bekliyor</span>`);
+  if (o.llm) cipler.push(`<span class="cip iyi" title="Metindeki her saat ve sıcaklık kodla doğrulanır">Uyarı metni: ${kacis(o.llm)} (yerel)</span>`);
   cipler.push(`<span class="cip ${o.bildirim_modu === "gercek" ? "iyi" : ""}">Telegram: ${o.bildirim_modu === "gercek" ? "aktif" : "kuru çalışma"}</span>`);
   $("durum").innerHTML = cipler.join("");
 

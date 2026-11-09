@@ -201,12 +201,14 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                     db.Bildirim.pencere_baslangic == bas))
                 if onceki:
                     continue  # aynı pencere için ikinci mesaj yok
-                metin = bildirim.mesaj_olustur(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False))
+                u = bildirim.uyari_metni(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False))
+                metin = u["metin"]
                 durum = bildirim.telegram_gonder(sera["chat_id"], metin)
                 s.add(db.Bildirim(sera_id=sera["id"], olay=olay, pencere_baslangic=bas,
                                   durum=durum, mesaj=metin))
                 s.flush()
-                ozet["bildirimler"].append({"sera_id": sera["id"], "olay": olay, "durum": durum, "mesaj": metin})
+                ozet["bildirimler"].append({"sera_id": sera["id"], "olay": olay, "durum": durum, "mesaj": metin,
+                                            "metin_kaynagi": u["kaynak"], "deneme": len(u["denemeler"])})
 
     try:
         gunluk.yaz("hesaplama", ozet)

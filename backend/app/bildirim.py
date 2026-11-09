@@ -92,3 +92,47 @@ def telegram_gonder(chat_id: str | None, metin: str) -> str:
     except Exception as e:  # ağ hatası uyarıyı kaybettirmez; durum tabloya yazılır
         log.warning("Telegram hatası: %s", e)
         return "hata"
+
+
+# ------------------------------------------------------------------ dil modeliyle metin + doğrulama
+_llm_onbellek: dict[tuple, dict] = {}
+
+
+def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False, senaryo: str | None = None,
+                simdi: datetime | None = None, sera_ici: bool = False) -> dict:
+    """{"metin", "kaynak": dil_modeli | sablon, "denemeler"}.
+
+    Dil modeli (LLM_SAGLAYICI=ollama) yalnızca uyarı cümlelerini yazar; metindeki her saat ve sıcaklık,
+    ilçe ve ürün dogrulama.dogrula ile risk çıktısına karşı kontrol edilir (en fazla 3 deneme), tutmazsa
+    sabit şablon kullanılır. Sera adı, skor, demo ve "teyit bekliyor" notları kodla eklenir.
+    Aynı ilçe/ürün/pencere için üretilen metin önbellekten kullanılır (çok sera = tek çağrı).
+    """
+    from . import dogrulama, uyari
+    sablon = mesaj_olustur(sera, olay, pencere, temsili_esik, senaryo, simdi, sera_ici)
+    if not uyari.llm_etkin():
+        return {"metin": sablon, "kaynak": "sablon", "denemeler": []}
+    urun_adi = URUN_ADLARI.get(sera["urun"], sera["urun"])
+    hazirlik_gecti = bool(simdi and _dt(pencere["hazirlik_saati"]) <= simdi)
+    anahtar = (sera["ilce"], urun_adi, olay, pencere["baslangic"], pencere["bitis"], pencere["uc_deger_c"],
+               pencere["guven"], sera_ici, hazirlik_gecti)
+    if anahtar not in _llm_onbellek:
+        istem = uyari.sera_istemi(sera["ilce"], urun_adi, olay, pencere, sera_ici, hazirlik_gecti)
+        risk = uyari.dogrulama_sozlugu(sera["ilce"], urun_adi, pencere)
+        try:
+            _llm_onbellek[anahtar] = dogrulama.dogrulanmis_uyari(risk, lambda _: uyari.llm_cagir(istem), lambda _: "")
+        except Exception as e:  # dil modeline ulaşılamadı → şablon
+            log.warning("dil modeli: %s", e)
+            _llm_onbellek[anahtar] = {"mesaj": "", "kaynak": "sablon", "denemeler": [{"hata": str(e)}]}
+    s = _llm_onbellek[anahtar]
+    if s["kaynak"] != "dil_modeli":
+        return {"metin": sablon, "kaynak": "sablon", "denemeler": s["denemeler"]}
+    satirlar = []
+    if senaryo:
+        satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
+    satirlar.append(f"⚠️ {sera['ad']} · {'don' if olay == 'don' else 'aşırı sıcak'} riski {pencere['seviye']}")
+    satirlar.append(s["mesaj"])
+    satirlar.append(f"(risk skoru {pencere['skor']:.2f} · {pencere['model_sayisi']} hava modeli"
+                    f"{' · sensörle kalibre' if sera_ici else ''})")
+    if temsili_esik:
+        satirlar.append("Not: ürün eşiği uzman teyidi bekliyor.")
+    return {"metin": "\n".join(satirlar), "kaynak": "dil_modeli", "denemeler": s["denemeler"]}
