@@ -20,7 +20,7 @@ def sahte_tahmin(simdi):
 
     def t(s, kayma):
         if don_gecesi + timedelta(hours=2) <= s < don_gecesi + timedelta(hours=6):
-            return -0.5 + kayma
+            return -3.5 + kayma
         if s.date() == (bas + timedelta(days=2)).date() and 12 <= s.hour <= 15:
             return 38.0 + kayma
         return 15.0 + kayma
@@ -82,7 +82,7 @@ def test_hat_risk_yazar_ve_bildirim_bir_kez_gider(istemci):
     harita = istemci.get("/api/risk-map?olay=don").json()
     assert all(f["properties"]["riskli"] for f in harita["features"])
     detay = istemci.get(f"/api/seralar/{k['sera_idleri'][0]}/risk").json()
-    assert detay["olaylar"]["don"]["pencereler"][0]["uc_deger_c"] == -0.5
+    assert detay["olaylar"]["don"]["pencereler"][0]["uc_deger_c"] == -3.5
     assert len(detay["olaylar"]["don"]["saatlik"]) == 72
     cizelge = istemci.get("/api/zaman-cizelgesi").json()
     assert max(h["don"] for h in cizelge) == 9 and max(h["sicak"] for h in cizelge) == 9

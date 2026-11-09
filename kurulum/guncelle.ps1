@@ -1,4 +1,4 @@
-﻿# Fıratech — güncelleme: imajı yeniden derler, tahmin düzeltmeyi ve modelleri container İÇİNDE eğitip etkinleştirir.
+﻿# Fıratech — güncelleme: imajı yeniden derler; geçmiş veriyi bugüne uzatır, tahmin düzeltmeyi ve modelleri container İÇİNDE yeniler.
 #   Çalıştırma: GUNCELLE.bat dosyasına çift tıklayın. Önce CALISTIR.bat bir kez çalışmış olmalı (backend\veri\kumluca.csv).
 $ErrorActionPreference = "Continue"
 $Kok = Split-Path -Parent $PSScriptRoot
@@ -15,15 +15,14 @@ function Calistir($aciklama, [string[]]$komut) {
 Set-Location $Kok
 if (-not (Test-Path "backend\veri\kumluca.csv")) { Yaz "backend\veri\kumluca.csv yok: önce CALISTIR.bat"; exit 1 }
 
-Calistir "1/5 imaj derleniyor ve servis yeniden başlatılıyor" @("compose", "up", "-d", "--build")
+Calistir "1/3 imaj derleniyor ve servis yeniden başlatılıyor" @("compose", "up", "-d", "--build")
 for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod "http://localhost:8000/api/saglik" -TimeoutSec 5 | Out-Null; break } catch { Start-Sleep 3 } }
-Calistir "2/5 tahmin düzeltme öğreniliyor" @("compose", "exec", "-T", "backend", "python", "-m", "app.model.duzeltme", "--veri", "veri/kumluca.csv")
-Calistir "3/5 don modeli (lojistik) eğitiliyor ve etkinleştiriliyor" @("compose", "exec", "-T", "backend", "python", "-m", "app.model.egitim", "--veri", "veri/kumluca.csv", "--olay", "don", "--algoritma", "lojistik", "--etkin")
-Calistir "4/5 aşırı sıcak modeli (lojistik) eğitiliyor ve etkinleştiriliyor" @("compose", "exec", "-T", "backend", "python", "-m", "app.model.egitim", "--veri", "veri/kumluca.csv", "--olay", "sicak", "--algoritma", "lojistik", "--etkin")
-Yaz "5/5 hat yeniden çalıştırılıyor"
+Calistir "2/3 geçmiş veri bugüne kadar uzatılıyor; tahmin düzeltme ve modeller yenileniyor" @("compose", "exec", "-T", "backend", "python", "-m", "app.model.guncelle")
+Yaz "3/3 hat yeniden çalıştırılıyor"
 try {
     Invoke-RestMethod -Method Post "http://localhost:8000/api/hesapla?bildir=false" -TimeoutSec 180 | ConvertTo-Json -Depth 6 | Out-File (Join-Path $Sonuc "guncelle_hesapla.json") -Encoding utf8
     Invoke-RestMethod "http://localhost:8000/api/model" | ConvertTo-Json -Depth 6 | Out-File (Join-Path $Sonuc "guncelle_model.json") -Encoding utf8
+    Invoke-RestMethod "http://localhost:8000/api/veri-durumu" | ConvertTo-Json -Depth 4 | Out-File (Join-Path $Sonuc "guncelle_veri.json") -Encoding utf8
     Invoke-RestMethod "http://localhost:8000/api/ozet" | ConvertTo-Json -Depth 6 | Out-File (Join-Path $Sonuc "guncelle_ozet.json") -Encoding utf8
 } catch { Yaz "API hatası: $_" }
 Yaz "BITTI — panel: http://localhost:8000/panel/"

@@ -54,10 +54,11 @@ def aylik_esikler(gunler: list[str], en_dusukler: list, en_yuksekler: list,
 def dinamik_esikler(enlem: float, boylam: float, yil: int = 10,
                     q_soguk: float = 1, q_sicak: float = 99) -> dict[int, dict] | None:
     """Konum için aylık dinamik eşikleri döndürür; önbellek → arşiv API → None sırasıyla dener."""
-    dosya = VERI_DIZINI / f"iklim_{enlem:.2f}_{boylam:.2f}_q{q_soguk:g}-{q_sicak:g}.json"
+    bugun = date.today()
+    # yıl adı dosyada: her yeni yılda son 10 yıl yeniden hesaplanır (geçmiş veri güncel kalır)
+    dosya = VERI_DIZINI / f"iklim_{enlem:.2f}_{boylam:.2f}_q{q_soguk:g}-{q_sicak:g}_{bugun.year}.json"
     if dosya.exists():
         return {int(k): v for k, v in json.loads(dosya.read_text()).items()}
-    bugun = date.today()
     parametreler = {
         "latitude": enlem,
         "longitude": boylam,

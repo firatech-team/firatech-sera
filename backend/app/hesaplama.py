@@ -107,7 +107,10 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
         uyarilacak = []
         for (enlem, boylam), grup in gruplar.items():
             try:
-                tahmin = veri.tahmin_cek(enlem, boylam, onbellek=veri.onbellek_yolu(enlem, boylam))
+                v_ayar = AYAR.get("veri", {})
+                tahmin = veri.tahmin_cek(enlem, boylam, gun=v_ayar.get("tahmin_gun", 3),
+                                         gecmis_gun=v_ayar.get("gecmis_gun", 0),
+                                         onbellek=veri.onbellek_yolu(enlem, boylam))
             except Exception as e:
                 ozet["hatalar"].append(f"{enlem},{boylam}: tahmin alınamadı ({e})")
                 continue

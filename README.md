@@ -103,6 +103,24 @@ python -m app.model.egitim --veri veri/kumluca.csv --olay sicak --algoritma heps
 
 Algoritmalar: lojistik regresyon (scikit-learn), LightGBM (fiziksel tekdüzelik kısıtlı), 1D-CNN (PyTorch, `requirements-ml.txt`). Bölme zamana göre; metrik PR-AUC ve rastgele modele göre kazanç. `--etkin` en iyi PR-AUC'luyu servise verir; servis dosya değişince yeniden başlamadan yükler. Docker'da modeller `uygulama_veri` biriminde (`/veri/modeller`) durur. `--sentetik` yalnızca boru hattı denemesidir, o modeli etkinleştirmeyin.
 
+### Ürün eşikleri (resmi kaynak)
+
+| Ürün | Don | Aşırı sıcak | Kaynak (T.C. Tarım ve Orman Bakanlığı) |
+| --- | --- | --- | --- |
+| Domates | −2 °C (bitki tamamen zarar görür) | 35 °C (meyve tutumu düzensizleşir) | Alata Bahçe Kültürleri Araştırma Enstitüsü, Örtüaltı Domates Yetiştiriciliği |
+| Biber | 0 °C (çok kısa süre atlatılır; −2/−3 °C'de tamamen zararlanır) | 35 °C (büyüme çok yavaşlar) | Alata BKAE, Biber Yetiştiriciliği (2022) |
+| Salatalık | 0 °C (sıfırın altında hemen etkilenir) | 30 °C (geçici solgunluk; 40 °C'de yanık) | Isparta İl Tarım ve Orman Müdürlüğü; Alata BKAE, Örtüaltı Hıyar Yetiştiriciliği (2022) |
+
+Tam alıntılar ve bağlantılar `backend/config/esikler.yaml` içinde. Uzman teyidi girilene kadar her çıktıda "teyit bekliyor" yazar.
+
+### Veri güncelliği
+
+Tahmin: son 2 gün + önümüzdeki 7 gün, saatlik, 3 model, saat başı yenilenir. Geçmiş veri: servis her Pazartesi 03:17'de eğitim verisini bugüne kadar uzatır (ERA5 ~6 gün geriden gelir), tahmin düzeltmeyi ve modelleri yeniden eğitir; elle `POST /api/veri-guncelle` ya da `GUNCELLE.bat`. Dinamik eşikler her yıl son 10 yıldan yeniden hesaplanır.
+
+### Tema
+
+Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sağ üstteki düğmeyle değiştirilir ve hatırlanır; `?tema=koyu` bağlantısı sunum için.
+
 ### Tahmin düzeltme
 
 Kumluca'da ham tahminler gece belirgin şekilde fazla sıcak (ECMWF ortalama +4 °C). `python -m app.model.duzeltme --veri veri/kumluca.csv` her model için ay × saat sapmasını öğrenir; servis canlı tahmini risk hesabından önce düzeltir. Gerçek Şubat 2025 testinde don yakalama oranı %30'dan %80'e çıktı.

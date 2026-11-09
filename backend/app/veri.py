@@ -19,7 +19,7 @@ def onbellek_yolu(enlem: float, boylam: float) -> Path:
     return VERI_DIZINI / f"onbellek_tahmin_{enlem:.3f}_{boylam:.3f}.json"
 
 
-def tahmin_cek(enlem: float, boylam: float, gun: int = 3, onbellek: Path | None = None) -> dict:
+def tahmin_cek(enlem: float, boylam: float, gun: int = 3, onbellek: Path | None = None, gecmis_gun: int = 0) -> dict:
     """Canlı tahmini çeker; başarısız olursa son önbelleği döndürür (final günü internet kesilirse)."""
     onbellek = onbellek or ONBELLEK
     parametreler = {
@@ -29,6 +29,7 @@ def tahmin_cek(enlem: float, boylam: float, gun: int = 3, onbellek: Path | None 
         "models": ",".join(MODELLER.values()),
         "timezone": "Europe/Istanbul",
         "forecast_days": gun,
+        "past_days": gecmis_gun,
     }
     try:
         cevap = httpx.get(ADRES, params=parametreler, timeout=15)

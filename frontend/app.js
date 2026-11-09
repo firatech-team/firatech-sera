@@ -1,5 +1,38 @@
 /* Fıratech kurum paneli: /api/risk-map → Leaflet, /api/seralar/{id}/risk → Chart.js */
-const RENK = { "yüksek": "#d64541", "orta": "#e39b2d", "düşük": "#2f9e5f", "veri_yok": "#9aa5a0" };
+/* Renkler CSS değişkenlerinden okunur; tema değişince yeniden okunur (bkz. temaUygula) */
+const cssDegisken = (ad) => getComputedStyle(document.documentElement).getPropertyValue(ad).trim();
+let RENK = {}, CR = {};
+function renkleriOku() {
+  RENK = { "yüksek": cssDegisken("--yuksek"), "orta": cssDegisken("--orta"), "düşük": cssDegisken("--dusuk"), "veri_yok": cssDegisken("--yok") };
+  CR = { cizgi: cssDegisken("--grafik-cizgi"), izgara: cssDegisken("--grafik-izgara"), soluk: cssDegisken("--soluk"),
+         don: cssDegisken("--mavi"), sicak: cssDegisken("--turuncu"), marka: cssDegisken("--marka"), kart: cssDegisken("--kart") };
+  if (window.Chart) { Chart.defaults.color = CR.soluk; Chart.defaults.borderColor = CR.izgara; Chart.defaults.font.family = "Inter, system-ui, sans-serif"; }
+}
+renkleriOku();
+
+/* "Şimdi" çizgisi ve geçmiş saatlerin gölgelenmesi (Chart.js eklentisi) */
+const simdiEklentisi = {
+  id: "simdi",
+  beforeDatasetsDraw(ch, _a, o) {
+    if (o.indeks == null || o.indeks < 0) return;
+    const { ctx, chartArea: a, scales: { x } } = ch;
+    const xs = x.getPixelForValue(o.indeks);
+    ctx.save();
+    ctx.fillStyle = cssDegisken("--kart-2"); ctx.globalAlpha = .6;
+    ctx.fillRect(a.left, a.top, Math.max(0, xs - a.left), a.bottom - a.top);
+    ctx.globalAlpha = 1; ctx.strokeStyle = CR.cizgi; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(xs, a.top); ctx.lineTo(xs, a.bottom); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = CR.cizgi; ctx.font = "600 10px Inter, system-ui, sans-serif";
+    ctx.fillText("şimdi", xs + 4, a.top + 10);
+    ctx.restore();
+  },
+};
+function simdiIndeksi(saatler) {
+  const n = new Date(); const simdi = n.getTime();
+  let k = -1;
+  saatler.forEach((s, i) => { if (new Date(s).getTime() <= simdi) k = i; });
+  return k;
+}
 const SINIF = { "yüksek": "yuksek", "orta": "orta", "düşük": "dusuk" };
 const OLAY_ADI = { don: "Don", sicak: "Aşırı sıcak" };
 const GUN = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
@@ -7,16 +40,16 @@ const GUN = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
 const durum = { olay: "hepsi", katmanlar: {}, secili: null, grafik: null, cizelge: null, veri: null, secimIsareti: null };
 
 const harita = L.map("harita", { zoomControl: false }).setView([36.356, 30.288], 14);
-L.control.zoom({ position: "bottomright" }).addTo(harita);
+L.control.zoom({ position: "topleft" }).addTo(harita);
 // Altlık: OpenStreetMap (sokak) + Esri World Imagery (uydu; seralar görünür). İkisi de anahtarsız, atıf zorunlu.
 const sokak = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları',
+  maxZoom: 19, className: "sokak-katmani", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları',
 });
 const uydu = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
   maxZoom: 19, attribution: "Görüntü &copy; Esri, Maxar, Earthstar Geographics",
 });
 uydu.addTo(harita);
-L.control.layers({ "Uydu": uydu, "Harita": sokak }, null, { position: "bottomleft" }).addTo(harita);
+L.control.layers({ "Uydu": uydu, "Harita": sokak }, null, { position: "topleft" }).addTo(harita);
 const seraKatmani = L.layerGroup().addTo(harita);
 
 const $ = (id) => document.getElementById(id);
@@ -52,7 +85,7 @@ async function ozetiYukle() {
   o.veri_kaynaklari.forEach((k) => cipler.push(`<span class="cip ${k === "canli" ? "iyi" : "uyari"}">Tahmin: ${k === "canli" ? "canlı" : "önbellek"}</span>`));
   cipler.push(`<span class="cip ${o.dinamik_esik ? "iyi" : "uyari"}">Dinamik eşik ${o.dinamik_esik ? "açık" : "yok"}</span>`);
   cipler.push(`<span class="cip ${o.model ? "iyi" : ""}">ML modeli ${o.model ? "açık" : "yok"}</span>`);
-  if (o.temsili_esik) cipler.push(`<span class="cip uyari">Temsili ürün eşiği</span>`);
+  if (o.temsili_esik) cipler.push(`<span class="cip uyari">Eşik uzman teyidi bekliyor</span>`);
   cipler.push(`<span class="cip ${o.bildirim_modu === "gercek" ? "iyi" : ""}">Telegram: ${o.bildirim_modu === "gercek" ? "aktif" : "kuru çalışma"}</span>`);
   $("durum").innerHTML = cipler.join("");
 
@@ -124,7 +157,7 @@ async function seraSec(id, ucus = false) {
         <b>${OLAY_ADI[p.olay]} · ${gunSaat(p.baslangic)}–${saat(p.bitis)}</b>
         Skor ${skorYazi(p.skor)} (${p.seviye}) · ${p.olay === "don" ? "en düşük" : "en yüksek"} ${p.uc_deger_c}°C (${saat(p.uc_saat)})<br>
         ${p.model_sayisi} model, güven ${p.guven} · hazırlık ${gunSaat(p.hazirlik_saati)}</div>`).join("")
-    : `<p class="bos">Önümüzdeki 3 günde eşik aşımı yok.</p>`;
+    : `<p class="bos">Tahmin ufkunda eşik aşımı yok.</p>`;
 
   grafikCiz(d, olaylar);
   $("detay").classList.remove("gizli");
@@ -136,31 +169,33 @@ function grafikCiz(d, olaylar) {
   const etiketler = ana.saatlik.map((h) => gunSaat(h.saat));
   const veri = [{
     type: "line", label: "Dış sıcaklık (model ort.) °C", data: ana.saatlik.map((h) => h.sicaklik_c),
-    borderColor: "#14251c", backgroundColor: "#14251c", borderWidth: 2, pointRadius: 0, tension: .3, yAxisID: "y",
+    borderColor: CR.cizgi, backgroundColor: CR.cizgi, borderWidth: 2, pointRadius: 0, tension: .3, yAxisID: "y",
   }];
   olaylar.forEach((o) => {
     const r = d.olaylar[o]; if (!r) return;
-    const renk = o === "don" ? "#2f6fd6" : "#e0662b";
+    const renk = CR[o];
     veri.push({
-      type: "line", label: `${OLAY_ADI[o]} eşiği ${r.esik_c}°C${r.temsili_esik ? " (temsili)" : ""}`,
+      type: "line", label: `${OLAY_ADI[o]} eşiği ${r.esik_c}°C${r.temsili_esik ? " (teyit bekliyor)" : ""}`,
       data: r.saatlik.map(() => r.esik_c), borderColor: renk, borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, yAxisID: "y",
     });
     veri.push({
       type: "bar", label: `${OLAY_ADI[o]} risk skoru`, data: r.saatlik.map((h) => h.skor), yAxisID: "y2",
-      backgroundColor: r.saatlik.map((h) => (h.skor >= .6 ? "#d64541" : h.skor >= .3 ? "#e39b2d" : renk) + "99"),
+      backgroundColor: r.saatlik.map((h) => (h.skor >= .6 ? RENK["yüksek"] : h.skor >= .3 ? RENK.orta : renk) + "99"),
       borderRadius: 1, barPercentage: 1, categoryPercentage: 1,
     });
   });
   if (durum.grafik) durum.grafik.destroy();
   durum.grafik = new Chart($("grafik"), {
+    plugins: [simdiEklentisi],
     data: { labels: etiketler, datasets: veri },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
       interaction: { mode: "index", intersect: false },
-      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } },
+                 simdi: { indeks: simdiIndeksi(ana.saatlik.map((h) => h.saat)) } },
       scales: {
         x: { ticks: { maxTicksLimit: 12, font: { size: 10 } }, grid: { display: false } },
-        y: { title: { display: true, text: "°C" }, grid: { color: "#eef1ed" } },
+        y: { title: { display: true, text: "°C" }, grid: { color: CR.izgara } },
         y2: { position: "right", min: 0, max: 1, title: { display: true, text: "Risk skoru" }, grid: { display: false } },
       },
     },
@@ -169,7 +204,7 @@ function grafikCiz(d, olaylar) {
 
 /* ---------------- olaylar ---------------- */
 document.querySelectorAll(".sekme button").forEach((b) => b.addEventListener("click", async () => {
-  document.querySelectorAll(".sekme button").forEach((x) => x.classList.toggle("aktif", x === b));
+  document.querySelectorAll(".sekme button").forEach((x) => { x.classList.toggle("aktif", x === b); x.setAttribute("aria-selected", x === b); });
   durum.olay = b.dataset.olay;
   await yenile();
   if (durum.secili) seraSec(durum.secili);
@@ -198,7 +233,7 @@ $("btn-sicak").addEventListener("click", () => hesapla("sicak"));
 async function cizelgeYukle() {
   const z = await api("/api/zaman-cizelgesi");
   const olaylar = durum.olay === "hepsi" ? ["don", "sicak"] : [durum.olay];
-  const renk = { don: "#2f6fd6", sicak: "#e0662b" };
+  const renk = { don: CR.don, sicak: CR.sicak };
   if (durum.cizelge) durum.cizelge.destroy();
   durum.cizelge = new Chart($("cizelge"), {
     type: "bar",
@@ -214,7 +249,7 @@ async function cizelgeYukle() {
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.raw} sera` } } },
       scales: {
         x: { stacked: true, ticks: { maxTicksLimit: 4, font: { size: 10 }, maxRotation: 0 }, grid: { display: false } },
-        y: { stacked: true, beginAtZero: true, ticks: { precision: 0, maxTicksLimit: 3, font: { size: 10 } }, grid: { color: "#eef1ed" } },
+        y: { stacked: true, beginAtZero: true, ticks: { precision: 0, maxTicksLimit: 3, font: { size: 10 } }, grid: { color: CR.izgara } },
       },
     },
   });
@@ -222,10 +257,20 @@ async function cizelgeYukle() {
 
 /* ---------------- ürün eşikleri ve model ---------------- */
 async function esikleriYukle() {
-  const [urunler, model] = await Promise.all([api("/api/urunler"), api("/api/model")]);
-  $("esik-tablosu").innerHTML = `<tr><th>Ürün</th><th>Don</th><th>Aşırı sıcak</th><th>Kaynak</th></tr>` +
+  const [urunler, model, vd] = await Promise.all([api("/api/urunler"), api("/api/model"), api("/api/veri-durumu").catch(() => null)]);
+  const DURUM = { teyitli: ["iyi", "teyitli"], kaynakli: ["bilgi", "resmi · teyit bekliyor"], temsili: ["", "temsili"] };
+  $("esik-tablosu").innerHTML = `<tr><th>Ürün</th><th>Don</th><th>Aşırı sıcak</th><th>Durum</th></tr>` +
     urunler.map((u) => `<tr><td>${kacis(u.ad)}</td><td class="sayi">${u.don_esik_c}°C</td><td class="sayi">${u.sicak_esik_c}°C</td>
-      <td>${u.temsili ? `<span class="etiket" title="${kacis(u.aday?.kaynak || u.aday?.not || "")}">temsili${u.aday?.esik_c != null ? ` · aday ${u.aday.esik_c}°C` : ""}</span>` : `<span class="etiket iyi">teyitli</span>`}</td></tr>`).join("");
+      <td><span class="etiket ${DURUM[u.durum][0]}" title="${kacis(u.kaynak || "")}">${DURUM[u.durum][1]}</span></td></tr>`).join("");
+  const kaynaklar = urunler.filter((u) => u.baglanti);
+  $("esik-kaynak").innerHTML = kaynaklar.length
+    ? "Kaynak: T.C. Tarım ve Orman Bakanlığı yayınları — " + kaynaklar.map((u) =>
+        `<a href="${kacis(u.baglanti)}" target="_blank" rel="noopener">${kacis(u.ad)}</a>`).join(" · ")
+    : "";
+  const tarih = (x) => x ? new Date(x).toLocaleString("tr-TR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "–";
+  $("veri-durumu").innerHTML = vd ? `<div>Tahmin: <b>${vd.gecmis_gun} gün geri, ${vd.tahmin_gun} gün ileri</b> (saatlik, 3 model)</div>
+    <div>Geçmiş veri: <b>${vd.egitim_verisi_son ? vd.egitim_verisi_son.slice(0, 10) + " tarihine kadar" : "güncellenmedi"}</b>
+      · son güncelleme ${tarih(vd.son_guncelleme)} · sıradaki ${tarih(vd.sonraki_guncelleme)}</div>` : "";
   const satir = (o) => {
     const m = model[o];
     if (!m) return `<div>${OLAY_ADI[o]}: <b>model yok</b> — skor ürün eşiği ve dinamik eşikle hesaplanıyor.</div>`;
@@ -267,7 +312,7 @@ harita.on("click", (e) => {
   if (!document.body.classList.contains("secim-modu")) return;
   form.enlem.value = e.latlng.lat.toFixed(6); form.boylam.value = e.latlng.lng.toFixed(6);
   if (durum.secimIsareti) harita.removeLayer(durum.secimIsareti);
-  durum.secimIsareti = L.circleMarker(e.latlng, { radius: 9, color: "#1f6b45", weight: 3, fillColor: "#fff", fillOpacity: 1 }).addTo(harita);
+  durum.secimIsareti = L.circleMarker(e.latlng, { radius: 9, color: CR.marka, weight: 3, fillColor: CR.kart, fillOpacity: 1 }).addTo(harita);
   secimBitir();
   $("kayit-modal").classList.remove("gizli");
 });
@@ -300,6 +345,30 @@ async function yenile(ilk = false) {
   try { await haritayiYukle(ilk); await Promise.all([ozetiYukle(), cizelgeYukle()]); }
   catch (e) { console.error(e); $("durum").innerHTML = `<span class="cip uyari">Servise ulaşılamadı: ${kacis(e.message)}</span>`; }
 }
+/* ---------------- tema ---------------- */
+function temaEtiketi() {
+  const koyu = document.documentElement.dataset.tema === "koyu";
+  const d = $("btn-tema");
+  d.setAttribute("aria-label", koyu ? "Açık temaya geç" : "Koyu temaya geç");
+  d.title = koyu ? "Açık tema" : "Koyu tema";
+}
+function temaUygula(tema, kaydet) {
+  document.documentElement.dataset.tema = tema;
+  if (kaydet) { try { localStorage.setItem("firatech-tema", tema); } catch (e) {} }
+  temaEtiketi();
+  renkleriOku();
+  if (durum.veri) { yenile(); if (durum.secili) seraSec(durum.secili); }
+}
+$("btn-tema").addEventListener("click", () =>
+  temaUygula(document.documentElement.dataset.tema === "koyu" ? "acik" : "koyu", true));
+/* Kayıtlı tercih yoksa işletim sistemi teması değişince panel de değişir */
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+  let kayitli = null;
+  try { kayitli = localStorage.getItem("firatech-tema"); } catch (er) {}
+  if (!kayitli) temaUygula(e.matches ? "koyu" : "acik", false);
+});
+temaEtiketi();
+
 esikleriYukle().catch(console.error);
 yenile(true).then(() => {
   const m = location.hash.match(/sera=(\d+)/);  // paylaşılabilir bağlantı: /panel/#sera=3

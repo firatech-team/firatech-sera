@@ -16,25 +16,32 @@ def teyitli_mi(u: dict) -> bool:
     return bool(u.get("kaynak")) and bool(u.get("uzman_teyidi"))
 
 
-def esik(urun: str, olay: str = "don") -> tuple[float, bool]:
-    """(eşik °C, temsili_mi). Kaynaklı ve uzman teyitli eşik yoksa temsili eşik kullanılır ve işaretlenir."""
+def esik_bilgisi(urun: str, olay: str = "don") -> dict:
+    """{"deger", "durum": teyitli | kaynakli | temsili, "kaynak", "baglanti"}."""
     u = AYAR["urunler"][urun]
     alan, temsili_alan = ("sicak_esik_c", "temsili_sicak_esik_c") if olay == "sicak" else ("esik_c", "temsili_esik_c")
-    if u.get(alan) is not None and teyitli_mi(u):
-        return float(u[alan]), False
-    return float(AYAR[temsili_alan]), True
+    if u.get(alan) is not None and u.get("kaynak"):
+        durum = "teyitli" if teyitli_mi(u) else "kaynakli"
+        return {"deger": float(u[alan]), "durum": durum, "kaynak": u["kaynak"], "baglanti": u.get("baglanti")}
+    return {"deger": float(AYAR[temsili_alan]), "durum": "temsili", "kaynak": None, "baglanti": None}
+
+
+def esik(urun: str, olay: str = "don") -> tuple[float, bool]:
+    """(eşik °C, teyitsiz_mi). Teyitsiz eşikler (kaynaklı ya da temsili) her çıktıda işaretlenir."""
+    b = esik_bilgisi(urun, olay)
+    return b["deger"], b["durum"] != "teyitli"
 
 
 def urun_tablosu() -> list[dict]:
     satirlar = []
     for kod, u in AYAR["urunler"].items():
-        don, don_t = esik(kod, "don")
-        sicak, sicak_t = esik(kod, "sicak")
+        don, sicak = esik_bilgisi(kod, "don"), esik_bilgisi(kod, "sicak")
+        durumlar = {don["durum"], sicak["durum"]}
         satirlar.append({
             "kod": kod, "ad": URUN_ADLARI.get(kod, kod),
-            "don_esik_c": don, "sicak_esik_c": sicak,
-            "temsili": don_t or sicak_t,
-            "kaynak": u.get("kaynak"), "uzman_teyidi": u.get("uzman_teyidi"),
-            "aday": u.get("aday"),
+            "don_esik_c": don["deger"], "sicak_esik_c": sicak["deger"],
+            "durum": "temsili" if "temsili" in durumlar else ("kaynakli" if "kaynakli" in durumlar else "teyitli"),
+            "temsili": durumlar != {"teyitli"},
+            "kaynak": u.get("kaynak"), "baglanti": u.get("baglanti"), "uzman_teyidi": u.get("uzman_teyidi"),
         })
     return satirlar

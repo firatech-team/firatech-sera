@@ -90,7 +90,7 @@ def test_mesaj_degerleri_risk_ciktisindan_gelir():
     sera = {"ad": "Sera 1", "urun": "domates", "ilce": "Kumluca"}
     m = bildirim.mesaj_olustur(sera, "don", p, temsili_esik=True)
     assert "Perşembe 02:00–07:00" in m and "Kumluca" in m and "domates" in m
-    assert "1.2°C" in m and "temsili" in m
+    assert "1.2°C" in m and "uzman teyidi" in m
     assert "Çarşamba 23:59" not in m and "Perşembe 00:00 itibarıyla" in m
     gec = bildirim.mesaj_olustur(sera, "don", p, simdi=datetime(2026, 1, 15, 1))
     assert "hemen hazır" in gec
@@ -113,10 +113,21 @@ def test_bulunma_eki():
     assert bildirim.bulunma_eki("Aksu") == "Aksu'daki"
 
 
-def test_esik_uzman_teyidi_olmadan_temsili_kalir(monkeypatch):
+def test_esik_durumlari(monkeypatch):
     from app import ayar
-    u = {"esik_c": 0.0, "sicak_esik_c": 35.0, "kaynak": "Alata", "uzman_teyidi": None}
+    u = {"esik_c": 0.0, "sicak_esik_c": 35.0, "kaynak": None, "uzman_teyidi": None}
     monkeypatch.setitem(ayar.AYAR["urunler"], "biber", u)
+    assert ayar.esik_bilgisi("biber")["durum"] == "temsili"
     assert ayar.esik("biber", "don") == (float(ayar.AYAR["temsili_esik_c"]), True)
+    u["kaynak"] = "Alata"
+    assert ayar.esik_bilgisi("biber")["durum"] == "kaynakli"
+    assert ayar.esik("biber", "don") == (0.0, True)            # değer kullanılır, teyitsiz işaretlenir
     u["uzman_teyidi"] = "Dr. X, 2026-11-12"
     assert ayar.esik("biber", "don") == (0.0, False) and ayar.esik("biber", "sicak") == (35.0, False)
+
+
+def test_resmi_esikler_yuklu():
+    from app import ayar
+    assert ayar.esik_bilgisi("domates", "don")["deger"] == -2.0
+    assert ayar.esik_bilgisi("salatalik", "sicak")["deger"] == 30.0
+    assert all(ayar.esik_bilgisi(u)["durum"] == "kaynakli" for u in ("domates", "biber", "salatalik"))

@@ -94,6 +94,26 @@ def model_durumu():
     return d
 
 
+@router.get("/veri-durumu")
+def veri_durumu():
+    """Geçmiş (eğitim) verisinin son tarihi, son haftalık güncelleme ve sıradaki çalışma."""
+    from .model import guncelle
+    son = guncelle.son_durum()
+    v = AYAR.get("veri", {})
+    return {"tahmin_gun": v.get("tahmin_gun"), "gecmis_gun": v.get("gecmis_gun"),
+            "egitim_verisi_son": (son or {}).get("veri", {}).get("yeni_son"),
+            "son_guncelleme": (son or {}).get("zaman"),
+            "sonraki_guncelleme": zamanlayici.sonraki_calisma("haftalik_guncelleme")}
+
+
+@router.post("/veri-guncelle", status_code=202)
+def veri_guncelle(arka: BackgroundTasks, sadece_veri: bool = False):
+    """Geçmiş veriyi bugüne kadar uzatır; tahmin düzeltme ve modelleri yeniler (arka planda, ~1 dk)."""
+    from .model import guncelle
+    arka.add_task(lambda: (guncelle.calistir(sadece_veri), hesaplama.calistir(bildir=False)))
+    return {"durum": "basladi"}
+
+
 @router.get("/ozet")
 def ozet():
     """Panel üst bilgisi: seviye sayıları, son hesaplama, bildirim modu, son bildirimler."""

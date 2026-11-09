@@ -1,37 +1,33 @@
 # Ürün kritik sıcaklık eşikleri.
 # KURAL: Kaynağı ve uzman teyidi olmayan eşikle sistem gerçek uyarı üretmez.
-# esik_c / sicak_esik_c, kaynak ve uzman_teyidi üçü birden dolmadıkça servis "temsili eşik" ile çalışır
-# ve bunu çıktıda açıkça işaretler (backend/app/ayar.py → teyitli_mi).
-# aday: literatür taramasında bulunan değerler. Servis KULLANMAZ; uzman onaylarsa yukarıdaki alanlara taşınır.
+# Eşik durumu (backend/app/ayar.py → esik_bilgisi):
+#   teyitli  : değer + kaynak + uzman_teyidi → gerçek eşik
+#   kaynakli : değer + kaynak (resmi), uzman teyidi yok → değer kullanılır, her çıktıda "teyit bekliyor" yazar
+#   temsili  : değer ya da kaynak yok → temsili_* değeri kullanılır ve "temsili" yazar
+# Not: eşikler bitki dokusu içindir, değerlendirme DIŞ hava tahminiyle yapılır; temkin payı bu farkı karşılar.
 #   esik_c       : don (soğuk) kritik sıcaklığı, °C — bunun altı risk
 #   sicak_esik_c : aşırı sıcak kritik sıcaklığı, °C — bunun üstü risk
-surum: "0.2"
+surum: "0.3"
 
 urunler:
   domates:
-    esik_c: null            # TODO: ziraat literatüründen kaynaklı değer
-    sicak_esik_c: null      # TODO
-    kaynak: null            # TODO: yayın / kurum adı ve bağlantı
+    esik_c: -2.0            # bu sıcaklıkta bitki tamamen zarar görür
+    sicak_esik_c: 35.0      # üstünde meyve tutumu düzensizleşir
+    kaynak: "T.C. Tarım ve Orman Bakanlığı, Alata Bahçe Kültürleri Araştırma Enstitüsü — Örtüaltı Domates Yetiştiriciliği: 'Yetiştirme döneminde sıcaklık −2 °C'ye düşerse bitki tamamen zarar görür … 15 °C'nin altına ve 35 °C'nin üstüne çıktığı zaman meyve tutumunda düzensizlikler olmaktadır.' Destekleyen: Atatürk Bahçe Kültürleri Merkez Araştırma Enstitüsü (Yalova), Domates Sulaması: −2/−3 °C'de ölebilirler."
+    baglanti: "https://arastirma.tarimorman.gov.tr/alata/Belgeler/Diger-belgeler/%C3%96rt%C3%BCalt%C4%B1DomatesYeti%C5%9Ftiricili%C4%9FiAAta.pdf"
     uzman_teyidi: null      # TODO: teyit eden uzman ve tarih
-    aday:
-      not: "Kurumsal, sayısal bir don eşiği kaynağı henüz bulunamadı; MGM hafif don sınıfı (0 ile −2,2 °C) genel ve zayıf bir dayanak."
   biber:
-    esik_c: null
-    sicak_esik_c: null
-    kaynak: null
+    esik_c: 0.0             # 0 °C'yi ancak çok kısa süre atlatır; −2/−3 °C'de tamamen zararlanır
+    sicak_esik_c: 35.0      # üstünde büyüme çok yavaşlar
+    kaynak: "T.C. Tarım ve Orman Bakanlığı, Alata Bahçe Kültürleri Araştırma Enstitüsü — Biber Yetiştiriciliği (D. Argün, 2022): 'Bitkiler 0 °C ve bazen 2 °C'ye kadar olan çok kısa süreli soğukları nadiren donmadan atlatırlar … eksi 2-3 °C'ye düştüğü zaman tamamen zararlanır … 35 °C'nin üstündeki sıcaklıklarda bitki gelişmesi ve büyümesi çok yavaşlar.'"
+    baglanti: "https://arastirma.tarimorman.gov.tr/alata/Belgeler/brosurler/brosur2022/BiberYeti%C5%9Ftiricili%C4%9Fi-DuyguARG%C3%9CN.pdf"
     uzman_teyidi: null
-    aday:
-      esik_c: 0.0
-      sicak_esik_c: 35.0
-      kaynak: "T.C. Tarım ve Orman Bakanlığı Alata Bahçe Kültürleri Araştırma Enstitüsü, Biber Yetiştiriciliği broşürü (D. Argün, 2022): 0 °C ve bazen 2 °C'ye kadar çok kısa süreli soğuk nadiren atlatılır, −2/−3 °C'de tamamen zararlanır; 35 °C üstünde büyüme çok yavaşlar. https://arastirma.tarim.gov.tr/alata/Belgeler/brosurler/brosur2022/BiberYetiştiriciliği-DuyguARGÜN.pdf"
   salatalik:
-    esik_c: null
-    sicak_esik_c: null
-    kaynak: null
+    esik_c: 0.0             # sıfırın altında hemen etkilenir
+    sicak_esik_c: 30.0      # üstünde geçici solgunluk; 40 °C üstünde yanık ve bitki kaybı
+    kaynak: "Don: T.C. Tarım ve Orman Bakanlığı, Isparta İl Tarım ve Orman Müdürlüğü — Hıyar Yetiştiriciliği: 'soğuklara karşı çok hassastır, sıcaklık sıfırın altına düştüğünde hemen etkilenir.' Sıcak: Alata Bahçe Kültürleri Araştırma Enstitüsü — Örtüaltı Hıyar Yetiştiriciliği (V. Aras, 2022): 30 °C üzerinde geçici solgunluklar, 40 °C üzerinde yanıklar ve bitki kaybı."
+    baglanti: "https://arastirma.tarimorman.gov.tr/alata/Belgeler/brosurler/brosur2022/OrtualtiHiyarYetistiriciligi-VeyselARAS.pdf"
     uzman_teyidi: null
-    aday:
-      esik_c: 0.0
-      kaynak: "Isparta İl Tarım ve Orman Müdürlüğü, Hıyar Yetiştiriciliği: hıyar soğuğa çok hassastır, sıcaklık sıfırın altına düştüğünde hemen etkilenir. Sıcak eşiği için kaynak aranıyor."
 
 # Yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir.
 temsili_esik_c: 2.0
@@ -54,6 +50,11 @@ skor:
   yuzdelik_soguk: 1         # dinamik eşik: soğuk için 1. yüzdelik (makale)
   yuzdelik_sicak: 99        # sıcak için 99. yüzdelik
   iklim_yili: 10            # dinamik eşik için kullanılan geçmiş yıl sayısı
+
+veri:
+  tahmin_gun: 7             # Open-Meteo tahmin ufku (ICON ~7,5 gün, ECMWF/GFS daha uzun)
+  gecmis_gun: 2             # grafikte önceki günler (Open-Meteo past_days)
+  haftalik_guncelleme: true # eğitim verisini uzat, tahmin düzeltme ve modelleri yenile (Pazartesi 03:17)
 
 konum:
   ilce: Kumluca

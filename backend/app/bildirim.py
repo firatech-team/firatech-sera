@@ -63,7 +63,7 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
     zaman = "hemen" if simdi and hazirlik <= simdi else f"{gun_saat(hazirlik)} itibarıyla"
     satirlar.append(AKSIYONLAR[olay].format(hazirlik=zaman))
     if temsili_esik:
-        satirlar.append("Not: ürün eşiği temsilidir (kaynak teyidi bekleniyor).")
+        satirlar.append("Not: ürün eşiği uzman teyidi bekliyor.")
     return "\n".join(satirlar)
 
 
