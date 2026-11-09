@@ -220,7 +220,7 @@ async function esikleriYukle() {
   const [urunler, model] = await Promise.all([api("/api/urunler"), api("/api/model")]);
   $("esik-tablosu").innerHTML = `<tr><th>Ürün</th><th>Don</th><th>Aşırı sıcak</th><th>Kaynak</th></tr>` +
     urunler.map((u) => `<tr><td>${kacis(u.ad)}</td><td class="sayi">${u.don_esik_c}°C</td><td class="sayi">${u.sicak_esik_c}°C</td>
-      <td>${u.temsili ? '<span class="etiket">temsili</span>' : `<span class="etiket iyi">${kacis(u.kaynak)}</span>`}</td></tr>`).join("");
+      <td>${u.temsili ? `<span class="etiket" title="${kacis(u.aday?.kaynak || u.aday?.not || "")}">temsili${u.aday?.esik_c != null ? ` · aday ${u.aday.esik_c}°C` : ""}</span>` : `<span class="etiket iyi">teyitli</span>`}</td></tr>`).join("");
   const satir = (o) => {
     const m = model[o];
     if (!m) return `<div>${OLAY_ADI[o]}: <b>model yok</b> — skor ürün eşiği ve dinamik eşikle hesaplanıyor.</div>`;

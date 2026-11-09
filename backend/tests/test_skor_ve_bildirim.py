@@ -111,3 +111,12 @@ def test_bulunma_eki():
     assert bildirim.bulunma_eki("Kumluca") == "Kumluca'daki"
     assert bildirim.bulunma_eki("Serik") == "Serik'teki"
     assert bildirim.bulunma_eki("Aksu") == "Aksu'daki"
+
+
+def test_esik_uzman_teyidi_olmadan_temsili_kalir(monkeypatch):
+    from app import ayar
+    u = {"esik_c": 0.0, "sicak_esik_c": 35.0, "kaynak": "Alata", "uzman_teyidi": None}
+    monkeypatch.setitem(ayar.AYAR["urunler"], "biber", u)
+    assert ayar.esik("biber", "don") == (float(ayar.AYAR["temsili_esik_c"]), True)
+    u["uzman_teyidi"] = "Dr. X, 2026-11-12"
+    assert ayar.esik("biber", "don") == (0.0, False) and ayar.esik("biber", "sicak") == (35.0, False)

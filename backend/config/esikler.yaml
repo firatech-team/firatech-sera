@@ -1,6 +1,8 @@
 # Ürün kritik sıcaklık eşikleri.
 # KURAL: Kaynağı ve uzman teyidi olmayan eşikle sistem gerçek uyarı üretmez.
-# esik_c / sicak_esik_c boş (null) olduğu sürece servis "temsili eşik" ile çalışır ve bunu çıktıda açıkça işaretler.
+# esik_c / sicak_esik_c, kaynak ve uzman_teyidi üçü birden dolmadıkça servis "temsili eşik" ile çalışır
+# ve bunu çıktıda açıkça işaretler (backend/app/ayar.py → teyitli_mi).
+# aday: literatür taramasında bulunan değerler. Servis KULLANMAZ; uzman onaylarsa yukarıdaki alanlara taşınır.
 #   esik_c       : don (soğuk) kritik sıcaklığı, °C — bunun altı risk
 #   sicak_esik_c : aşırı sıcak kritik sıcaklığı, °C — bunun üstü risk
 surum: "0.2"
@@ -11,16 +13,25 @@ urunler:
     sicak_esik_c: null      # TODO
     kaynak: null            # TODO: yayın / kurum adı ve bağlantı
     uzman_teyidi: null      # TODO: teyit eden uzman ve tarih
+    aday:
+      not: "Kurumsal, sayısal bir don eşiği kaynağı henüz bulunamadı; MGM hafif don sınıfı (0 ile −2,2 °C) genel ve zayıf bir dayanak."
   biber:
     esik_c: null
     sicak_esik_c: null
     kaynak: null
     uzman_teyidi: null
+    aday:
+      esik_c: 0.0
+      sicak_esik_c: 35.0
+      kaynak: "T.C. Tarım ve Orman Bakanlığı Alata Bahçe Kültürleri Araştırma Enstitüsü, Biber Yetiştiriciliği broşürü (D. Argün, 2022): 0 °C ve bazen 2 °C'ye kadar çok kısa süreli soğuk nadiren atlatılır, −2/−3 °C'de tamamen zararlanır; 35 °C üstünde büyüme çok yavaşlar. https://arastirma.tarim.gov.tr/alata/Belgeler/brosurler/brosur2022/BiberYetiştiriciliği-DuyguARGÜN.pdf"
   salatalik:
     esik_c: null
     sicak_esik_c: null
     kaynak: null
     uzman_teyidi: null
+    aday:
+      esik_c: 0.0
+      kaynak: "Isparta İl Tarım ve Orman Müdürlüğü, Hıyar Yetiştiriciliği: hıyar soğuğa çok hassastır, sıcaklık sıfırın altına düştüğünde hemen etkilenir. Sıcak eşiği için kaynak aranıyor."
 
 # Yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir.
 temsili_esik_c: 2.0

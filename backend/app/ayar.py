@@ -11,11 +11,16 @@ AYAR: dict = yaml.safe_load(AYAR_DOSYASI.read_text(encoding="utf-8"))
 URUN_ADLARI = {"domates": "domates", "biber": "biber", "salatalik": "salatalık"}
 
 
+def teyitli_mi(u: dict) -> bool:
+    """Kural (esikler.yaml): eşik ancak kaynağı VE uzman teyidi varsa gerçek uyarıda kullanılır."""
+    return bool(u.get("kaynak")) and bool(u.get("uzman_teyidi"))
+
+
 def esik(urun: str, olay: str = "don") -> tuple[float, bool]:
-    """(eşik °C, temsili_mi). Kaynaklı eşik yoksa temsili eşik kullanılır ve işaretlenir."""
+    """(eşik °C, temsili_mi). Kaynaklı ve uzman teyitli eşik yoksa temsili eşik kullanılır ve işaretlenir."""
     u = AYAR["urunler"][urun]
     alan, temsili_alan = ("sicak_esik_c", "temsili_sicak_esik_c") if olay == "sicak" else ("esik_c", "temsili_esik_c")
-    if u.get(alan) is not None and u.get("kaynak"):
+    if u.get(alan) is not None and teyitli_mi(u):
         return float(u[alan]), False
     return float(AYAR[temsili_alan]), True
 
@@ -30,5 +35,6 @@ def urun_tablosu() -> list[dict]:
             "don_esik_c": don, "sicak_esik_c": sicak,
             "temsili": don_t or sicak_t,
             "kaynak": u.get("kaynak"), "uzman_teyidi": u.get("uzman_teyidi"),
+            "aday": u.get("aday"),
         })
     return satirlar
