@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/logo/firatech_logo.svg" alt="Fıratech" height="72">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/firatech_logo_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo/firatech_logo.svg">
+    <img src="assets/logo/firatech_logo.svg" alt="Fıratech" height="72">
+  </picture>
 </p>
 
 # Fıratech: Sera Don Erken Uyarı ve Otomasyon Sistemi
