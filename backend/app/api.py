@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import Literal
 
@@ -11,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, text
 
-from . import bildirim, db, hesaplama, zamanlayici
+from . import bildirim, canli, db, hesaplama, sensor, zamanlayici
 from .model import cikarim, duzeltme
 from .ayar import AYAR, URUN_ADLARI, urun_tablosu
 
@@ -55,6 +56,20 @@ def _son_riskler(s) -> dict[int, dict[str, dict]]:
             "veri_kaynagi": r["veri_kaynagi"], "esik_c": r["esik_c"],
             "dinamik_esik_var": r["dinamik_esik_var"], "model_var": r["model_var"],
         }
+    return sonuc
+
+
+SON_OKUMA_SQL = text("""
+    SELECT DISTINCT ON (sera_id) * FROM sensor_okumalari ORDER BY sera_id, zaman DESC
+""")
+
+
+def _son_okumalar(s) -> dict[int, dict]:
+    sonuc = {}
+    for r in s.execute(SON_OKUMA_SQL).mappings():
+        o = db.SensorOkuma(**{k: r[k] for k in ("id", "sera_id", "cihaz_id", "zaman", "ic_sicaklik_c", "ic_nem_yuzde",
+                                                  "toprak_nemi_yuzde", "dis_sicaklik_c", "isitici_acik", "pompa_acik", "kaynak")})
+        sonuc[r["sera_id"]] = sensor.okuma_sozlugu(o)
     return sonuc
 
 
@@ -120,6 +135,7 @@ def ozet():
     with db.oturum() as s:
         riskler = _son_riskler(s)
         sera_sayisi = s.scalar(select(func.count(db.Sera.id)))
+        sensorler = _son_okumalar(s)
         ciftci_sayisi = s.scalar(select(func.count(db.Ciftci.id)))
         son_bildirimler = s.execute(
             select(db.Bildirim.gonderim_zamani, db.Bildirim.olay, db.Bildirim.durum, db.Bildirim.mesaj, db.Sera.ad)
@@ -143,6 +159,8 @@ def ozet():
         "senaryo": next((x for x in senaryolar if x), None),
         "veri_kaynaklari": sorted(k for k in kaynaklar if k),
         "temsili_esik": temsili, "dinamik_esik": dinamik, "model": model,
+        "sensorlu_sera": len(sensorler), "cevrimici_sensor": sum(1 for o in sensorler.values() if o["cevrimici"]),
+        "simulasyon": any(o["kaynak"] == "simulasyon" for o in sensorler.values()),
         "bildirim_modu": "gercek" if bildirim.token() else "kuru_calisma",
         "son_bildirimler": [
             {"zaman": _yerel(z), "olay": o, "durum": d, "mesaj": m, "sera": a}
@@ -158,6 +176,7 @@ def risk_haritasi(olay: Literal["hepsi", "don", "sicak"] = "hepsi"):
     with db.oturum() as s:
         riskler = _son_riskler(s)
         satirlar = _sera_satirlari(s)
+        sensorler = _son_okumalar(s)
     ozellikler = []
     for sid, ad, urun, ilce, temsili, cid, cad, geojson, enlem, boylam in satirlar:
         r = riskler.get(sid, {})
@@ -174,6 +193,7 @@ def risk_haritasi(olay: Literal["hepsi", "don", "sicak"] = "hepsi"):
                 "seviye": en["seviye"] if en else "veri_yok",
                 "riskli": bool(en and en["seviye"] == "yüksek"),
                 "don": r.get("don"), "sicak": r.get("sicak"),
+                "sensor": sensorler.get(sid),
             },
         })
     return {"type": "FeatureCollection", "features": ozellikler}
@@ -232,9 +252,75 @@ def sera_riski(sera_id: int):
                     "skor": k.en_yuksek_skor, "seviye": k.seviye, "esik_c": k.esik_c,
                     "temsili_esik": k.temsili_esik, "senaryo": k.senaryo,
                     "hesaplama_zamani": _yerel(k.hesaplama_zamani),
-                    "pencereler": k.pencereler, "saatlik": k.saatlik,
+                    "pencereler": k.pencereler, "saatlik": k.saatlik, "kalibrasyon": k.kalibrasyon,
                 }
     return cevap
+
+
+# ------------------------------------------------------------------ sensör ve canlı hava
+@router.get("/seralar/{sera_id}/canli")
+def sera_canli(sera_id: int, saat: int = Query(48, ge=1, le=24 * 14)):
+    """Şu an: canlı dış hava (Open-Meteo current) + son sensör okuması + son `saat` saatin okumaları + kalibrasyon."""
+    with db.oturum() as s:
+        sera = s.get(db.Sera, sera_id)
+        if not sera:
+            raise HTTPException(404, "Sera bulunamadı")
+        konum = sensor.sera_konumu(s, sera_id)
+        seri = [sensor.okuma_sozlugu(o) for o in sensor.okumalar(s, sera_id, saat)]
+        son = sensor.okuma_sozlugu(sensor.son_okuma(s, sera_id))
+        kal = sensor.sera_kalibrasyonu(s, sera_id)
+        cihazlar = [c for c, in s.execute(select(db.Cihaz.cihaz_id).where(db.Cihaz.sera_id == sera_id))]
+    hava = canli.simdiki(*konum, onbellek_sn=sensor.ayar()["canli_hava_onbellek_dk"] * 60)
+    return {"sera_id": sera_id, "dis": hava, "sensor": son, "seri": [
+        {k: o[k] for k in ("zaman", "ic_sicaklik_c", "ic_nem_yuzde", "toprak_nemi_yuzde", "dis_sicaklik_c", "isitici_acik")}
+        for o in seri], "kalibrasyon": kal, "cihazlar": cihazlar,
+        "toprak_nemi_esik_yuzde": sensor.ayar()["toprak_nemi_esik_yuzde"]}
+
+
+def _cihaz_yetkisi(anahtar: str | None):
+    beklenen = os.getenv("CIHAZ_API_ANAHTARI")
+    if beklenen and anahtar != beklenen:
+        raise HTTPException(401, "Geçersiz cihaz anahtarı")
+
+
+class CihazBagla(BaseModel):
+    cihaz_id: str = Field(min_length=1, max_length=60, pattern=r"^[A-Za-z0-9_.-]+$")
+    sera_id: int
+
+
+@router.post("/cihazlar", status_code=201)
+def cihaz_bagla(c: CihazBagla):
+    """Sera cihazını (firmware'deki CIHAZ_ID) bir seraya bağlar; varsa yeni seraya taşır."""
+    with db.oturum() as s:
+        if not s.get(db.Sera, c.sera_id):
+            raise HTTPException(404, "Sera bulunamadı")
+        k = s.scalars(select(db.Cihaz).where(db.Cihaz.cihaz_id == c.cihaz_id)).first()
+        if k:
+            k.sera_id = c.sera_id
+        else:
+            s.add(db.Cihaz(cihaz_id=c.cihaz_id, sera_id=c.sera_id))
+    return {"cihaz_id": c.cihaz_id, "sera_id": c.sera_id}
+
+
+class SensorOkumaGirdi(BaseModel):
+    cihaz_id: str
+    zaman: datetime | None = None
+    ic_sicaklik_c: float | None = Field(None, ge=-30, le=70)
+    ic_nem_yuzde: float | None = Field(None, ge=0, le=100)
+    toprak_nemi_yuzde: float | None = Field(None, ge=0, le=100)
+    isitici_acik: bool | None = None
+    pompa_acik: bool | None = None
+
+
+@router.post("/sensor/okuma", status_code=201)
+def sensor_okuma(o: SensorOkumaGirdi, x_cihaz_anahtari: str | None = Header(None)):
+    """Cihazdan okuma: o anki dış hava eklenir, anlık uyarılar (iç don / iç sıcak / toprak kuru) kontrol edilir."""
+    _cihaz_yetkisi(x_cihaz_anahtari)
+    with db.oturum() as s:
+        try:
+            return sensor.kaydet_okuma(s, o.cihaz_id, o.model_dump(), zaman=o.zaman)
+        except LookupError as e:
+            raise HTTPException(404, str(e))
 
 
 # ------------------------------------------------------------------ kayıt

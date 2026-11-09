@@ -9,6 +9,8 @@ Tablolar
     seralar         sera poligonu (alan) + merkez noktası (konum), ürün
     risk_kayitlari  her hesaplamada sera × olay başına skor, pencereler ve saatlik seri
     bildirimler     gönderilen uyarılar (aynı pencere için ikinci kez mesaj atılmaz)
+    cihazlar        sera cihazı (Deneyap Kart) ↔ sera eşlemesi
+    sensor_okumalari sera içi sıcaklık/nem, toprak nemi, o anki dış sıcaklık, ısıtıcı/pompa durumu
 """
 from __future__ import annotations
 
@@ -87,10 +89,36 @@ class RiskKaydi(Taban):
     temsili_esik: Mapped[bool] = mapped_column(Boolean)
     dinamik_esik_var: Mapped[bool] = mapped_column(Boolean)
     model_var: Mapped[bool] = mapped_column(Boolean, default=False)
+    kalibrasyon: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # sensörden öğrenilen iç-dış farkı
     veri_kaynagi: Mapped[str] = mapped_column(String(20))  # canli | onbellek
     senaryo: Mapped[str | None] = mapped_column(String(20))  # demo senaryosu uygulandıysa
     pencereler: Mapped[list] = mapped_column(JSONB, default=list)
     saatlik: Mapped[list] = mapped_column(JSONB, default=list)
+
+
+class Cihaz(Taban):
+    __tablename__ = "cihazlar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cihaz_id: Mapped[str] = mapped_column(String(60), unique=True)       # firmware'deki CIHAZ_ID
+    sera_id: Mapped[int] = mapped_column(ForeignKey("seralar.id", ondelete="CASCADE"), index=True)
+    tur: Mapped[str] = mapped_column(String(20), default="cihaz")         # cihaz | simulasyon
+    son_gorulme: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
+
+
+class SensorOkuma(Taban):
+    __tablename__ = "sensor_okumalari"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sera_id: Mapped[int] = mapped_column(ForeignKey("seralar.id", ondelete="CASCADE"), index=True)
+    cihaz_id: Mapped[str] = mapped_column(String(60))
+    zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi, index=True)
+    ic_sicaklik_c: Mapped[float | None] = mapped_column(Float)
+    ic_nem_yuzde: Mapped[float | None] = mapped_column(Float)
+    toprak_nemi_yuzde: Mapped[float | None] = mapped_column(Float)
+    dis_sicaklik_c: Mapped[float | None] = mapped_column(Float)          # okuma anındaki canlı dış hava
+    isitici_acik: Mapped[bool | None] = mapped_column(Boolean)
+    pompa_acik: Mapped[bool | None] = mapped_column(Boolean)
+    kaynak: Mapped[str] = mapped_column(String(20), default="cihaz")      # cihaz | simulasyon
 
 
 class Bildirim(Taban):
@@ -143,3 +171,5 @@ def kur() -> None:
     Taban.metadata.create_all(motor())
     with motor().begin() as b:  # önceki sürümden kalan tablolar için küçük göç
         b.execute(text("ALTER TABLE risk_kayitlari ADD COLUMN IF NOT EXISTS model_var BOOLEAN DEFAULT FALSE"))
+        b.execute(text("ALTER TABLE risk_kayitlari ADD COLUMN IF NOT EXISTS kalibrasyon JSONB"))
+        b.execute(text("CREATE INDEX IF NOT EXISTS sensor_sera_zaman ON sensor_okumalari (sera_id, zaman DESC)"))

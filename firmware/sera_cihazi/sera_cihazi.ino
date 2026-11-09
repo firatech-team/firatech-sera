@@ -73,6 +73,9 @@ bool okumaGonder(const Olcum& o) {
   HTTPClient http;
   http.begin(String(SUNUCU) + "/okumalar");
   http.addHeader("Content-Type", "application/json");
+#ifdef CIHAZ_ANAHTARI
+  http.addHeader("X-Cihaz-Anahtari", CIHAZ_ANAHTARI);
+#endif
   JsonDocument doc;
   doc["cihaz_id"] = CIHAZ_ID;
   doc["ic_sicaklik_c"] = o.icSicaklik;
@@ -88,7 +91,11 @@ bool okumaGonder(const Olcum& o) {
 
 bool durumCekVeUygula() {
   HTTPClient http;
-  http.begin(String(SUNUCU) + "/cihaz/durum");
+  // cihaz_id ile servis, bu cihazın bağlı olduğu seranın (POST /api/cihazlar) riskine göre karar verir
+  http.begin(String(SUNUCU) + "/cihaz/durum?cihaz_id=" + CIHAZ_ID);
+#ifdef CIHAZ_ANAHTARI
+  http.addHeader("X-Cihaz-Anahtari", CIHAZ_ANAHTARI);
+#endif
   int kod = http.GET();
   if (kod != 200) { http.end(); return false; }
   JsonDocument doc;

@@ -223,11 +223,33 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
 .rozet.orta { background: var(--orta-acik); color: var(--orta-metin); }
 .rozet.dusuk { background: var(--dusuk-acik); color: var(--dusuk-metin); }
 .detay-govde { display: grid; grid-template-columns: 1fr 300px; gap: 16px; margin-top: 12px; }
-.grafik { height: 240px; position: relative; }
+.grafik { height: 230px; position: relative; }
 .pencereler { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; }
 .pencere { border-left: 4px solid var(--yok); background: var(--kart-2); border-radius: 8px; padding: 9px 11px; font-size: 12.5px; }
 .pencere b { display: block; font-size: 13px; margin-bottom: 2px; }
 .pencere.yuksek { border-color: var(--yuksek); } .pencere.orta { border-color: var(--orta); } .pencere.dusuk { border-color: var(--dusuk); }
+
+/* ---------- şu an kartları ---------- */
+.simdi-kartlar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.sk { background: var(--kart-2); border: 1px solid var(--cizgi); border-radius: 12px; padding: 10px 12px; min-width: 0; position: relative; }
+.sk h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--soluk); font-weight: 600; display: flex; gap: 6px; align-items: center; }
+.sk .deger { font-size: 24px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sk .deger small { font-size: 13px; font-weight: 500; color: var(--soluk); margin-left: 4px; }
+.sk .ek { font-size: 11.5px; color: var(--soluk); margin-top: 3px; line-height: 1.45; }
+.sk .ek b { color: var(--murekkep); font-weight: 600; }
+.sk.uyari { border-color: var(--orta); }
+.sk.tehlike { border-color: var(--yuksek); }
+.sk .bos { font-size: 12px; }
+.sk canvas { position: absolute; right: 8px; bottom: 8px; width: 90px !important; height: 30px !important; opacity: .9; }
+.nem-cubuk { height: 6px; border-radius: 6px; background: var(--cizgi); position: relative; margin: 6px 0 2px; }
+.nem-cubuk i { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--mavi); }
+.nem-cubuk u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--orta); text-decoration: none; }
+.nokta-canli { width: 7px; height: 7px; border-radius: 50%; background: var(--dusuk); display: inline-block; box-shadow: 0 0 0 3px var(--dusuk-acik); }
+.nokta-canli.kapali { background: var(--yok); box-shadow: none; }
+.sim-etiket { font-size: 9.5px; padding: 1px 6px; border-radius: 99px; background: var(--mavi-acik); color: var(--mavi); font-weight: 600; letter-spacing: .02em; text-transform: none; }
+.ic-cip { display: block; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; color: var(--soluk); margin-top: 2px; white-space: nowrap; }
+
+@media (max-width: 1200px) { .simdi-kartlar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ---------- kayıt penceresi ---------- */
 .modal-zemin { position: fixed; inset: 0; background: var(--ortu); z-index: 2000; display: grid; place-items: center; padding: 16px; }

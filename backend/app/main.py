@@ -13,13 +13,14 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import aksiyon, dogrulama, gunluk, risk, uyari, veri
 from .ayar import AYAR
+from .ayar import esik as ayar_esik
 
 logging.basicConfig(level=os.getenv("LOG_SEVIYESI", "INFO"), format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("firatech")
@@ -58,6 +59,7 @@ async def omur(_: FastAPI):
 
 app = FastAPI(title="Fıratech", description="Sera don ve aşırı sıcak erken uyarı servisi", lifespan=omur)
 DURUM = aksiyon.Durum()
+CIHAZ_DURUMLARI: dict[str, aksiyon.Durum] = {}
 SON_RISK: dict = {"pencereler": []}
 SON_UYARI: dict = {}
 
@@ -136,27 +138,72 @@ def calistir_uc(urun: str = "domates"):
 
 
 @app.post("/okumalar")
-def okuma_al(o: Okuma):
-    DURUM.son_okuma, DURUM.son_okuma_zamani = o.model_dump(), datetime.now()
-    gunluk.yaz("okuma", DURUM.son_okuma)
-    return {"tamam": True}
+def okuma_al(o: Okuma, x_cihaz_anahtari: str | None = Header(None)):
+    """Firmware uç noktası (geriye uyumlu). Cihaz bir seraya bağlıysa okuma veritabanına da yazılır."""
+    beklenen = os.getenv("CIHAZ_API_ANAHTARI")
+    if beklenen and x_cihaz_anahtari != beklenen:
+        raise HTTPException(401, "Geçersiz cihaz anahtarı")
+    veri = o.model_dump()
+    _durum(o.cihaz_id).son_okuma, _durum(o.cihaz_id).son_okuma_zamani = veri, datetime.now()
+    gunluk.yaz("okuma", veri)
+    sonuc = {"tamam": True, "kayit": None}
+    from . import db
+    if db.veritabani_adresi():
+        from . import sensor
+        try:
+            with db.oturum() as s:
+                sonuc["kayit"] = sensor.kaydet_okuma(s, o.cihaz_id, veri)
+        except LookupError:
+            sonuc["kayit"] = "cihaz bir seraya bağlı değil: POST /api/cihazlar"
+    return sonuc
+
+
+def _durum(cihaz_id: str | None) -> aksiyon.Durum:
+    """Cihaz başına ayrı aksiyon durumu (ısıtıcı süresi, bekleme vb.)."""
+    if not cihaz_id:
+        return DURUM
+    return CIHAZ_DURUMLARI.setdefault(cihaz_id, aksiyon.Durum())
+
+
+def _sera_riski(cihaz_id: str) -> tuple[dict, float] | None:
+    """Cihazın bağlı olduğu seranın son don değerlendirmesi (aksiyon kuralları için) ve ürün don eşiği."""
+    from sqlalchemy import select
+
+    from . import db
+    if not db.veritabani_adresi():
+        return None
+    with db.oturum() as s:
+        c = s.scalars(select(db.Cihaz).where(db.Cihaz.cihaz_id == cihaz_id)).first()
+        if not c:
+            return None
+        sera = s.get(db.Sera, c.sera_id)
+        k = s.scalars(select(db.RiskKaydi).where(db.RiskKaydi.sera_id == c.sera_id, db.RiskKaydi.olay == "don")
+                      .order_by(db.RiskKaydi.hesaplama_zamani.desc()).limit(1)).first()
+        pencereler = [{"baslangic": p["baslangic"], "bitis": p["bitis"], "guven": p["guven"]} for p in (k.pencereler if k else [])]
+        return {"ilce": sera.ilce, "urun": sera.urun, "pencereler": pencereler}, ayar_esik(sera.urun, "don")[0]
 
 
 @app.get("/cihaz/durum")
-def cihaz_durumu():
+def cihaz_durumu(cihaz_id: str | None = None):
+    """Firmware: OLED metni, ısıtıcı ve pompa komutu. cihaz_id verilirse bağlı seranın riski kullanılır."""
     simdi = datetime.now()
-    esik, _ = esik_bilgisi(SON_RISK.get("urun", "domates"))
-    isitici = aksiyon.isitici_karari(DURUM, SON_RISK, esik, simdi)
-    pompa_sn = aksiyon.pompa_karari(DURUM, SON_RISK, simdi)
-    p = SON_RISK["pencereler"][0] if SON_RISK["pencereler"] else None
-    ic = DURUM.son_okuma["ic_sicaklik_c"] if DURUM.son_okuma else None
+    d = _durum(cihaz_id)
+    bagli = _sera_riski(cihaz_id) if cihaz_id else None
+    risk_ = bagli[0] if bagli else SON_RISK
+    esik = bagli[1] if bagli else esik_bilgisi(SON_RISK.get("urun", "domates"))[0]
+    isitici = aksiyon.isitici_karari(d, risk_, esik, simdi)
+    pompa_sn = aksiyon.pompa_karari(d, risk_, simdi)
+    DURUM_ = d
+    simdi_iso = simdi.isoformat(timespec="minutes")
+    p = next((x for x in risk_["pencereler"] if x["bitis"] > simdi_iso), None)
+    ic = DURUM_.son_okuma["ic_sicaklik_c"] if DURUM_.son_okuma else None
     oled = [
         aksiyon.ascii(f"DON RISKI: {p['guven'].upper()}" if p else "Don riski yok"),
         f"{p['baslangic'][11:16]}-{p['bitis'][11:16]}" if p else "",
         aksiyon.ascii(f"Ic: {ic}C  Isitici: {isitici}" if ic is not None else "Sensor bekleniyor"),
     ]
     karar = {"oled": oled, "isitici": isitici, "pompa_sn": pompa_sn,
-             "otomatik_mod": DURUM.otomatik_mod, "gerekceler": DURUM.gerekceler}
+             "otomatik_mod": DURUM_.otomatik_mod, "gerekceler": DURUM_.gerekceler}
     if isitici == "acik" or pompa_sn:
         gunluk.yaz("aksiyon", karar)
     return karar

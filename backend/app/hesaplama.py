@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from . import bildirim, db, gunluk, iklim, skor, veri
+from . import bildirim, db, gunluk, iklim, sensor, skor, veri
 from .model import cikarim, duzeltme
 from .ayar import AYAR, esik
 
@@ -58,6 +58,11 @@ def senaryo_uygula(saatler: list[datetime], modeller: dict, senaryo: str, simdi:
 # ---------------------------------------------------------------- yardımcılar
 def _iso(x):
     return x.isoformat(timespec="minutes") if isinstance(x, datetime) else x
+
+
+def _ortalama(degerler: list) -> float | None:
+    d = [v for v in degerler if v is not None]
+    return round(sum(d) / len(d), 1) if d else None
 
 
 def _jsonla(sonuc: dict) -> tuple[list, list]:
@@ -130,17 +135,30 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                 except Exception as e:
                     olasiliklar[olay] = None
                     ozet["hatalar"].append(f"{olay} modeli çalışmadı: {e}")
+            dis_ort = [_ortalama([m[i] for m in modeller.values()]) for i in range(len(tahmin["saatler"]))]
             for sera in grup:
+                # sensör varsa: dış tahmin + öğrenilmiş (iç − dış) farkı = sera içi tahmin
+                try:
+                    kal = sensor.sera_kalibrasyonu(s, sera["id"])
+                except Exception as e:
+                    kal = None
+                    ozet["hatalar"].append(f"sera {sera['id']} kalibrasyonu: {e}")
+                sera_modeller = sensor.kalibrasyon_uygula(tahmin["saatler"], modeller, kal)
+                if kal:
+                    ozet["kalibre_sera"] = ozet.get("kalibre_sera", 0) + 1
+                sera["kalibre"] = kal is not None
                 for olay in skor.OLAYLAR:
                     e, temsili = esik(sera["urun"], olay)
-                    sonuc = skor.olay_degerlendir(tahmin["saatler"], modeller, e, olay, a, dinamik, simdi,
+                    sonuc = skor.olay_degerlendir(tahmin["saatler"], sera_modeller, e, olay, a, dinamik, simdi,
                                                   olasiliklar[olay])
+                    for h, d in zip(sonuc["saatlik"], dis_ort):
+                        h["dis_c"] = d
                     pencereler, saatlik = _jsonla(sonuc)
                     s.add(db.RiskKaydi(
                         sera_id=sera["id"], olay=olay, en_yuksek_skor=sonuc["en_yuksek_skor"],
                         seviye=sonuc["seviye"], esik_c=e, temsili_esik=temsili,
                         dinamik_esik_var=dinamik is not None, model_var=sonuc["model_var"],
-                        veri_kaynagi=tahmin["kaynak"],
+                        veri_kaynagi=tahmin["kaynak"], kalibrasyon=kal,
                         senaryo=senaryo, pencereler=pencereler, saatlik=saatlik,
                     ))
                     ozet["kayit_sayisi"] += 1
@@ -159,7 +177,7 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                     db.Bildirim.pencere_baslangic == bas))
                 if onceki:
                     continue  # aynı pencere için ikinci mesaj yok
-                metin = bildirim.mesaj_olustur(sera, olay, p, temsili, senaryo, simdi)
+                metin = bildirim.mesaj_olustur(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False))
                 durum = bildirim.telegram_gonder(sera["chat_id"], metin)
                 s.add(db.Bildirim(sera_id=sera["id"], olay=olay, pencere_baslangic=bas,
                                   durum=durum, mesaj=metin))

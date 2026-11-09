@@ -85,6 +85,8 @@ async function ozetiYukle() {
   o.veri_kaynaklari.forEach((k) => cipler.push(`<span class="cip ${k === "canli" ? "iyi" : "uyari"}">Tahmin: ${k === "canli" ? "canlı" : "önbellek"}</span>`));
   cipler.push(`<span class="cip ${o.dinamik_esik ? "iyi" : "uyari"}">Dinamik eşik ${o.dinamik_esik ? "açık" : "yok"}</span>`);
   cipler.push(`<span class="cip ${o.model ? "iyi" : ""}">ML modeli ${o.model ? "açık" : "yok"}</span>`);
+  if (o.sensorlu_sera) cipler.push(`<span class="cip ${o.cevrimici_sensor ? "iyi" : "uyari"}">Sensör ${o.cevrimici_sensor}/${o.sensorlu_sera} çevrimiçi</span>`);
+  if (o.simulasyon) cipler.push(`<span class="cip demo">Sensör simülasyonu</span>`);
   if (o.temsili_esik) cipler.push(`<span class="cip uyari">Eşik uzman teyidi bekliyor</span>`);
   cipler.push(`<span class="cip ${o.bildirim_modu === "gercek" ? "iyi" : ""}">Telegram: ${o.bildirim_modu === "gercek" ? "aktif" : "kuru çalışma"}</span>`);
   $("durum").innerHTML = cipler.join("");
@@ -115,7 +117,9 @@ async function haritayiYukle(ilk = false) {
       radius: seviye === "yüksek" ? 11 : 8, color: "#fff", weight: 2, fillColor: renk, fillOpacity: 1,
     });
     const satir = (o) => p[o] ? `<div class="satir"><span>${OLAY_ADI[o]}</span><b style="color:${RENK[p[o].seviye]}">${p[o].seviye} · ${skorYazi(p[o].skor)}</b></div>` : "";
-    const popup = `<div class="popup"><b>${kacis(p.ad)}</b><div class="soluk">${kacis(p.urun_adi)} · ${kacis(p.ciftci)}</div>${satir("don")}${satir("sicak")}</div>`;
+    const sn = p.sensor;
+    const snSatir = sn ? `<div class="satir"><span>Sera içi${sn.kaynak === "simulasyon" ? " (sim.)" : ""}</span><b>${sn.ic_sicaklik_c ?? "–"}°C · toprak %${sn.toprak_nemi_yuzde ?? "–"}</b></div>` : "";
+    const popup = `<div class="popup"><b>${kacis(p.ad)}</b><div class="soluk">${kacis(p.urun_adi)} · ${kacis(p.ciftci)}</div>${satir("don")}${satir("sicak")}${snSatir}</div>`;
     [poligon, isaret].forEach((k) => { k.bindPopup(popup); k.on("click", () => seraSec(p.id)); k.addTo(seraKatmani); });
     durum.katmanlar[p.id] = { isaret };
     sinirlar.push(p.merkez);
@@ -127,7 +131,8 @@ async function haritayiYukle(ilk = false) {
     const p = f.properties, { seviye, skor } = seraSeviyesi(p), renk = RENK[seviye] || RENK.veri_yok;
     return `<li data-id="${p.id}" class="${durum.secili === p.id ? "secili" : ""}">
       <span class="nokta" style="background:${renk}"></span>
-      <div><div class="ad">${kacis(p.ad)}</div><div class="alt">${kacis(p.urun_adi)} · ${kacis(p.ciftci)}</div></div>
+      <div><div class="ad">${kacis(p.ad)}</div><div class="alt">${kacis(p.urun_adi)} · ${kacis(p.ciftci)}${p.sensor && p.sensor.ic_sicaklik_c != null
+        ? `<span class="ic-cip" title="Sera içi (sensör)">iç ${p.sensor.ic_sicaklik_c.toFixed(1)}° · %${Math.round(p.sensor.toprak_nemi_yuzde ?? 0)}</span>` : ""}</div></div>
       <div><div class="skor" style="color:${renk}">${skor == null ? "–" : skorYazi(skor)}</div>
       <div class="cubuk"><i style="width:${(skor || 0) * 100}%;background:${renk}"></i></div></div></li>`;
   }).join("");
@@ -139,7 +144,8 @@ async function seraSec(id, ucus = false) {
   durum.secili = id;
   history.replaceState(null, "", `#sera=${id}`);
   document.querySelectorAll("#sera-listesi li").forEach((li) => li.classList.toggle("secili", +li.dataset.id === id));
-  const d = await api(`/api/seralar/${id}/risk`);
+  const [d, cv] = await Promise.all([api(`/api/seralar/${id}/risk`), api(`/api/seralar/${id}/canli`).catch(() => null)]);
+  simdiKartlari(cv);
   const f = durum.veri.features.find((x) => x.properties.id === id);
   if (ucus && f) harita.flyTo(f.properties.merkez, 16, { duration: .6 });
 
@@ -159,18 +165,34 @@ async function seraSec(id, ucus = false) {
         ${p.model_sayisi} model, güven ${p.guven} · hazırlık ${gunSaat(p.hazirlik_saati)}</div>`).join("")
     : `<p class="bos">Tahmin ufkunda eşik aşımı yok.</p>`;
 
-  grafikCiz(d, olaylar);
+  grafikCiz(d, olaylar, cv);
   $("detay").classList.remove("gizli");
 }
 
-function grafikCiz(d, olaylar) {
+function grafikCiz(d, olaylar, cv) {
   const ana = d.olaylar[olaylar[0]] || d.olaylar.don || d.olaylar.sicak;
   if (!ana) return;
   const etiketler = ana.saatlik.map((h) => gunSaat(h.saat));
+  const kalibre = !!ana.kalibrasyon;
   const veri = [{
-    type: "line", label: "Dış sıcaklık (model ort.) °C", data: ana.saatlik.map((h) => h.sicaklik_c),
+    type: "line", label: kalibre ? "Sera içi tahmin °C (sensörle kalibre)" : "Dış sıcaklık tahmini °C (model ort.)",
+    data: ana.saatlik.map((h) => h.sicaklik_c),
     borderColor: CR.cizgi, backgroundColor: CR.cizgi, borderWidth: 2, pointRadius: 0, tension: .3, yAxisID: "y",
   }];
+  if (kalibre) veri.push({
+    type: "line", label: "Dış tahmin °C", data: ana.saatlik.map((h) => h.dis_c),
+    borderColor: CR.soluk, borderWidth: 1, borderDash: [2, 3], pointRadius: 0, tension: .3, yAxisID: "y",
+  });
+  if (cv && cv.seri.length) {
+    // sensör ölçümlerini grafiğin saat eksenine oturt (saat başına ortalama)
+    const saatlik = {};
+    cv.seri.forEach((o) => { if (o.ic_sicaklik_c == null) return; const k = o.zaman.slice(0, 13); (saatlik[k] ||= []).push(o.ic_sicaklik_c); });
+    const olcum = ana.saatlik.map((h) => { const v = saatlik[h.saat.slice(0, 13)]; return v ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : null; });
+    if (olcum.some((v) => v != null)) veri.push({
+      type: "line", label: `Sera içi ölçüm °C${cv.sensor?.kaynak === "simulasyon" ? " (simülasyon)" : ""}`, data: olcum,
+      borderColor: CR.marka, backgroundColor: CR.marka, borderWidth: 2, pointRadius: 1.5, spanGaps: false, tension: .2, yAxisID: "y",
+    });
+  }
   olaylar.forEach((o) => {
     const r = d.olaylar[o]; if (!r) return;
     const renk = CR[o];
@@ -228,6 +250,51 @@ async function hesapla(senaryo) {
 $("btn-hesapla").addEventListener("click", () => hesapla());
 $("btn-don").addEventListener("click", () => hesapla("don"));
 $("btn-sicak").addEventListener("click", () => hesapla("sicak"));
+
+/* ---------------- şu an: canlı hava + sensör ---------------- */
+function simdiKartlari(cv) {
+  const k = $("simdi-kartlar");
+  if (!cv) { k.innerHTML = ""; return; }
+  const h = cv.dis, sn = cv.sensor, kal = cv.kalibrasyon;
+  const saatYaz = (iso) => iso ? iso.slice(11, 16) : "–";
+  const dis = h ? `<div class="sk"><h4><span class="nokta-canli ${h.kaynak === "canli" ? "" : "kapali"}"></span>Dış hava · canlı</h4>
+      <div class="deger">${h.sicaklik_c?.toFixed(1) ?? "–"}°<small>${kacis(h.durum)}</small></div>
+      <div class="ek">Nem <b>%${h.nem_yuzde ?? "–"}</b> · çiy noktası <b>${h.ciy_noktasi_c ?? "–"}°</b><br>
+      Rüzgâr <b>${h.ruzgar_kmh ?? "–"}</b> km/s (hamle ${h.hamle_kmh ?? "–"}) · bulut %${h.bulut_yuzde ?? "–"}<br>Open-Meteo · ${saatYaz(h.zaman)}</div></div>`
+    : `<div class="sk"><h4>Dış hava</h4><p class="bos">Canlı veri alınamadı.</p></div>`;
+  let ic, toprak;
+  if (sn) {
+    const sim = sn.kaynak === "simulasyon" ? `<span class="sim-etiket">simülasyon</span>` : "";
+    const yasMetni = sn.cevrimici ? `${sn.yas_dk} dk önce` : `<b style="color:var(--yuksek-metin)">çevrim dışı · ${sn.yas_dk} dk</b>`;
+    const fark = (sn.ic_sicaklik_c != null && sn.dis_sicaklik_c != null) ? (sn.ic_sicaklik_c - sn.dis_sicaklik_c) : null;
+    ic = `<div class="sk"><h4><span class="nokta-canli ${sn.cevrimici ? "" : "kapali"}"></span>Sera içi · sensör ${sim}</h4>
+      <div class="deger">${sn.ic_sicaklik_c?.toFixed(1) ?? "–"}°<small>nem %${sn.ic_nem_yuzde ?? "–"}</small></div>
+      <div class="ek">${fark != null ? `Dışarıdan <b>${fark > 0 ? "+" : ""}${fark.toFixed(1)}°</b> · ` : ""}ısıtıcı <b>${sn.isitici_acik ? "açık" : "kapalı"}</b><br>${yasMetni} · ${kacis(sn.cihaz_id)}</div></div>`;
+    const t = sn.toprak_nemi_yuzde, esik = cv.toprak_nemi_esik_yuzde, kuru = t != null && t < esik;
+    toprak = `<div class="sk ${kuru ? "uyari" : ""}"><h4>Toprak nemi ${sim}</h4>
+      <div class="deger">%${t != null ? Math.round(t) : "–"}<small>${kuru ? "sulama gerekli" : "yeterli"}</small></div>
+      <div class="nem-cubuk" role="img" aria-label="Toprak nemi yüzde ${Math.round(t ?? 0)}, eşik yüzde ${esik}"><i style="width:${Math.min(100, t ?? 0)}%"></i><u style="left:${esik}%"></u></div>
+      <div class="ek">Eşik %${esik}${sn.pompa_acik ? " · <b>pompa çalıştı</b>" : ""}</div><canvas id="toprak-mini" aria-hidden="true"></canvas></div>`;
+  } else {
+    ic = `<div class="sk"><h4>Sera içi · sensör</h4><p class="bos">Bu seraya cihaz bağlı değil.<br>Bağlamak için: <code>POST /api/cihazlar</code></p></div>`;
+    toprak = `<div class="sk"><h4>Toprak nemi</h4><p class="bos">Sensör yok.</p></div>`;
+  }
+  const geceFark = kal ? ["0", "1"].map((g) => kal.dilimler[g]).filter((v) => v != null) : [];
+  const kalKart = kal
+    ? `<div class="sk"><h4>Kalibrasyon</h4><div class="deger">${geceFark.length ? (geceFark.reduce((a, b) => a + b, 0) / geceFark.length > 0 ? "+" : "") + (geceFark.reduce((a, b) => a + b, 0) / geceFark.length).toFixed(1) : "–"}°<small>gece iç−dış</small></div>
+       <div class="ek">Ortalama ${kal.ortalama > 0 ? "+" : ""}${kal.ortalama}° · ${kal.okuma} okuma<br><b>Risk sera içi tahminle</b> hesaplanıyor</div></div>`
+    : `<div class="sk"><h4>Kalibrasyon</h4><div class="deger">–</div><div class="ek">${sn ? "Yeterli okuma birikince" : "Sensör bağlanınca"} risk sera içi tahminle hesaplanır.<br>Şimdilik dış tahmin kullanılıyor.</div></div>`;
+  k.innerHTML = dis + ic + toprak + kalKart;
+  if (sn && cv.seri.length > 2) {
+    if (durum.toprakMini) durum.toprakMini.destroy();
+    durum.toprakMini = new Chart($("toprak-mini"), {
+      type: "line", data: { labels: cv.seri.map((o) => o.zaman), datasets: [{ data: cv.seri.map((o) => o.toprak_nemi_yuzde),
+        borderColor: CR.don, borderWidth: 1.5, pointRadius: 0, tension: .3 }] },
+      options: { responsive: false, animation: false, plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                 scales: { x: { display: false }, y: { display: false, min: 0, max: 100 } } },
+    });
+  }
+}
 
 /* ---------------- bölge zaman çizelgesi ---------------- */
 async function cizelgeYukle() {
@@ -374,4 +441,4 @@ yenile(true).then(() => {
   const m = location.hash.match(/sera=(\d+)/);  // paylaşılabilir bağlantı: /panel/#sera=3
   if (m) seraSec(+m[1], true);
 });
-setInterval(yenile, 60_000);
+setInterval(() => yenile().then(() => { if (durum.secili) seraSec(durum.secili); }), 60_000);

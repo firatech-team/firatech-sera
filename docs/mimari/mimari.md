@@ -48,6 +48,19 @@ Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı
 
 `backend/app/db.py`. Tablolar: `kurumlar`, `ciftciler` (Telegram sohbet kimliği, eşleştirme kodu), `seralar` (`alan` POLYGON + `konum` POINT, EPSG:4326, ürün), `risk_kayitlari` (her saatlik çalıştırmada sera × olay: skor, pencereler, saatlik seri; JSONB), `bildirimler` (aynı pencere için ikinci mesaj atılmaz). Şema servis açılışında oluşturulur.
 
+## Sensör katmanı
+
+`backend/app/sensor.py`, `canli.py`, `sensor_sim.py`. Tablolar: `cihazlar` (CIHAZ_ID ↔ sera), `sensor_okumalari` (iç sıcaklık/nem, toprak nemi, okuma anındaki canlı dış sıcaklık, ısıtıcı/pompa, kaynak: cihaz | simulasyon).
+
+Kalibrasyon: `fark(dilim) = ortalama(iç − dış)` son 14 gün, 3 saatlik dilimler, ısıtıcı kapalı okumalar; az örnekli dilim genel ortalamaya çekilir; en az 36 okuma. Hesaplamada `sera içi tahmin = düzeltilmiş dış tahmin + fark(saat)`; ML olasılığı dış ham tahminden kalır. `risk_kayitlari.kalibrasyon` hangi farkın kullanıldığını saklar, `saatlik[].dis_c` dış tahmini tutar.
+
+| Uç nokta | Ne yapar |
+| --- | --- |
+| `POST /api/cihazlar` | Cihazı seraya bağlar / taşır |
+| `POST /api/sensor/okuma` | Okuma (isteğe bağlı `X-Cihaz-Anahtari`); anlık uyarılar kontrol edilir |
+| `GET /api/seralar/{id}/canli` | Canlı dış hava + son okuma + son 48 saat + kalibrasyon |
+| `GET /cihaz/durum?cihaz_id=` | Firmware: bağlı seranın riskine göre ısıtıcı/pompa ve OLED |
+
 ## Otomatik aksiyon kuralları
 
 Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.

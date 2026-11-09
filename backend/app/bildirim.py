@@ -41,7 +41,7 @@ def gun_saat(x) -> str:
 
 
 def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False,
-                  senaryo: str | None = None, simdi: datetime | None = None) -> str:
+                  senaryo: str | None = None, simdi: datetime | None = None, sera_ici: bool = False) -> str:
     """Ör.: Perşembe 02:00–06:00 arası Kumluca'daki domates seranızda (Sera 3) don riski yüksek ..."""
     bas, bit = _dt(pencere["baslangic"]), _dt(pencere["bitis"])
     urun = URUN_ADLARI.get(sera["urun"], sera["urun"])
@@ -56,7 +56,8 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
         f"(risk skoru {pencere['skor']:.2f})."
     )
     satirlar.append(
-        f"Beklenen {uc} dış sıcaklık {pencere['uc_deger_c']}°C ({_dt(pencere['uc_saat']):%H:%M}); "
+        f"Beklenen {uc} {'sera içi' if sera_ici else 'dış'} sıcaklık {pencere['uc_deger_c']}°C ({_dt(pencere['uc_saat']):%H:%M}"
+        f"{', sensörle kalibre' if sera_ici else ''}); "
         f"{pencere['model_sayisi']} hava modeli eşiği aşıyor, güven {pencere['guven']}."
     )
     hazirlik = _dt(pencere["hazirlik_saati"])

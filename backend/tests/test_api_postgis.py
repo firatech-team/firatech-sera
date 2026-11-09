@@ -40,12 +40,15 @@ def istemci(monkeypatch, tmp_path):
     monkeypatch.setenv("ORNEK_VERI", "1")
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "DUMMY")
     monkeypatch.setenv("BOT_API_ANAHTARI", "gizli")
-    from app import db, hesaplama, iklim, veri
+    from app import canli, db, hesaplama, iklim, veri
     from app.model import cikarim
     db.motor.cache_clear()
     db._oturum_fabrikasi.cache_clear()
     monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: sahte_tahmin(hesaplama.simdi_yerel()))
     monkeypatch.setattr(iklim, "dinamik_esikler", lambda *a, **k: None)
+    monkeypatch.setattr(canli, "simdiki", lambda *a, **k: {"sicaklik_c": 10.0, "durum": "açık", "kaynak": "canli",
+                                                         "zaman": "2026-11-10T02:00", "son_24_saat": []})
+    monkeypatch.setenv("SENSOR_SIMULASYON", "0")
     monkeypatch.setattr(cikarim, "MODEL_DIZINI", tmp_path)
     from fastapi.testclient import TestClient
     from app.main import app
@@ -122,3 +125,54 @@ def test_demo_senaryosu_isaretlenir(istemci):
     o = istemci.post("/api/hesapla?senaryo=don&bildir=false").json()
     assert o["senaryo"] == "don" and o["bildirimler"] == []
     assert istemci.get("/api/ozet").json()["senaryo"] == "don"
+
+
+def _okuma_gonder(istemci, cihaz, ic, toprak=50, zaman=None, isitici=False):
+    govde = {"cihaz_id": cihaz, "ic_sicaklik_c": ic, "ic_nem_yuzde": 70, "toprak_nemi_yuzde": toprak, "isitici_acik": isitici}
+    if zaman:
+        govde["zaman"] = zaman.isoformat()
+    return istemci.post("/api/sensor/okuma", json=govde)
+
+
+def test_sensor_baglama_okuma_ve_anlik_uyari(istemci):
+    assert _okuma_gonder(istemci, "sera-01", 12).status_code == 404          # bağlı değil
+    assert istemci.post("/api/cihazlar", json={"cihaz_id": "sera-01", "sera_id": 2}).status_code == 201
+    r = _okuma_gonder(istemci, "sera-01", 0.6, toprak=20).json()               # biber: don eşiği 0 °C
+    assert r["sera_id"] == 2 and r["dis_sicaklik_c"] == 10.0
+    assert {u["olay"] for u in r["uyarilar"]} == {"ic_don", "kuru"}
+    r2 = _okuma_gonder(istemci, "sera-01", 0.5, toprak=19).json()
+    assert r2["uyarilar"] == []                                               # aynı dilimde tekrar yok
+    cv = istemci.get("/api/seralar/2/canli").json()
+    assert cv["sensor"]["ic_sicaklik_c"] == 0.5 and cv["sensor"]["cevrimici"] and cv["dis"]["sicaklik_c"] == 10.0
+    assert len(cv["seri"]) == 2 and cv["kalibrasyon"] is None and cv["cihazlar"] == ["sera-01"]
+    f = next(x for x in istemci.get("/api/risk-map").json()["features"] if x["properties"]["id"] == 2)
+    assert f["properties"]["sensor"]["toprak_nemi_yuzde"] == 19
+    assert istemci.get("/api/ozet").json()["sensorlu_sera"] == 1
+
+
+def test_kalibrasyon_riski_sera_icine_tasir(istemci):
+    from datetime import datetime, timedelta, timezone
+    istemci.post("/api/cihazlar", json={"cihaz_id": "sera-07", "sera_id": 7})   # salatalık, 36.364/30.270
+    simdi = datetime.now(timezone.utc)
+    for i in range(48):                      # 2 gün: sera içi her zaman dışarıdan 4 °C sıcak
+        z = simdi - timedelta(hours=48 - i)
+        from app import db, sensor
+        with db.oturum() as s:
+            sensor.kaydet_okuma(s, "sera-07", {"ic_sicaklik_c": 14.0}, zaman=z, dis_c=10.0, uyar=False)
+    istemci.post("/api/hesapla?bildir=false")
+    detay = istemci.get("/api/seralar/7/risk").json()["olaylar"]["don"]
+    assert detay["kalibrasyon"]["ortalama"] == 4.0
+    h = next(x for x in detay["saatlik"] if x["dis_c"] is not None)
+    assert abs(h["sicaklik_c"] - (h["dis_c"] + 4.0)) < 0.15
+    # dışarıda −3,5 °C don gecesi, içeride ~0,5 °C → salatalık (0 °C) için hâlâ riskli ama skor dışarıdan düşük
+    diger = istemci.get("/api/seralar/3/risk").json()["olaylar"]["don"]       # aynı ürün, sensörsüz
+    assert detay["pencereler"][0]["uc_deger_c"] > diger["pencereler"][0]["uc_deger_c"] + 3
+
+
+def test_firmware_uclari_seraya_baglanir(istemci):
+    istemci.post("/api/cihazlar", json={"cihaz_id": "sera-09", "sera_id": 1})
+    r = istemci.post("/okumalar", json={"cihaz_id": "sera-09", "ic_sicaklik_c": 9.5, "toprak_nemi_yuzde": 44}).json()
+    assert r["kayit"]["sera_id"] == 1
+    istemci.post("/api/hesapla?bildir=false")
+    d = istemci.get("/cihaz/durum", params={"cihaz_id": "sera-09"}).json()
+    assert d["isitici"] in ("acik", "kapali") and len(d["oled"]) == 3 and "Ic: 9.5C" in d["oled"][2]

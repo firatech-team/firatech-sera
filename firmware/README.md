@@ -10,7 +10,22 @@
 
 ## Akış
 
-Her 60 saniyede: ölç → `POST /okumalar` → `GET /cihaz/durum` → OLED'e yaz, ısıtıcı ve pompayı uygula.
+Her 60 saniyede: ölç → `POST /okumalar` → `GET /cihaz/durum?cihaz_id=…` → OLED'e yaz, ısıtıcı ve pompayı uygula.
+
+## Cihazı seraya bağlama
+
+Cihaz okumalarının risk hesabına girmesi için `ayarlar.h`'deki `CIHAZ_ID` bir seraya bağlanır (bir kez):
+
+```bash
+curl -X POST http://localhost:8000/api/cihazlar -H 'content-type: application/json' \
+     -d '{"cihaz_id": "sera-01", "sera_id": 1}'
+```
+
+Sonra her okuma o seraya yazılır, okuma anındaki canlı dış hava eklenir ve:
+- son 14 günün okumalarından seranın iç−dış sıcaklık farkı öğrenilir; risk dış hava yerine **sera içi tahminle** hesaplanır (ısıtıcı açıkken alınan okumalar öğrenmeye katılmaz),
+- iç sıcaklık don eşiğine yaklaşırsa, sıcak eşiğini aşarsa ya da toprak nemi eşiğin altına inerse tahmin beklenmeden Telegram uyarısı gider.
+
+Backend'de `CIHAZ_API_ANAHTARI` tanımlıysa `gizli.h`'ye aynı değeri `CIHAZ_ANAHTARI` olarak yazın.
 
 ## Cihaz tarafındaki güvenlik
 

@@ -113,6 +113,16 @@ Algoritmalar: lojistik regresyon (scikit-learn), LightGBM (fiziksel tekdüzelik 
 
 Tam alıntılar ve bağlantılar `backend/config/esikler.yaml` içinde. Uzman teyidi girilene kadar her çıktıda "teyit bekliyor" yazar.
 
+### Sera içi sensörler ve canlı hava
+
+Sera cihazı (Deneyap Kart) sera içi sıcaklık/nem ve toprak nemini dakikada bir gönderir (`POST /okumalar` ya da `POST /api/sensor/okuma`). Cihaz bir kez seraya bağlanır: `POST /api/cihazlar {"cihaz_id": "sera-01", "sera_id": 1}`.
+
+- Her okumaya o anki **canlı dış hava** (Open-Meteo current) eklenir.
+- **Kalibrasyon:** son 14 günün okumalarından günün 3 saatlik dilimlerine göre (iç − dış) farkı öğrenilir; risk dış hava yerine **sera içi tahminle** hesaplanır, mesajlarda "sera içi … sensörle kalibre" yazar. Isıtıcı açıkken alınan okumalar öğrenmeye katılmaz.
+- **Anlık uyarılar:** iç sıcaklık don eşiğine yaklaşırsa, sıcak eşiğini aşarsa ya da toprak nemi %30'un altına inerse tahmin beklenmeden Telegram mesajı (6 saatte bir).
+- **Panel:** sera detayında "Şu an" kartları (canlı dış hava, sera içi, toprak nemi, kalibrasyon); grafikte sera içi ölçüm, sera içi tahmin ve dış tahmin çizgileri.
+- **Simülasyon:** donanım hazır olana kadar `SENSOR_SIMULASYON=1` temsili seralara gerçekçi okumalar üretir (7 günlük geçmişle); her yerde "simülasyon" yazar. Gerçek cihaz bağlanan seraya simülasyon yazılmaz. Gerçek kurulumda `.env`'de `SENSOR_SIMULASYON=0`.
+
 ### Veri güncelliği
 
 Tahmin: son 2 gün + önümüzdeki 7 gün, saatlik, 3 model, saat başı yenilenir. Geçmiş veri: servis her Pazartesi 03:17'de eğitim verisini bugüne kadar uzatır (ERA5 ~6 gün geriden gelir), tahmin düzeltmeyi ve modelleri yeniden eğitir; elle `POST /api/veri-guncelle` ya da `GUNCELLE.bat`. Dinamik eşikler her yıl son 10 yıldan yeniden hesaplanır.

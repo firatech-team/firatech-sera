@@ -56,6 +56,15 @@ veri:
   gecmis_gun: 2             # grafikte önceki günler (Open-Meteo past_days)
   haftalik_guncelleme: true # eğitim verisini uzat, tahmin düzeltme ve modelleri yenile (Pazartesi 03:17)
 
+sensor:
+  toprak_nemi_esik_yuzde: 30    # altı: "toprak kuru" uyarısı (sensör kalibrasyonuna göre ayarlanmalı)
+  kalibrasyon_gun: 14           # iç-dış farkı son kaç günden öğrenilir
+  kalibrasyon_en_az_okuma: 36   # bundan az okuma varsa kalibrasyon uygulanmaz
+  kalibrasyon_dilim_saat: 3     # fark, günün kaçar saatlik dilimlerinde ayrı öğrenilir
+  uyari_tekrar_saat: 6          # aynı sensör uyarısı bu süre içinde tekrar gönderilmez
+  eskime_dakika: 15             # bu süreden eski okuma "çevrim dışı" sayılır
+  canli_hava_onbellek_dk: 10
+
 konum:
   ilce: Kumluca
   enlem: 36.37
