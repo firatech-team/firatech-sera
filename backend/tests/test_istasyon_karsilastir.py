@@ -148,7 +148,41 @@ def test_uctan_uca_ag_taklidi(tmp_path, monkeypatch):
     ik.main(["--istasyon", "17300099999", "--baslangic", BAS, "--bitis", BIT, "--cikti", str(cikti)])
     metin = cikti.read_text(encoding="utf-8")
     assert "ANTALYA, TU" in metin
-    assert "| ERA5 | 0,5 |" in metin                                   # Kumluca: varsayılan ile ERA5 farkı
-    assert "| ECMWF IFS | 0,0 |" in metin
+    assert "| ERA5 | 36.9, 30.8 (50.0 m) | 0,5 | -1,5 |" in metin     # Kumluca: varsayılan ile ERA5 farkı
+    assert "| ECMWF IFS | 36.9, 30.8 (50.0 m) | 0,0 | -2,0 |" in metin
+    assert "## Kumluca çevresinde nokta duyarlılığı" in metin and "Finike istasyonu" in metin
     assert "| 13.02 ◀ | 6,0 | -2,0 |" in metin                         # istasyon 6, varsayılan −2
     assert (tmp_path / "veri" / "istasyon_gece_minimumlari.csv").exists()
+
+
+def test_istasyon_alinamazsa_kumluca_bolumleri_yine_yazilir(tmp_path, monkeypatch):
+    zaman = pd.date_range("2025-02-11 00:00", "2025-02-14 23:00", freq="h")
+
+    class Cevap:
+        def __init__(self, metin="", js=None, hata=False):
+            self.text, self._js, self.hata, self.status_code, self.url = metin, js, hata, 200, "u"
+
+        def raise_for_status(self):
+            if self.hata:
+                raise RuntimeError("404")
+
+        def json(self):
+            return self._js
+
+    def sahte_get(url, params=None, **kw):
+        if "isd-history" in url:
+            return Cevap(metin=LISTE)
+        if "global-hourly" in url:
+            return Cevap(metin="<html></html>")
+        if "meteostat" in url:
+            return Cevap(hata=True)
+        return Cevap(js={"latitude": 36.4, "longitude": 30.3, "elevation": 20.0,
+                         "hourly": {"time": [z.strftime("%Y-%m-%dT%H:%M") for z in zaman],
+                                    "temperature_2m": [5.0] * len(zaman)}})
+
+    monkeypatch.setattr(ik.httpx, "get", sahte_get)
+    monkeypatch.setattr(ik, "KOK", tmp_path)
+    cikti = tmp_path / "rapor.md"
+    ik.main(["--baslangic", BAS, "--bitis", BIT, "--cikti", str(cikti)])
+    metin = cikti.read_text(encoding="utf-8")
+    assert "## Testte kullanılan veri seti" in metin and "## Kumluca çevresinde nokta duyarlılığı" in metin

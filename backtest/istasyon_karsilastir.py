@@ -284,25 +284,62 @@ def karsilastir(ist: pd.DataFrame, bilgi: dict, kaynak: str, baslangic: str, bit
     return tablo, istasyon_bolumu(bilgi, kaynak, tablo, ozetler, grid, hatalar)
 
 
+ONEMLI_GECELER = ("2025-02-13", "2025-02-22")      # raporda don gecesi sayılan geceler
+# Kumluca çevresinde ~10 km aralıklı 3×3 nokta (güney sıra deniz kıyısı, kuzey sıra dağ eteği) ve Finike.
+CEVRE_NOKTALARI = [(f"{e:.2f}, {b:.2f}", e, b) for e in (36.47, 36.37, 36.27) for b in (30.19, 30.29, 30.39)] \
+    + [("Finike istasyonu (36.30, 30.15)", 36.30, 30.15)]
+
+
+def _gece(gm: pd.Series, tarih: str):
+    return gm.get(pd.Timestamp(tarih))
+
+
 def kumluca_kontrolu(baslangic: str, bitis: str) -> list[str]:
-    seriler, hatalar = {}, {}
+    seriler, gridler, hatalar = {}, {}, {}
     for ad, model in VERI_SETLERI.items():
         try:
-            seriler[ad], _ = arsiv_indir(*KUMLUCA, baslangic, bitis, model)
+            seriler[ad], gridler[ad] = arsiv_indir(*KUMLUCA, baslangic, bitis, model)
         except Exception as e:
             hatalar[ad] = str(e)[:120]
     s = ["## Testte kullanılan veri seti (Kumluca noktası)", "",
          "Varsayılan istek (models yok) ile her veri setinin saatlik serisi arasındaki en büyük mutlak fark. "
          "0'a yakın olan, geriye dönük testte \"gerçekleşen\" olarak kullanılan veri setidir.", "",
-         "| Veri seti | En büyük fark (°C) | Kumluca gece en düşüğü 13.02 | 22.02 |", "|---|---|---|---|"]
+         f"| Veri seti | Izgara noktası (yükseklik) | En büyük fark (°C) | 13.02 | 22.02 | Gece < {ESIK:g} °C sayısı |",
+         "|---|---|---|---|---|---|"]
     for ad, df in seriler.items():
         gm = gece_minimumlari(df, baslangic, bitis)
+        g = gridler[ad]
         fark = "–" if ad == VARSAYILAN or VARSAYILAN not in seriler else sayi(en_buyuk_fark(seriler[VARSAYILAN], df))
-        g13 = gm.get(pd.Timestamp(baslangic[:5] + "02-13"))
-        g22 = gm.get(pd.Timestamp(baslangic[:5] + "02-22"))
-        s.append(f"| {ad} | {fark} | {sayi(g13)} | {sayi(g22)} |")
+        s.append(f"| {ad} | {g.get('enlem')}, {g.get('boylam')} ({g.get('yukseklik_m')} m) | {fark} | "
+                 f"{sayi(_gece(gm, ONEMLI_GECELER[0]))} | {sayi(_gece(gm, ONEMLI_GECELER[1]))} | {int((gm < ESIK).sum())} |")
     for ad, h in hatalar.items():
-        s.append(f"| {ad} | indirilemedi: {h} | | |")
+        s.append(f"| {ad} | indirilemedi: {h} | | | | |")
+    return s + [""]
+
+
+def nokta_duyarliligi(baslangic: str, bitis: str) -> list[str]:
+    """Testte kullanılan veri seti (ECMWF IFS) ve ERA5-Land, Kumluca çevresindeki noktalarda aynı geceler için."""
+    s = ["## Kumluca çevresinde nokta duyarlılığı", "",
+         "Aynı gecelerde birkaç kilometre ötedeki noktalar. Değerler noktadan noktaya çok değişiyorsa "
+         "Kumluca noktasındaki değer tek başına \"gerçekleşen\" sayılmamalı.", "",
+         f"| Nokta | IFS ızgara (yükseklik) | IFS 13.02 | IFS 22.02 | IFS gece < {ESIK:g} °C | "
+         f"ERA5-Land 13.02 | ERA5-Land 22.02 | ERA5-Land gece < {ESIK:g} °C |", "|---|---|---|---|---|---|---|---|"]
+    for ad, e, b in CEVRE_NOKTALARI:
+        hucre = []
+        try:
+            df, g = arsiv_indir(e, b, baslangic, bitis, "ecmwf_ifs")
+            gm = gece_minimumlari(df, baslangic, bitis)
+            hucre += [f"{g.get('enlem')}, {g.get('boylam')} ({g.get('yukseklik_m')} m)",
+                      sayi(_gece(gm, ONEMLI_GECELER[0])), sayi(_gece(gm, ONEMLI_GECELER[1])), str(int((gm < ESIK).sum()))]
+        except Exception as x:
+            hucre += [f"indirilemedi: {str(x)[:60]}", "", "", ""]
+        try:
+            df, _ = arsiv_indir(e, b, baslangic, bitis, "era5_land")
+            gm = gece_minimumlari(df, baslangic, bitis)
+            hucre += [sayi(_gece(gm, ONEMLI_GECELER[0])), sayi(_gece(gm, ONEMLI_GECELER[1])), str(int((gm < ESIK).sum()))]
+        except Exception as x:
+            hucre += [f"indirilemedi: {str(x)[:60]}", "", ""]
+        s.append(f"| {ad} | " + " | ".join(hucre) + " |")
     return s + [""]
 
 
@@ -348,7 +385,7 @@ def main(argv=None):
             if ist is not None:
                 istasyonlar.append((ist, bilgi, kaynak))
     if not istasyonlar:
-        raise SystemExit("Karşılaştırılacak istasyon verisi alınamadı.")
+        print("Uyarı: hiçbir istasyonun ölçümü alınamadı; yalnızca Kumluca bölümleri hazırlanacak.")
 
     metin = [f"# Referans veri kontrolü: Open-Meteo arşivi ve istasyon ölçümü ({g.baslangic} – {g.bitis})", "",
              "Gece: 12:00–12:00, gece yarısından sonraki tarih (grafik.py ile aynı). "
@@ -356,6 +393,8 @@ def main(argv=None):
              "◀ işaretli geceler raporda don gecesi sayılan 13 ve 22 Şubat.", ""]
     print("Open-Meteo arşivi Kumluca noktası için indiriliyor…")
     metin += kumluca_kontrolu(g.baslangic, g.bitis)
+    print("Kumluca çevresindeki noktalar indiriliyor…")
+    metin += nokta_duyarliligi(g.baslangic, g.bitis)
     tablolar = []
     for ist, bilgi, kaynak in istasyonlar:
         print(f"Karşılaştırılıyor: {bilgi.get('ad')}…")
@@ -363,7 +402,8 @@ def main(argv=None):
         metin += bolum
         tablolar.append(tablo.add_prefix(f"{bilgi.get('ad')} | "))
     (KOK / "veri").mkdir(exist_ok=True)
-    pd.concat(tablolar, axis=1).to_csv(KOK / "veri" / "istasyon_gece_minimumlari.csv", index_label="gece")
+    if tablolar:
+        pd.concat(tablolar, axis=1).to_csv(KOK / "veri" / "istasyon_gece_minimumlari.csv", index_label="gece")
     Path(g.cikti).write_text("\n".join(metin), encoding="utf-8")
     print("\n".join(metin))
     print(f"Rapor: {g.cikti}")
