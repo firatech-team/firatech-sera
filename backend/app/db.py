@@ -8,7 +8,7 @@ Tablolar
     ciftciler       çiftçi kaydı, Telegram sohbet kimliği, bot eşleştirme kodu
     seralar         sera poligonu (alan) + merkez noktası (konum), ürün
     risk_kayitlari  her hesaplamada sera × olay başına skor, pencereler ve saatlik seri
-    bildirimler     gönderilen uyarılar (aynı pencere için ikinci kez mesaj atılmaz)
+    bildirimler     gönderilen uyarılar (aynı olay için tekrar yok; güven artınca güncelleme)
     cihazlar        sera cihazı (Deneyap Kart) ↔ sera eşlemesi
     sensor_okumalari sera içi sıcaklık/nem, toprak nemi, o anki dış sıcaklık, ısıtıcı/pompa durumu
 """
@@ -122,12 +122,18 @@ class SensorOkuma(Taban):
 
 
 class Bildirim(Taban):
+    """Gönderilen uyarılar. Aynı olay (örtüşen pencere) için yeniden mesaj atılmaz; güven artarsa
+    (düşük → orta → yüksek) bir güncelleme mesajı gider. Tekrar kuralı hesaplama.onceki_bildirim içinde."""
     __tablename__ = "bildirimler"
-    __table_args__ = (UniqueConstraint("sera_id", "olay", "pencere_baslangic", name="tek_bildirim"),)
+    __table_args__ = (UniqueConstraint("sera_id", "olay", "pencere_baslangic", "guven", "senaryo",
+                                       name="tek_bildirim_v2", postgresql_nulls_not_distinct=True),)
     id: Mapped[int] = mapped_column(primary_key=True)
     sera_id: Mapped[int] = mapped_column(ForeignKey("seralar.id", ondelete="CASCADE"))
     olay: Mapped[str] = mapped_column(String(10))
     pencere_baslangic: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    pencere_bitis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    guven: Mapped[str | None] = mapped_column(String(10))       # risk penceresi uyarılarında: düşük | orta | yüksek
+    senaryo: Mapped[str | None] = mapped_column(String(20))     # demo senaryosu mesajları gerçek uyarıyı engellemez
     gonderim_zamani: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
     kanal: Mapped[str] = mapped_column(String(20), default="telegram")
     durum: Mapped[str] = mapped_column(String(20))  # gonderildi | sohbet_yok | hata | kuru_calisma
@@ -173,3 +179,14 @@ def kur() -> None:
         b.execute(text("ALTER TABLE risk_kayitlari ADD COLUMN IF NOT EXISTS model_var BOOLEAN DEFAULT FALSE"))
         b.execute(text("ALTER TABLE risk_kayitlari ADD COLUMN IF NOT EXISTS kalibrasyon JSONB"))
         b.execute(text("CREATE INDEX IF NOT EXISTS sensor_sera_zaman ON sensor_okumalari (sera_id, zaman DESC)"))
+        b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS pencere_bitis TIMESTAMPTZ"))
+        b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS guven VARCHAR(10)"))
+        b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS senaryo VARCHAR(20)"))
+        b.execute(text("ALTER TABLE bildirimler DROP CONSTRAINT IF EXISTS tek_bildirim"))
+        b.execute(text("""
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tek_bildirim_v2') THEN
+                    ALTER TABLE bildirimler ADD CONSTRAINT tek_bildirim_v2
+                        UNIQUE NULLS NOT DISTINCT (sera_id, olay, pencere_baslangic, guven, senaryo);
+                END IF;
+            END $$"""))
