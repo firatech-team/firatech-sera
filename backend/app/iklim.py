@@ -68,15 +68,23 @@ def dinamik_esikler(enlem: float, boylam: float, yil: int = 10,
         "timezone": "Europe/Istanbul",
     }
     from . import ag
-    if not ag.cevrimici():
-        return None
     try:
+        if not ag.cevrimici():
+            raise ConnectionError("çevrim dışı")
         cevap = httpx.get(ARSIV_ADRESI, params=parametreler, timeout=30)
         cevap.raise_for_status()
         g = cevap.json()["daily"]
     except Exception:
-        return None
+        return _eski_yil(enlem, boylam, q_soguk, q_sicak)   # yeni yılın dosyası yoksa geçen yılın eşikleri
     esikler = aylik_esikler(g["time"], g["temperature_2m_min"], g["temperature_2m_max"], q_soguk, q_sicak)
     dosya.parent.mkdir(parents=True, exist_ok=True)
     dosya.write_text(json.dumps(esikler))
     return esikler
+
+
+def _eski_yil(enlem: float, boylam: float, q_soguk: float, q_sicak: float) -> dict[int, dict] | None:
+    """Önbellekteki en yeni yılın eşikleri (çevrim dışıyken yıl dönümünde dinamik eşik kaybolmasın)."""
+    dosyalar = sorted(VERI_DIZINI.glob(f"iklim_{enlem:.2f}_{boylam:.2f}_q{q_soguk:g}-{q_sicak:g}_*.json"))
+    if not dosyalar:
+        return None
+    return {int(k): v for k, v in json.loads(dosyalar[-1].read_text()).items()}

@@ -91,8 +91,10 @@ def cerez_coz(deger: str | None) -> dict | None:
         v = json.loads(base64.urlsafe_b64decode(govde.encode()))
     except Exception:
         return None
-    if v.get("s", 0) < time.time() or v.get("k") not in kullanicilar():
+    k = kullanicilar()
+    if v.get("s", 0) < time.time() or v.get("k") not in k:
         return None
+    v["r"] = k[v["k"]][1]   # rol çerezden değil, güncel kullanıcı listesinden (rol değişince hemen geçerli)
     return v
 
 
