@@ -80,7 +80,9 @@ bool okumaGonder(const Olcum& o) {
   doc["cihaz_id"] = CIHAZ_ID;
   doc["ic_sicaklik_c"] = o.icSicaklik;
   doc["ic_nem_yuzde"] = o.icNem;
-  doc["toprak_nemi_yuzde"] = o.toprakNemi;
+  if (o.toprakNemi >= 0 && o.toprakNemi <= 100) {   // okunamadıysa (-1) hiç gönderilmez; servis "kuru" saymaz
+    doc["toprak_nemi_yuzde"] = o.toprakNemi;
+  }
   doc["isitici_acik"] = isiticiAcik;
   doc["pompa_acik"] = pompaBitis > millis();
   String govde; serializeJson(doc, govde);
