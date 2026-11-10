@@ -130,6 +130,7 @@ Sera cihazı (Deneyap Kart) sera içi sıcaklık/nem ve toprak nemini dakikada b
 - **Kalibrasyon:** son 14 günün okumalarından günün 3 saatlik dilimlerine göre (iç − dış) farkı öğrenilir; risk dış hava yerine **sera içi tahminle** hesaplanır, mesajlarda "sera içi … sensörle kalibre" yazar. Isıtıcı açıkken alınan okumalar öğrenmeye katılmaz.
 - **Anlık uyarılar:** iç sıcaklık don eşiğine yaklaşırsa, sıcak eşiğini aşarsa ya da toprak nemi %30'un altına inerse tahmin beklenmeden Telegram mesajı (6 saatte bir).
 - **Panel:** sera detayında "Şu an" kartları (canlı dış hava, sera içi, toprak nemi, kalibrasyon); grafikte sera içi ölçüm, sera içi tahmin ve dış tahmin çizgileri.
+- **Karttan bağımsız gönderim:** `araclar/sensor_gonder.py` (yalnızca Python) herhangi bir kaynaktan veri yollar: tek okuma (`tek --sicaklik 4.2 --nem 81 --toprak 37`), veri kaydedici/Excel CSV'si (`csv --dosya olcumler.csv`), USB seri port (`seri --port COM3`; kart satır başına `sicaklik,nem,toprak` ya da JSON basar). Önce bir kez `bagla --cihaz sera-01 --sera 1 --kullanici admin --sifre …`. Windows'ta `SENSOR_GONDER.bat` aynısını sorarak yapar.
 - **Simülasyon:** donanım hazır olana kadar `SENSOR_SIMULASYON=1` temsili seralara gerçekçi okumalar üretir (7 günlük geçmişle); her yerde "simülasyon" yazar. Gerçek cihaz bağlanan seraya simülasyon yazılmaz. Gerçek kurulumda `.env`'de `SENSOR_SIMULASYON=0`.
 
 ### Veri güncelliği
@@ -156,7 +157,7 @@ Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sa
 
 ### Uyarı metni: yerel dil modeli
 
-`LLM_SAGLAYICI=ollama` ile uyarı cümlelerini bilgisayardaki Ollama modeli yazar (varsayılan `gemma3:4b`, internet gerekmez). Metindeki her saat, sıcaklık, ilçe ve ürün `dogrulama.py` ile risk çıktısına karşı kontrol edilir; 3 denemede tutmazsa ya da Ollama yoksa sabit şablon gider. Sera adı, risk skoru, demo ve "teyit bekliyor" notlarını kod ekler. Aynı ilçe/ürün/pencere için tek çağrı yapılır.
+`LLM_SAGLAYICI=ollama` ile uyarı cümlelerini bilgisayardaki Ollama modeli yazar (varsayılan `gemma3:4b`, internet gerekmez). Metindeki her saat, sıcaklık, ilçe ve ürün `dogrulama.py` ile risk çıktısına karşı kontrol edilir; 3 denemede tutmazsa ya da Ollama yoksa sabit şablon gider. Sera adı, risk skoru, demo ve "teyit bekliyor" notlarını kod ekler. Aynı ilçe/ürün/pencere için tek çağrı yapılır. **Uyarı modeli beklemez:** metin arka planda üretilir; `LLM_BEKLEME_SN` (4 sn) içinde yetişmezse uyarı şablonla hemen gider, metin sonraki mesajlarda kullanılır. Açılışta model belleğe yüklenir ve 24 saat tutulur (soğuk açılış ~40 sn yalnızca bir kez).
 
 ### Tahmin düzeltme
 
