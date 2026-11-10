@@ -129,8 +129,8 @@ def _llm_uret(istem: str, risk: dict) -> dict:
         return {"mesaj": "", "kaynak": "sablon", "denemeler": [{"hata": str(e)}]}
 
 
-def _llm_sonucu(anahtar: tuple, istem: str, risk: dict) -> dict | None:
-    """Önbellekte varsa onu, yoksa arka planda üretimi başlatıp en fazla llm_bekleme_sn() bekler."""
+def _llm_sonucu(anahtar: tuple, istem: str, risk: dict, bekleme: float | None = None) -> dict | None:
+    """Önbellekte varsa onu, yoksa arka planda üretimi başlatıp en fazla `bekleme` (varsayılan llm_bekleme_sn()) bekler."""
     from concurrent.futures import TimeoutError as ZamanAsimi
     if anahtar in _llm_onbellek:
         return _llm_onbellek[anahtar]
@@ -143,15 +143,16 @@ def _llm_sonucu(anahtar: tuple, istem: str, risk: dict) -> dict | None:
             _llm_onbellek[k] = f.result()
             _llm_isler.pop(k, None)
         is_.add_done_callback(bitti)
+    bekleme = llm_bekleme_sn() if bekleme is None else max(0.0, bekleme)
     try:
-        return is_.result(timeout=llm_bekleme_sn())
+        return is_.result(timeout=bekleme)
     except ZamanAsimi:
-        log.info("dil modeli %.0f sn içinde yetişmedi; uyarı şablonla gidiyor, metin arka planda", llm_bekleme_sn())
+        log.info("dil modeli %.1f sn içinde yetişmedi; uyarı şablonla gidiyor, metin arka planda", bekleme)
         return None
 
 
 def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False, senaryo: str | None = None,
-                simdi: datetime | None = None, sera_ici: bool = False) -> dict:
+                simdi: datetime | None = None, sera_ici: bool = False, bekleme: float | None = None) -> dict:
     """{"metin", "kaynak": dil_modeli | sablon, "denemeler"}.
 
     Dil modeli (LLM_SAGLAYICI=ollama) yalnızca uyarı cümlelerini yazar; metindeki her saat ve sıcaklık,
@@ -169,7 +170,7 @@ def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False
                pencere["guven"], sera_ici, hazirlik_gecti)
     istem = uyari.sera_istemi(sera["ilce"], urun_adi, olay, pencere, sera_ici, hazirlik_gecti)
     risk = uyari.dogrulama_sozlugu(sera["ilce"], urun_adi, pencere)
-    s = _llm_sonucu(anahtar, istem, risk)
+    s = _llm_sonucu(anahtar, istem, risk, bekleme)
     if s is None:   # model henüz yazıyor → bekletme, şablonla gönder
         return {"metin": sablon, "kaynak": "sablon", "denemeler": [{"hata": "arka planda üretiliyor"}]}
     if s["kaynak"] != "dil_modeli":

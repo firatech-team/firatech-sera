@@ -78,3 +78,16 @@ def test_yavas_model_uyariyi_bekletmez_metin_sonra_kullanilir(monkeypatch):
             break
         time.sleep(0.05)
     assert bildirim.uyari_metni(SERA, "don", P)["kaynak"] == "dil_modeli"
+
+
+def test_bekleme_butcesi_sifirsa_hic_beklemez(monkeypatch):
+    """Çalıştırma bütçesi bittiyse (bekleme ≤ 0) yavaş model hiç beklenmez."""
+    import threading
+    import time
+    kapi = threading.Event()
+    monkeypatch.setattr(uyari, "ollama", lambda istem: kapi.wait(5) and DOGRU)
+    bas = time.monotonic()
+    for _ in range(5):
+        assert bildirim.uyari_metni(SERA, "don", P, bekleme=-1)["kaynak"] == "sablon"
+    assert time.monotonic() - bas < 0.5
+    kapi.set()

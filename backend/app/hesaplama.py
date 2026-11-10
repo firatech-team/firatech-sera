@@ -251,7 +251,11 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
         s.flush()
 
         if bildir:
+            import time
             tolerans = timedelta(hours=b_ayar["tolerans_saat"])
+            # Dil modeli için bekleme bütçesi ÇALIŞTIRMA başına toplamdır (mesaj başına değil): 8 sera × 2 olay
+            # her biri ayrı ayrı beklerse senaryo dakikalar sürer. Bütçe bitince kalan mesajlar şablonla gider.
+            llm_son = time.monotonic() + bildirim.llm_bekleme_sn()
             for sera, olay, p, temsili in uyarilacak:
                 bas = datetime.fromisoformat(p["baslangic"]).replace(tzinfo=TZ)
                 bit = datetime.fromisoformat(p["bitis"]).replace(tzinfo=TZ)
@@ -260,7 +264,8 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                 # kayıtlar (önceki sürüm yalnızca 'yüksek' seviyeyi bildiriyordu) güncelleme sebebi sayılmaz.
                 if var and (eski_guven is None or SEVIYE_SIRASI.get(p["guven"], 0) <= SEVIYE_SIRASI[eski_guven]):
                     continue
-                u = bildirim.uyari_metni(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False))
+                u = bildirim.uyari_metni(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False),
+                                         bekleme=llm_son - time.monotonic())
                 metin = u["metin"]
                 if var:
                     metin = f"🔁 Güncelleme: modeller artık daha uyumlu, güven {eski_guven or '?'} → {p['guven']}.\n{metin}"
