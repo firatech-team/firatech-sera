@@ -102,7 +102,7 @@ def cerez_coz(deger: str | None) -> dict | None:
 def bot_istegi_mi(yol: str, yontem: str, anahtar: str | None) -> bool:
     """Botun kayıt uçları (/kayit, /seraekle) panel oturumu olmadan, BOT_API_ANAHTARI ile geçer."""
     beklenen = os.getenv("BOT_API_ANAHTARI")
-    if not beklenen or not anahtar or not hmac.compare_digest(anahtar, beklenen) or yontem != "POST":
+    if not beklenen or not anahtar or not hmac.compare_digest(anahtar.encode(), beklenen.encode()) or yontem != "POST":
         return False
     parcalar = yol.strip("/").split("/")
     return yol == "/api/register-farmer" or (

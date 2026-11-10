@@ -256,8 +256,10 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                 bas = datetime.fromisoformat(p["baslangic"]).replace(tzinfo=TZ)
                 bit = datetime.fromisoformat(p["bitis"]).replace(tzinfo=TZ)
                 var, eski_guven = onceki_bildirim(s, sera["id"], olay, bas, bit, senaryo, tolerans)
-                if var and SEVIYE_SIRASI.get(p["guven"], 0) <= SEVIYE_SIRASI.get(eski_guven, -1):
-                    continue  # aynı olay için bildirim gitti, güven artmadı
+                # aynı olay için bildirim gitti ve güven artmadı → mesaj yok. Güveni kayıtlı olmayan eski
+                # kayıtlar (önceki sürüm yalnızca 'yüksek' seviyeyi bildiriyordu) güncelleme sebebi sayılmaz.
+                if var and (eski_guven is None or SEVIYE_SIRASI.get(p["guven"], 0) <= SEVIYE_SIRASI[eski_guven]):
+                    continue
                 u = bildirim.uyari_metni(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False))
                 metin = u["metin"]
                 if var:

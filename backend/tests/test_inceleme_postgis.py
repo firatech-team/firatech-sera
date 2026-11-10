@@ -133,3 +133,16 @@ def test_panel_girisi_acikken_bot_kayit_yapabilir(istemci, monkeypatch):
     sera = {"ad": "S2", "urun": "biber", "enlem": 36.36, "boylam": 30.29}
     assert istemci.post(f"/api/ciftciler/{cid}/seralar", json=sera, headers={"X-Bot-Anahtari": "gizli"}).status_code == 201
     assert istemci.post("/api/hesapla", headers={"X-Bot-Anahtari": "gizli"}).status_code == 401     # yalnız kayıt uçları
+
+
+def test_eski_surumun_guvensiz_kaydi_gereksiz_guncelleme_uretmez(istemci, monkeypatch):
+    """Önceki sürümden kalan (guven/bitiş boş) bildirim kaydı varken aynı gece için mesaj gitmez."""
+    from sqlalchemy import update
+
+    from app import db, hesaplama, veri
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel()))
+    assert len(_don_bildirimleri(istemci.post("/api/hesapla").json())) == 8
+    with db.oturum() as s:
+        s.execute(update(db.Bildirim).values(guven=None, pencere_bitis=None))
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), 1))
+    assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []
