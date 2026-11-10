@@ -27,7 +27,7 @@ Risk penceresi tanımı: "02:00–06:00" demek 02, 03, 04 ve 05 saatleri riskli,
 
 | Model | Eğitilmiş modelin "sonraki 24 saatte olay" olasılığı (`backend/app/model/`); model yoksa bu terim düşer |
 
-`skor = (0.7·ürün + 0.3·iklim + 0.25·model) / Σağırlık · (0.5 + 0.5·uyum)`. Eksik terimler düşer, ağırlıklar yeniden normalize edilir. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek (Telegram uyarısı), ≥ 0,3 orta, altı düşük. Ağırlıklar `config/esikler.yaml → skor`.
+`skor = (0.7·ürün + 0.3·iklim + 0.25·model) / Σağırlık · (0.5 + 0.5·uyum)`. Eksik terimler düşer, ağırlıklar yeniden normalize edilir. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek, ≥ 0,3 orta, altı düşük (harita renkleri). Telegram'a seviyeden bağımsız olarak her risk penceresi güven etiketiyle gider (`config/esikler.yaml → bildirim.en_dusuk_seviye`). Ağırlıklar `config/esikler.yaml → skor`.
 
 Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı 0 olsa bile skor ≥ 0,74 kalır; model tek başına bir eşik aşımını sessize alamaz, yalnızca sınırdaki durumları yukarı ya da aşağı iter.
 
@@ -46,13 +46,13 @@ Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı
 
 ## Veritabanı (PostgreSQL + PostGIS)
 
-`backend/app/db.py`. Tablolar: `kurumlar`, `ciftciler` (Telegram sohbet kimliği, eşleştirme kodu), `seralar` (`alan` POLYGON + `konum` POINT, EPSG:4326, ürün), `risk_kayitlari` (her saatlik çalıştırmada sera × olay: skor, pencereler, saatlik seri; JSONB), `bildirimler` (aynı pencere için ikinci mesaj atılmaz). Şema servis açılışında oluşturulur.
+`backend/app/db.py`. Tablolar: `kurumlar`, `ciftciler` (Telegram sohbet kimliği, eşleştirme kodu), `seralar` (`alan` POLYGON + `konum` POINT, EPSG:4326, ürün), `risk_kayitlari` (her saatlik çalıştırmada sera × olay: skor, pencereler, saatlik seri; JSONB), `bildirimler` (örtüşen ya da 3 saatten yakın pencere aynı olay sayılır, ikinci mesaj gitmez; güven artarsa tek bir güncelleme gider; demo mesajları gerçek uyarıyı engellemez). Şema servis açılışında oluşturulur.
 
 ## Sensör katmanı
 
 `backend/app/sensor.py`, `canli.py`, `sensor_sim.py`. Tablolar: `cihazlar` (CIHAZ_ID ↔ sera), `sensor_okumalari` (iç sıcaklık/nem, toprak nemi, okuma anındaki canlı dış sıcaklık, ısıtıcı/pompa, kaynak: cihaz | simulasyon).
 
-Kalibrasyon: `fark(dilim) = ortalama(iç − dış)` son 14 gün, 3 saatlik dilimler, ısıtıcı kapalı okumalar; az örnekli dilim genel ortalamaya çekilir; en az 36 okuma. Hesaplamada `sera içi tahmin = düzeltilmiş dış tahmin + fark(saat)`; ML olasılığı dış ham tahminden kalır. `risk_kayitlari.kalibrasyon` hangi farkın kullanıldığını saklar, `saatlik[].dis_c` dış tahmini tutar.
+Kalibrasyon: `fark(dilim) = ortalama(iç − dış)` son 14 gün, 3 saatlik dilimler, ısıtıcı kapalı okumalar; az örnekli dilim genel ortalamaya çekilir; en az 36 okuma. Hesaplamada `sera içi tahmin = ham dış tahmin + fark(saat)`: fark, okuma anındaki ham canlı dış sıcaklığa göre öğrenildiği için ham tahmine eklenir (düzeltilmiş tahmine eklenirse modelin gece sapması iki kez çıkarılır). Sensör yoksa risk, tahmin düzeltme uygulanmış dış tahminle hesaplanır. ML olasılığı dış ham tahminden kalır. `risk_kayitlari.kalibrasyon` hangi farkın kullanıldığını saklar, `saatlik[].dis_c` dış tahmini tutar.
 
 | Uç nokta | Ne yapar |
 | --- | --- |
@@ -87,7 +87,8 @@ Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
 | `GET /cihaz/durum` | Cihaz OLED mesajını ve ısıtıcı/pompa komutunu çeker |
 | `POST /calistir` | Hattı elle tetikler (canlı demo için) |
 | `GET /gunluk` | Son çalıştırmaların kayıtları |
-| `POST /mod` | Otomatik modu açar/kapatır, elle kapatma |
+| `GET /mod` | Otomatik mod, elle kapatma ve bağlı cihazların ısıtıcı durumu |
+| `POST /mod` | Otomatik modu açar/kapatır, elle kapatma; `cihaz_id` verilmezse bütün cihazlara uygulanır (panelde "Isıtma ve sulama") |
 | `GET /api/risk-map?olay=hepsi\|don\|sicak` | GeoJSON: sera poligonları + son skor ve seviye (panel haritası) |
 | `GET /api/seralar/{id}/risk` | Seranın son değerlendirmesi, pencereler ve saatlik seri (panel grafiği) |
 | `GET /api/seralar/yakin?enlem=&boylam=&km=` | PostGIS `ST_DWithin` ile yakındaki seralar |

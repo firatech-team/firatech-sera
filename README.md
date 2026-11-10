@@ -75,7 +75,7 @@ docker compose up --build
 Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve hat hemen bir kez, sonra saat başı çalışır.
 Final demosu için panelde **Demo ve hesaplama → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir.
 
-Temel akış: Open-Meteo (ECMWF, GFS, ICON) → dinamik eşik (ayın 1./99. yüzdeliği) + ürün eşiği + ML olasılığı → 0–1 risk skoru → PostGIS → skor ≥ 0,6 ise Telegram → haritada kırmızı.
+Temel akış: Open-Meteo (ECMWF, GFS, ICON) → tahmin düzeltme ya da sensör kalibrasyonu → ürün eşiği (+ temkin payı) ile risk penceresi, dinamik eşik ve ML olasılığıyla 0–1 risk skoru → PostGIS → her risk penceresi güven etiketiyle Telegram'a (aynı gece için tekrar yok, güven artarsa güncelleme; `esikler.yaml → bildirim`) → skor ≥ 0,6 haritada kırmızı.
 
 Panelden **＋ Sera** ile çiftçi ve sera kaydedilir (konum haritadan seçilir); verilen kodla çiftçi Telegram'a bağlanır. Yeni seranın riski kayıt anında hesaplanır.
 
