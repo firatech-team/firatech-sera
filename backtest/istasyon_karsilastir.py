@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import io
 import math
+import sys
 from pathlib import Path
 
 import httpx
@@ -238,6 +239,8 @@ def main(argv=None):
     a.add_argument("--boylam", type=float, help="--istasyon-csv ile istasyonun boylamı")
     a.add_argument("--cikti", default=str(KOK / "istasyon_karsilastirma.md"))
     g = a.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):   # Windows konsolunda Türkçe karakter ve ◀ hata vermesin
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     istasyonlar: list[tuple[pd.DataFrame, dict, str]] = []
     if g.istasyon_csv:
