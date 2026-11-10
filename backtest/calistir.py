@@ -18,7 +18,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 from app import geriye_donuk as gd, skor  # noqa: E402
-from app.ayar import AYAR, esik  # noqa: E402
+from app.ayar import AYAR, esik_bilgisi  # noqa: E402
 
 
 def sentetik_tablo(gece: str = "2026-01-15") -> pd.DataFrame:
@@ -39,6 +39,15 @@ def sentetik_tablo(gece: str = "2026-01-15") -> pd.DataFrame:
     return df
 
 
+def sizinti_yok(duz_dosya: dict, tablo: pd.DataFrame) -> bool:
+    """Düzeltme tablosu test edilen dönem hariç tutularak mı öğrenildi? ("haric": "BAS:BIT", duzeltme.py --haric)"""
+    haric = duz_dosya.get("haric")
+    if not haric:
+        return False
+    bas, bit = (pd.Timestamp(x) for x in haric.split(":"))
+    return tablo["zaman"].min() >= bas and tablo["zaman"].max() < bit + pd.Timedelta(days=1)
+
+
 def gece_tablosu(r: dict) -> str:
     satirlar = [f"### {r['gece']} gecesi · {r['olay']} · eşik {r['esik_c']}°C", ""]
     g = r["gercek"]
@@ -47,7 +56,8 @@ def gece_tablosu(r: dict) -> str:
     satirlar += ["", "| Tahmin | Skor | Seviye | Pencere | Tahmini uç | Güven | Uyarı | Zaman isabeti |",
                  "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for s in r["satirlar"]:
-        satirlar.append(f"| {s['gun_once']} gün önce (~{s['yaklasik_saat_once']} sa) | {s['skor']:.2f} | {s['seviye']} | "
+        ne = "en son tahmin" if s["gun_once"] == 0 else f"{s['gun_once']} gün önce (~{s['yaklasik_saat_once']} sa)"
+        satirlar.append(f"| {ne} | {s['skor']:.2f} | {s['seviye']} | "
                         f"{s['pencere'] or '–'} | {s['tahmin_uc_c'] if s['tahmin_uc_c'] is not None else '–'}°C | "
                         f"{s['guven'] or '–'} | {'✅' if s['uyarir'] else '—'} | {'✅' if s['zaman_isabeti'] else '—'} |")
     satirlar += ["", f"**Sonuç:** {r['ozet']}"]
@@ -55,7 +65,8 @@ def gece_tablosu(r: dict) -> str:
 
 
 def donem_tablosu(d: dict) -> str:
-    satirlar = [f"### Dönem testi · {d['gun_once']} gün önceki tahminle · {d['gece_sayisi']} gece", "",
+    satirlar = [f"### Dönem testi · {d['gun_once']} gün önceki tahminle · {d['gece_sayisi']} gece · "
+                f"uyarı: '{d['uyari_seviyesi']}' ve üstü seviyede risk penceresi", "",
                 "| İsabet | Kaçırma | Yanlış alarm | Doğru sessizlik | Yakalama (POD) | Yanlış alarm oranı (FAR) |",
                 "| --- | --- | --- | --- | --- | --- |",
                 f"| {d['isabet']} | {d['kacirma']} | {d['yanlis_alarm']} | {d['dogru_sessizlik']} | {d['pod']} | {d['far']} |"]
@@ -79,25 +90,41 @@ def main():
     a.add_argument("--esik", type=float, help="ürün eşiğinin yerine elle eşik (°C)")
     a.add_argument("--rapor", type=Path, help="Markdown çıktısını bu dosyaya da yaz")
     a.add_argument("--duzeltme", type=Path, help="tahmin düzeltme tablosu (backend/modeller/duzeltme.json)")
+    a.add_argument("--uyari-seviyesi", choices=("düşük", "orta", "yüksek"),
+                   help="bu seviye ve üstündeki risk penceresi 'uyarı' sayılır (varsayılan: canlı sistemle aynı, "
+                        "esikler.yaml → bildirim.en_dusuk_seviye)")
     g = a.parse_args()
     if not (g.gece or g.donem):
         a.error("--gece ya da --donem verin")
 
     tablo = sentetik_tablo(g.gece or "2026-01-15") if g.sentetik else pd.read_csv(g.veri, parse_dates=["zaman"])
-    e, temsili = (g.esik, False) if g.esik is not None else esik(g.urun, g.olay)
+    bilgi = {"deger": g.esik, "durum": "elle"} if g.esik is not None else esik_bilgisi(g.urun, g.olay)
+    e = bilgi["deger"]
     ayar = skor.SkorAyari.yamldan(AYAR)
-    duz = json.loads(g.duzeltme.read_text(encoding="utf-8"))["tablo"] if g.duzeltme else None
-    parcalar = []
+    duz_dosya = json.loads(g.duzeltme.read_text(encoding="utf-8")) if g.duzeltme else None
+    duz = duz_dosya["tablo"] if duz_dosya else None
+    seviye = g.uyari_seviyesi or gd.canli_uyari_seviyesi()
+    parcalar = [f"> Uyarı ölçütü: '{seviye}' ve üstü seviyede risk penceresi"
+                + (" (canlı sistemle aynı)." if seviye == gd.canli_uyari_seviyesi() else " (canlı sistemden FARKLI).")]
     if duz:
         parcalar.append(f"> Tahmin düzeltme açık ({g.duzeltme.name}).")
+        if not sizinti_yok(duz_dosya, tablo):
+            parcalar.append("> UYARI: düzeltme tablosu test edilen dönemi de içeren veriyle öğrenilmiş "
+                            "(dosyada 'haric' aralığı yok ya da bu dönemi kapsamıyor). Sonuç olduğundan iyi görünür; "
+                            "`python -m app.model.duzeltme --veri ... --haric BAS:BIT` ile yeniden öğrenin.")
     if g.sentetik:
         parcalar.append("> SENTETİK veri — yalnızca aracın denemesi, gerçek sonuç değildir.")
-    if temsili:
+    if bilgi["durum"] == "temsili":
         parcalar.append(f"> Ürün eşiği temsili ({e}°C).")
+    elif bilgi["durum"] == "kaynakli":
+        parcalar.append(f"> Ürün eşiği kaynaklı, uzman teyidi bekliyor ({e}°C).")
+    elif bilgi["durum"] == "elle":
+        parcalar.append(f"> Eşik elle verildi ({e}°C).")
     if g.gece:
-        parcalar.append(gece_tablosu(gd.gece_testi(tablo, g.gece, e, g.olay, ayar, duzeltme=duz)))
+        parcalar.append(gece_tablosu(gd.gece_testi(tablo, g.gece, e, g.olay, ayar, duzeltme=duz, uyari_seviyesi=seviye)))
     if g.donem:
-        parcalar.append(donem_tablosu(gd.donem_testi(tablo, e, g.olay, g.gun_once, ayar, duzeltme=duz)))
+        parcalar.append(donem_tablosu(gd.donem_testi(tablo, e, g.olay, g.gun_once, ayar, duzeltme=duz,
+                                                     uyari_seviyesi=seviye)))
     cikti = "\n\n".join(parcalar)
     print(cikti)
     if g.rapor:

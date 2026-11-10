@@ -11,9 +11,16 @@ from datetime import datetime, timedelta
 import pandas as pd
 
 from . import skor
+from .ayar import AYAR
 from .model import duzeltme as mos
 
 MODELLER = ("ecmwf", "gfs", "icon")
+SEVIYE_SIRASI = {"düşük": 0, "orta": 1, "yüksek": 2}
+
+
+def canli_uyari_seviyesi() -> str:
+    """Canlı sistemin bildirim ölçütü (esikler.yaml → bildirim.en_dusuk_seviye); test aynı ölçütle ölçer."""
+    return AYAR.get("bildirim", {}).get("en_dusuk_seviye", "düşük")
 
 
 def gece_araligi(gece: str) -> tuple[datetime, datetime]:
@@ -34,8 +41,11 @@ def gozlenen_pencere(df: pd.DataFrame, esik: float, olay: str = "don") -> dict |
 
 def gece_testi(tablo: pd.DataFrame, gece: str, esik: float, olay: str = "don",
                a: skor.SkorAyari | None = None, dinamik: dict | None = None, gunler=(3, 2, 1, 0),
-               duzeltme: dict | None = None) -> dict:
+               duzeltme: dict | None = None, uyari_seviyesi: str | None = None) -> dict:
+    """uyari_seviyesi: bu seviye ve üstündeki bir risk penceresi "uyarı" sayılır (varsayılan: canlı sistemle aynı)."""
     a = a or skor.SkorAyari()
+    uyari_seviyesi = uyari_seviyesi or canli_uyari_seviyesi()
+    en_dusuk = SEVIYE_SIRASI[uyari_seviyesi]
     bas, bit = gece_araligi(gece)
     df = tablo[(tablo["zaman"] >= bas) & (tablo["zaman"] < bit)].sort_values("zaman").reset_index(drop=True)
     if df.empty:
@@ -52,7 +62,8 @@ def gece_testi(tablo: pd.DataFrame, gece: str, esik: float, olay: str = "don",
             continue
         modeller = mos.uygula(saatler, modeller, duzeltme)
         sonuc = skor.olay_degerlendir(saatler, modeller, esik, olay, a, dinamik)
-        p = max(sonuc["pencereler"], key=lambda x: x["skor"], default=None)
+        uyaranlar = [x for x in sonuc["pencereler"] if SEVIYE_SIRASI[x["seviye"]] >= en_dusuk]
+        p = max(uyaranlar or sonuc["pencereler"], key=lambda x: x["skor"], default=None)
         isabet = bool(p and gercek and p["baslangic"] < gercek["bitis"] and gercek["baslangic"] < p["bitis"])
         satirlar.append({
             "gun_once": n,
@@ -62,30 +73,37 @@ def gece_testi(tablo: pd.DataFrame, gece: str, esik: float, olay: str = "don",
             "pencere": None if p is None else f"{p['baslangic']:%d.%m %H:%M}–{p['bitis']:%H:%M}",
             "tahmin_uc_c": None if p is None else p["uc_deger_c"],
             "guven": None if p is None else p["guven"],
-            "uyarir": sonuc["seviye"] == "yüksek",
+            "uyarir": bool(uyaranlar),
             "zaman_isabeti": isabet,
         })
     ilk = next((s for s in satirlar if s["uyarir"]), None)
     return {
-        "gece": gece, "olay": olay, "esik_c": esik, "gercek": gercek,
+        "gece": gece, "olay": olay, "esik_c": esik, "gercek": gercek, "uyari_seviyesi": uyari_seviyesi,
         "satirlar": satirlar,
         "ilk_uyari_gun_once": ilk["gun_once"] if ilk else None,
-        "ozet": (f"Sistem bu olayı yaklaşık {ilk['yaklasik_saat_once']} saat ({ilk['gun_once']} gün) önce "
-                 f"'yüksek' olarak uyarırdı." if ilk and gercek else
+        "ozet": (f"Sistem bu olayı {ne_zaman(ilk['gun_once'])} uyarırdı (seviye {ilk['seviye']}, güven {ilk['guven']})."
+                 if ilk and gercek else
                  "Gözlemde olay yok; sistem yanlış alarm verirdi." if ilk else
                  "Sistem bu olayı kaçırırdı." if gercek else "Olay yok, uyarı yok (doğru sessizlik)."),
     }
 
 
+def ne_zaman(gun_once: int) -> str:
+    """Previous Runs: "N gün önce" ≈ 24·N saat önce üretilmiş tahmin; 0 = olaydan önceki en son model koşusu."""
+    return "en son tahminle (olaydan birkaç saat önce)" if gun_once == 0 else f"yaklaşık {24 * gun_once} saat ({gun_once} gün) önce"
+
+
 def donem_testi(tablo: pd.DataFrame, esik: float, olay: str = "don", gun_once: int = 1,
-                a: skor.SkorAyari | None = None, dinamik: dict | None = None, duzeltme: dict | None = None) -> dict:
+                a: skor.SkorAyari | None = None, dinamik: dict | None = None, duzeltme: dict | None = None,
+                uyari_seviyesi: str | None = None) -> dict:
     """Bir dönemdeki her gece için uyarı/olay tablosu: isabet, kaçırma, yanlış alarm, POD, FAR."""
     geceler = sorted({(z + timedelta(hours=12)).date() for z in tablo["zaman"]})[1:-1]
     sayac = {"isabet": 0, "kacirma": 0, "yanlis_alarm": 0, "dogru_sessizlik": 0}
     detay = []
     for g in geceler:
         try:
-            r = gece_testi(tablo, g.isoformat(), esik, olay, a, dinamik, gunler=(gun_once,), duzeltme=duzeltme)
+            r = gece_testi(tablo, g.isoformat(), esik, olay, a, dinamik, gunler=(gun_once,), duzeltme=duzeltme,
+                           uyari_seviyesi=uyari_seviyesi)
         except ValueError:
             continue
         if not r["satirlar"]:
@@ -100,6 +118,7 @@ def donem_testi(tablo: pd.DataFrame, esik: float, olay: str = "don", gun_once: i
     uyarilar = sayac["isabet"] + sayac["yanlis_alarm"]
     return {
         **sayac, "gece_sayisi": sum(sayac.values()), "gun_once": gun_once,
+        "uyari_seviyesi": uyari_seviyesi or canli_uyari_seviyesi(),
         "pod": round(sayac["isabet"] / olaylar, 2) if olaylar else None,           # yakalama oranı
         "far": round(sayac["yanlis_alarm"] / uyarilar, 2) if uyarilar else None,   # yanlış alarm oranı
         "detay": detay,

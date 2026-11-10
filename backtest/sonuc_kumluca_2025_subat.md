@@ -2,6 +2,12 @@
 
 Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce). Gerçekleşen: ERA5. Tahmin düzeltme 2022–2026 verisinden, Şubat–Mart 2025 HARİÇ öğrenildi.
 
+> **Bu tablolar hangi koşullarda üretildi (sunumda bu sınırlarla anlatılmalı):**
+> - **Uyarı ölçütü eski:** Burada "uyarı" = skoru "yüksek" seviyede bir pencere. Canlı sistem artık her risk penceresini güven etiketiyle bildiriyor (`esikler.yaml → bildirim.en_dusuk_seviye: düşük`). Aynı ölçütle yeniden üretmek için: `python backtest/calistir.py --veri ... --donem --duzeltme ... --esik 2` (eski ölçüt: `--uyari-seviyesi yüksek`). Yeni ölçütte yakalama artabilir, yanlış alarm da artabilir.
+> - **"Don" tanımı:** ERA5'te gece sıcaklığının 2 °C (ya da 0 °C) altına inmesi. 2 °C temsili eşiktir; `esikler.yaml`'daki domates (−2 °C) ve biber (0 °C) eşikleri değildir.
+> - **Referans ERA5:** ERA5 yaklaşık 28 km'lik hücre ortalamasıdır ve gece minimumlarını yumuşatır; kıyıdaki sera alanını tam temsil etmeyebilir. Tahmin düzeltme de ERA5'e göre öğrenildiği için test ölçütüyle aynı referansa yaklaşır. 13 ve 22 Şubat 2025 gecelerinde Kumluca'da gerçekten don olduğu bir istasyon kaydı ya da haberle doğrulanmalıdır (henüz doğrulanmadı).
+> - **Örneklem küçük:** 23 gecenin 10'unda olay var; yüzdeler (%30 → %80) 10 olaya dayanır. "Başarı" değil, "bu dönemde gözlenen" olarak sunulmalı.
+
 ## Özet (eşik 2 °C)
 
 | Tahmin | Düzeltme | İsabet | Kaçırma | Yanlış alarm | Doğru sessizlik | POD | FAR |
