@@ -1,12 +1,14 @@
 """Geçmiş veri güncelleme: eğitim verisini bugüne kadar uzatır, tahmin düzeltmeyi ve modelleri yeniden eğitir.
 
 Servis bunu haftada bir kendisi çalıştırır (zamanlayici.py); elle:
-    python -m app.model.guncelle                 # eksik günleri indir, düzeltme + lojistik modelleri yenile
+    python -m app.model.guncelle                 # eksik günleri indir, düzeltme + etkin modelleri yenile
     python -m app.model.guncelle --sadece-veri   # yalnızca veriyi uzat
 
 Veri: VERI_DIZINI/egitim/kumluca.csv (Docker'da kalıcı birimde). Yoksa imajdaki backend/veri/kumluca.csv
 tohum olarak kopyalanır; o da yoksa 2022-01-01'den itibaren indirilir.
 ERA5 birkaç gün geriden geldiği için son 6 gün indirilmez.
+Not: düzeltme tablosu burada bütün veriyle öğrenilir ('haric' yok); geriye dönük testte bu dosya değil,
+`python -m app.model.duzeltme --haric BAS:BIT` ile üretilen dosya kullanılmalı (backtest/calistir.py uyarır).
 """
 from __future__ import annotations
 
@@ -65,11 +67,30 @@ def modelleri_yenile(csv: Path = CSV, dizin: Path = MODEL_DIZINI) -> dict:
         "veri_son": str(df["zaman"].max()), "tarih": datetime.now().isoformat(timespec="seconds")},
         ensure_ascii=False), encoding="utf-8")
     sonuc = {"duzeltme": test}
+    kaynak = f"{csv.name} ({df['zaman'].min():%Y-%m-%d} – {df['zaman'].max():%Y-%m-%d})"
     for olay in ("don", "sicak"):
-        paket = egitim.egit(df, olay, "lojistik", kaynak=f"{csv.name} ({df['zaman'].min():%Y-%m-%d} – {df['zaman'].max():%Y-%m-%d})")
+        # etkin modelin algoritması korunur (elle seçilen LightGBM/CNN her hafta lojistikle ezilmesin)
+        alg = etkin_algoritma(dizin, olay)
+        try:
+            paket = egitim.egit(df, olay, alg, kaynak=kaynak)
+        except ImportError:          # ör. CNN için PyTorch yok
+            alg, paket = "lojistik", egitim.egit(df, olay, "lojistik", kaynak=kaynak)
         egitim.kaydet(paket, dizin, etkin=True)
-        sonuc[olay] = paket["metrikler"]
+        sonuc[olay] = {**paket["metrikler"], "algoritma": alg}
     return sonuc
+
+
+def etkin_algoritma(dizin: Path, olay: str) -> str:
+    """Servisin kullandığı {olay}.joblib'in algoritması; yoksa ya da okunamazsa lojistik."""
+    yol = dizin / f"{olay}.joblib"
+    if not yol.exists():
+        return "lojistik"
+    try:
+        import joblib
+        alg = joblib.load(yol).get("algoritma", "lojistik")
+    except Exception:
+        return "lojistik"
+    return alg if alg in egitim.ALGORITMALAR else "lojistik"
 
 
 def calistir(sadece_veri: bool = False) -> dict:

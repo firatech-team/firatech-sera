@@ -143,3 +143,18 @@ def test_rol_cerezden_degil_kullanici_listesinden_okunur(monkeypatch):
     monkeypatch.setenv("PANEL_KULLANICILAR", "ali:s1:izleyici")       # rol düşürüldü
     assert yetki.cerez_coz(c)["r"] == "izleyici"
     assert yetki.karar("/api/hesapla", "POST", yetki.cerez_coz(c))[0] == 403
+
+
+# ------------------------------------------------------------------ model eğitimi: sızıntı
+def test_dinamik_esikler_test_doneminin_gozleminden_etkilenmez():
+    import pandas as pd
+
+    from app.model import egitim, ozellikler as oz
+    df = oz.sentetik_veri(gun=3 * 365)
+    kes = df.sort_values("zaman")["zaman"].iloc[int(len(df) * 0.8)]
+    bozuk = df.copy()
+    bozuk.loc[bozuk["zaman"] >= kes, "gozlem"] -= 30          # test dönemi çok soğuk olsaydı
+    a = egitim.egit(df, "don", "lojistik", kaynak="sentetik")
+    b = egitim.egit(bozuk, "don", "lojistik", kaynak="sentetik")
+    assert a["dinamik"] == b["dinamik"]                        # eşikler yalnız eğitim döneminden
+    assert pd.Timestamp(a["egitim"]["test_baslangic"]) >= kes
