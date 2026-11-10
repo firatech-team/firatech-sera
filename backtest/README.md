@@ -21,6 +21,10 @@ python backtest/calistir.py --veri backtest/veri/kumluca_2025q1.csv --gece 2025-
 # 3) Dönem: her gece için isabet / kaçırma / yanlış alarm, POD ve FAR
 python backtest/calistir.py --veri backtest/veri/kumluca_2025q1.csv --donem --gun-once 1   # uyarı ölçütü: canlı sistemle aynı (--uyari-seviyesi ile değişir)
 
+# Referans veri kontrolü: "gerçekleşen" olarak kullanılan Open-Meteo arşivi yakındaki istasyon ölçümleriyle
+# (NOAA ISD) tutuyor mu, ve models verilmeyen istek hangi veri setini döndürüyor? → istasyon_karsilastirma.md
+python backtest/istasyon_karsilastir.py --baslangic 2025-02-01 --bitis 2025-02-28
+
 # İnternetsiz deneme (SENTETİK veri, gerçek sonuç değildir)
 python backtest/calistir.py --sentetik --gece 2026-01-15 --donem
 ```

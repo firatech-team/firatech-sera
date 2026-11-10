@@ -1,0 +1,115 @@
+"""backtest/istasyon_karsilastir.py: ISD ayrıştırma, gece minimumu, özet ve uçtan uca (ağ taklit edilerek)."""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backtest"))
+import istasyon_karsilastir as ik  # noqa: E402
+
+BAS, BIT = "2025-02-12", "2025-02-14"
+
+
+def test_isd_sicaklik():
+    assert ik.isd_sicaklik("+0061,1") == 6.1
+    assert ik.isd_sicaklik("-0025,5") == -2.5
+    assert ik.isd_sicaklik("+9999,9") is None        # eksik
+    assert ik.isd_sicaklik("+0061,3") is None        # hatalı kalite
+    assert ik.isd_sicaklik(None) is None
+
+
+def _isd_metni(saatler_utc, sicakliklar):
+    bas = '"STATION","DATE","SOURCE","LATITUDE","LONGITUDE","ELEVATION","NAME","REPORT_TYPE","TMP"\n'
+    satirlar = [f'"17300099999","{z:%Y-%m-%dT%H:%M:%S}","4","36.9","30.8","64.0","ANTALYA, TU","FM-12","{t}"'
+                for z, t in zip(saatler_utc, sicakliklar)]
+    return bas + "\n".join(satirlar) + "\n"
+
+
+def test_isd_oku_utc_yerel_saate_cevrilir():
+    metin = _isd_metni([pd.Timestamp("2025-02-12 21:00")], ["+0061,1"])
+    df, bilgi = ik.isd_oku(metin)
+    assert df["zaman"].iloc[0] == pd.Timestamp("2025-02-13 00:00")   # UTC+3
+    assert df["sicaklik"].iloc[0] == 6.1
+    assert bilgi == {"ad": "ANTALYA, TU", "enlem": 36.9, "boylam": 30.8, "yukseklik_m": 64.0}
+
+
+def test_gece_minimumu_grafik_ile_ayni_tanim_ve_eksik_gece_atlanir():
+    zaman = pd.date_range("2025-02-12 12:00", "2025-02-14 11:00", freq="h")
+    sic = np.full(len(zaman), 10.0)
+    sic[zaman == pd.Timestamp("2025-02-13 05:00")] = -1.0       # 13.02 gecesi
+    sic[zaman == pd.Timestamp("2025-02-13 13:00")] = -5.0       # öğleden sonra: 14.02 gecesine düşer
+    df = pd.DataFrame({"zaman": zaman, "sicaklik": sic})
+    m = ik.gece_minimumlari(df, BAS, BIT)
+    assert m[pd.Timestamp("2025-02-13")] == -1.0
+    assert m[pd.Timestamp("2025-02-14")] == -5.0
+    # 14.02 sabahı ölçümü olmayan seride o gece atlanır
+    m2 = ik.gece_minimumlari(df[df["zaman"] < pd.Timestamp("2025-02-14 00:00")], BAS, BIT)
+    assert pd.Timestamp("2025-02-14") not in m2.index
+
+
+def test_ozet_isaret_ve_esik_sayilari():
+    gece = pd.to_datetime(["2025-02-13", "2025-02-14", "2025-02-15"])
+    ist = pd.Series([6.0, 1.0, 5.0], index=gece)
+    ref = pd.Series([-2.0, 0.5, 5.0], index=gece)
+    o = ik.ozet(ref, ist)
+    assert o["gece"] == 3
+    assert o["ortalama_fark"] == round((-8.0 - 0.5 + 0) / 3, 2)
+    assert o["en_soguk_sapma"] == -8.0
+    assert (o["yalniz_referansta"], o["yalniz_istasyonda"], o["ikisinde"]) == (1, 0, 1)
+    assert ik.ozet(ref, pd.Series(dtype=float))["gece"] == 0
+
+
+def test_yakin_istasyonlar_mesafe_ve_donem():
+    liste = ('"USAF","WBAN","STATION NAME","CTRY","STATE","ICAO","LAT","LON","ELEV(M)","BEGIN","END"\n'
+             '"100000","99999","UZAK KIYI","TU","","","+36.900","+30.800","+0064.0","19570101","20260101"\n'
+             '"200000","99999","YAKIN","TU","","","+36.300","+30.150","+0002.0","19730101","20260101"\n'
+             '"300000","99999","KAPANMIS","TU","","","+36.300","+30.150","+0002.0","19730101","20100101"\n'
+             '"400000","99999","IC ANADOLU","TU","","","+40.100","+32.900","+0950.0","19570101","20260101"\n')
+    y = ik.yakin_istasyonlar(liste, ik.KUMLUCA, 120, "2025-02-01", "2025-02-28")
+    assert list(y["kimlik"]) == ["20000099999", "10000099999"]     # yakından uzağa; kapalı ve uzak olan yok
+    assert y["km"].iloc[0] < 20 < y["km"].iloc[1] < 100
+
+
+def test_uctan_uca_ag_taklidi(tmp_path, monkeypatch):
+    """Ağ taklit edilir: istasyon 13.02'de 6 °C, Open-Meteo aynı gece −2 °C → soğuk sapma ve yalnız-veri-setinde sayısı."""
+    zaman_yerel = pd.date_range("2025-02-11 00:00", "2025-02-14 23:00", freq="h")
+    utc = zaman_yerel - pd.Timedelta(hours=3)
+    ist_sic = ["+0060,1" if z.date() == pd.Timestamp("2025-02-13").date() and z.hour < 9 else "+0100,1"
+               for z in zaman_yerel]
+    isd = _isd_metni(utc, ist_sic)
+
+    def om(model):
+        s = [(-2.0 if z.date() == pd.Timestamp("2025-02-13").date() and z.hour < 9 else 10.0) for z in zaman_yerel]
+        if model == "era5":
+            s = [x + 0.5 for x in s]
+        return {"latitude": 36.9, "longitude": 30.8, "elevation": 50.0,
+                "hourly": {"time": [z.strftime("%Y-%m-%dT%H:%M") for z in zaman_yerel],
+                           "temperature_2m": s}}
+
+    class Cevap:
+        def __init__(self, metin=None, js=None):
+            self.text, self._js = metin, js
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._js
+
+    def sahte_get(url, params=None, **kw):
+        if "global-hourly" in url:
+            return Cevap(metin=isd)
+        return Cevap(js=om((params or {}).get("models")))
+
+    monkeypatch.setattr(ik.httpx, "get", sahte_get)
+    monkeypatch.setattr(ik, "KOK", tmp_path)
+    cikti = tmp_path / "rapor.md"
+    ik.main(["--istasyon", "17300099999", "--baslangic", BAS, "--bitis", BIT, "--cikti", str(cikti)])
+    metin = cikti.read_text(encoding="utf-8")
+    assert "ANTALYA, TU" in metin
+    assert "| ERA5 | 0,5 |" in metin                                   # Kumluca: varsayılan ile ERA5 farkı
+    assert "| ECMWF IFS | 0,0 |" in metin
+    assert "| 13.02 ◀ | 6,0 | -2,0 |" in metin                         # istasyon 6, varsayılan −2
+    assert (tmp_path / "veri" / "istasyon_gece_minimumlari.csv").exists()
