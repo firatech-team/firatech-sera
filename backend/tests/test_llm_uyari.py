@@ -14,6 +14,7 @@ DOGRU = ("Kumluca biber seracılarının dikkatine! Çarşamba 02:00 - 06:00 ara
 @pytest.fixture(autouse=True)
 def temiz(monkeypatch):
     bildirim._llm_onbellek.clear()
+    bildirim._llm_isler.clear()
     monkeypatch.setenv("LLM_SAGLAYICI", "ollama")
 
 
@@ -58,3 +59,22 @@ def test_llm_kapaliysa_hic_cagrilmaz(monkeypatch):
 def test_hazirlik_gectiyse_istem_hemen_der():
     istem = uyari.sera_istemi("Kumluca", "biber", "don", P, False, hazirlik_gecti=True)
     assert "Hazırlık: hemen" in istem and "Hazırlık saati" not in istem and "dış sıcaklık" in istem
+
+
+def test_yavas_model_uyariyi_bekletmez_metin_sonra_kullanilir(monkeypatch):
+    """Model LLM_BEKLEME_SN içinde yetişmezse uyarı şablonla hemen gider; metin arka planda üretilir."""
+    import threading
+    import time
+    kapi = threading.Event()
+    monkeypatch.setenv("LLM_BEKLEME_SN", "0.2")
+    monkeypatch.setattr(uyari, "ollama", lambda istem: kapi.wait(5) and DOGRU)
+    bas = time.monotonic()
+    u = bildirim.uyari_metni(SERA, "don", P)
+    assert time.monotonic() - bas < 2
+    assert u["kaynak"] == "sablon"
+    kapi.set()
+    for _ in range(50):
+        if bildirim._llm_onbellek:
+            break
+        time.sleep(0.05)
+    assert bildirim.uyari_metni(SERA, "don", P)["kaynak"] == "dil_modeli"

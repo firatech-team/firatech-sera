@@ -96,6 +96,58 @@ def telegram_gonder(chat_id: str | None, metin: str) -> str:
 
 # ------------------------------------------------------------------ dil modeliyle metin + doğrulama
 _llm_onbellek: dict[tuple, dict] = {}
+_llm_isler: dict[tuple, "Future"] = {}       # arka planda üretilmekte olan metinler
+_llm_havuz = None                            # tek işçi: yerel model zaten sırayla çalışır
+
+
+def _havuz():
+    global _llm_havuz
+    if _llm_havuz is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _llm_havuz = ThreadPoolExecutor(max_workers=1, thread_name_prefix="llm")
+    return _llm_havuz
+
+
+def llm_bekleme_sn() -> float:
+    """Uyarıyı dil modeli için en fazla kaç saniye bekletiriz (LLM_BEKLEME_SN, varsayılan 4).
+
+    Süre dolarsa uyarı şablonla HEMEN gider; metin arka planda üretilmeye devam eder ve aynı
+    pencere için sonraki mesajlarda (güncelleme, panel, sonraki saat) kullanılır. Uyarı hiç gecikmez.
+    """
+    try:
+        return max(0.0, float(os.getenv("LLM_BEKLEME_SN", "4")))
+    except ValueError:
+        return 4.0
+
+
+def _llm_uret(istem: str, risk: dict) -> dict:
+    from . import dogrulama, uyari
+    try:
+        return dogrulama.dogrulanmis_uyari(risk, lambda _: uyari.llm_cagir(istem), lambda _: "")
+    except Exception as e:  # dil modeline ulaşılamadı → şablon
+        log.warning("dil modeli: %s", e)
+        return {"mesaj": "", "kaynak": "sablon", "denemeler": [{"hata": str(e)}]}
+
+
+def _llm_sonucu(anahtar: tuple, istem: str, risk: dict) -> dict | None:
+    """Önbellekte varsa onu, yoksa arka planda üretimi başlatıp en fazla llm_bekleme_sn() bekler."""
+    from concurrent.futures import TimeoutError as ZamanAsimi
+    if anahtar in _llm_onbellek:
+        return _llm_onbellek[anahtar]
+    is_ = _llm_isler.get(anahtar)
+    if is_ is None:
+        is_ = _havuz().submit(_llm_uret, istem, risk)
+        _llm_isler[anahtar] = is_
+
+        def bitti(f, k=anahtar):
+            _llm_onbellek[k] = f.result()
+            _llm_isler.pop(k, None)
+        is_.add_done_callback(bitti)
+    try:
+        return is_.result(timeout=llm_bekleme_sn())
+    except ZamanAsimi:
+        log.info("dil modeli %.0f sn içinde yetişmedi; uyarı şablonla gidiyor, metin arka planda", llm_bekleme_sn())
+        return None
 
 
 def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False, senaryo: str | None = None,
@@ -107,7 +159,7 @@ def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False
     sabit şablon kullanılır. Sera adı, skor, demo ve "teyit bekliyor" notları kodla eklenir.
     Aynı ilçe/ürün/pencere için üretilen metin önbellekten kullanılır (çok sera = tek çağrı).
     """
-    from . import dogrulama, uyari
+    from . import uyari
     sablon = mesaj_olustur(sera, olay, pencere, temsili_esik, senaryo, simdi, sera_ici)
     if not uyari.llm_etkin():
         return {"metin": sablon, "kaynak": "sablon", "denemeler": []}
@@ -115,15 +167,11 @@ def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False
     hazirlik_gecti = bool(simdi and _dt(pencere["hazirlik_saati"]) <= simdi)
     anahtar = (sera["ilce"], urun_adi, olay, pencere["baslangic"], pencere["bitis"], pencere["uc_deger_c"],
                pencere["guven"], sera_ici, hazirlik_gecti)
-    if anahtar not in _llm_onbellek:
-        istem = uyari.sera_istemi(sera["ilce"], urun_adi, olay, pencere, sera_ici, hazirlik_gecti)
-        risk = uyari.dogrulama_sozlugu(sera["ilce"], urun_adi, pencere)
-        try:
-            _llm_onbellek[anahtar] = dogrulama.dogrulanmis_uyari(risk, lambda _: uyari.llm_cagir(istem), lambda _: "")
-        except Exception as e:  # dil modeline ulaşılamadı → şablon
-            log.warning("dil modeli: %s", e)
-            _llm_onbellek[anahtar] = {"mesaj": "", "kaynak": "sablon", "denemeler": [{"hata": str(e)}]}
-    s = _llm_onbellek[anahtar]
+    istem = uyari.sera_istemi(sera["ilce"], urun_adi, olay, pencere, sera_ici, hazirlik_gecti)
+    risk = uyari.dogrulama_sozlugu(sera["ilce"], urun_adi, pencere)
+    s = _llm_sonucu(anahtar, istem, risk)
+    if s is None:   # model henüz yazıyor → bekletme, şablonla gönder
+        return {"metin": sablon, "kaynak": "sablon", "denemeler": [{"hata": "arka planda üretiliyor"}]}
     if s["kaynak"] != "dil_modeli":
         return {"metin": sablon, "kaynak": "sablon", "denemeler": s["denemeler"]}
     satirlar = []

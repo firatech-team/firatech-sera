@@ -99,6 +99,21 @@ def ollama(istem: str) -> str:
     adres = os.getenv("OLLAMA_ADRES", "http://host.docker.internal:11434").rstrip("/")
     r = httpx.post(f"{adres}/api/generate", timeout=float(os.getenv("LLM_ZAMAN_ASIMI", "90")), json={
         "model": os.getenv("OLLAMA_MODEL", "gemma3:4b"), "prompt": istem, "stream": False,
+        "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "24h"),   # model bellekte kalsın: soğuk açılış (~40 sn) bir kez
         "options": {"temperature": 0, "num_predict": 220}})
     r.raise_for_status()
     return r.json()["response"].strip()
+
+
+def isit() -> None:
+    """Açılışta modeli belleğe yükler (boş istem), böylece ilk uyarı soğuk açılışı beklemez. Hata yutulur."""
+    if not llm_etkin():
+        return
+    import httpx
+    adres = os.getenv("OLLAMA_ADRES", "http://host.docker.internal:11434").rstrip("/")
+    try:
+        httpx.post(f"{adres}/api/generate", timeout=120, json={
+            "model": os.getenv("OLLAMA_MODEL", "gemma3:4b"), "prompt": "", "stream": False,
+            "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "24h")})
+    except Exception:  # noqa: BLE001 — model yoksa şablonla devam
+        pass

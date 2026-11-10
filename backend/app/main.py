@@ -38,7 +38,10 @@ aksiyon.TOPRAK_NEMI_ESIK = AYAR.get("sensor", {}).get("toprak_nemi_esik_yuzde", 
 @asynccontextmanager
 async def omur(_: FastAPI):
     """Veritabanı varsa: şema → örnek veri → zamanlayıcı. Yoksa yalnızca cihaz/hat uç noktaları çalışır."""
-    from . import db
+    import threading
+
+    from . import db, uyari
+    threading.Thread(target=uyari.isit, name="llm-isit", daemon=True).start()   # ilk uyarı soğuk açılışı beklemesin
     zamanlayici = None
     if db.veritabani_adresi():
         from . import ornek_veri
