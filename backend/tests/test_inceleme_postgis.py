@@ -90,6 +90,8 @@ def test_elle_kapatma_cihaz_idli_firmware_icin_de_gecerli(istemci, monkeypatch):
     assert r["elle_kapatma"] is True and r["cihaz_sayisi"] == 1
     d = istemci.get("/cihaz/durum?cihaz_id=sera-01").json()
     assert d["isitici"] == "kapali" and "elle kapatma açık" in d["gerekceler"] and d["pompa_sn"] == 0
+    m = istemci.get("/mod").json()
+    assert m["elle_kapatma"] is True and m["cihazlar"]["sera-01"]["elle_kapatma"] is True
     # sonradan bağlanan cihaz da elle kapatmayı devralır
     istemci.post("/okumalar", json={"cihaz_id": "sera-02", "ic_sicaklik_c": -5.0})
     assert istemci.get("/cihaz/durum?cihaz_id=sera-02").json()["isitici"] == "kapali"
@@ -118,3 +120,16 @@ def test_eski_bildirim_tablosu_gocu(istemci):
         sutunlar = {r[0] for r in b.execute(text(
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'bildirimler'"))}
     assert kisitlar == {"tek_bildirim_v2"} and {"pencere_bitis", "guven", "senaryo"} <= sutunlar
+
+
+def test_panel_girisi_acikken_bot_kayit_yapabilir(istemci, monkeypatch):
+    monkeypatch.setenv("PANEL_KULLANICILAR", "yon:s:yonetici")
+    govde = {"ad": "A", "telegram_chat_id": "5", "seralar": [{"ad": "S", "urun": "domates", "enlem": 36.36, "boylam": 30.29}]}
+    assert istemci.post("/api/register-farmer", json=govde).status_code == 401                 # anahtarsız: giriş gerekli
+    assert istemci.post("/api/register-farmer", json=govde, headers={"X-Bot-Anahtari": "yanlis"}).status_code == 401
+    r = istemci.post("/api/register-farmer", json=govde, headers={"X-Bot-Anahtari": "gizli"})
+    assert r.status_code == 201
+    cid = r.json()["ciftci_id"]
+    sera = {"ad": "S2", "urun": "biber", "enlem": 36.36, "boylam": 30.29}
+    assert istemci.post(f"/api/ciftciler/{cid}/seralar", json=sera, headers={"X-Bot-Anahtari": "gizli"}).status_code == 201
+    assert istemci.post("/api/hesapla", headers={"X-Bot-Anahtari": "gizli"}).status_code == 401     # yalnız kayıt uçları

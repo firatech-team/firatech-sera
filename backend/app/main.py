@@ -219,6 +219,16 @@ def cihaz_durumu(cihaz_id: str | None = None, x_cihaz_anahtari: str | None = Hea
     return karar
 
 
+@app.get("/mod")
+def mod_oku():
+    """Genel otomatik mod / elle kapatma durumu ve cihazların anlık ısıtıcı kararı (panel için)."""
+    return {"otomatik_mod": DURUM.otomatik_mod, "elle_kapatma": DURUM.elle_kapatma,
+            "cihazlar": {c: {"otomatik_mod": d.otomatik_mod, "elle_kapatma": d.elle_kapatma,
+                             "isitici_acik": d.isitici_acik,
+                             "son_okuma": d.son_okuma_zamani.isoformat(timespec="minutes") if d.son_okuma_zamani else None}
+                         for c, d in CIHAZ_DURUMLARI.items()}}
+
+
 @app.post("/mod")
 def mod_degistir(m: Mod):
     """Otomatik modu ve elle kapatmayı değiştirir.
@@ -247,7 +257,7 @@ def gunluk_oku(adet: int = 20):
 @app.middleware("http")
 async def yetki_kontrolu(istek: Request, sonraki):
     oturum = yetki.cerez_coz(istek.cookies.get(yetki.CEREZ))
-    k = yetki.karar(istek.url.path, istek.method, oturum)
+    k = yetki.karar(istek.url.path, istek.method, oturum, istek.headers.get("x-bot-anahtari"))
     if k:
         kod, neden = k
         sayfa = istek.method == "GET" and not istek.url.path.startswith("/api/")
