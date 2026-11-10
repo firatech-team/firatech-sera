@@ -63,15 +63,32 @@ def isitici_karari(d: Durum, risk: dict, esik_c: float, simdi: datetime) -> str:
     return "kapali"
 
 
+def gecerli_toprak_nemi(deger) -> float | None:
+    """Toprak nemi 0–100 arasında değilse (ör. firmware okuyamayınca -1 gönderir) geçersiz sayılır."""
+    if deger is None:
+        return None
+    try:
+        v = float(deger)
+    except (TypeError, ValueError):
+        return None
+    return v if 0 <= v <= 100 else None
+
+
 def pompa_karari(d: Durum, risk: dict, simdi: datetime) -> int:
-    """Pompanın kaç saniye çalışacağını döndürür (0 = çalışmaz)."""
+    """Pompanın kaç saniye çalışacağını döndürür (0 = çalışmaz).
+
+    Geçersiz ya da eski (SENSOR_ZAMAN_ASIMI) toprak nemi okumasıyla pompa çalışmaz.
+    """
     if d.elle_kapatma or not d.otomatik_mod or d.son_okuma is None:
+        return 0
+    if d.son_okuma_zamani is None or simdi - d.son_okuma_zamani > SENSOR_ZAMAN_ASIMI:
         return 0
     if pencerede_mi(simdi, risk) or not 7 <= simdi.hour < 20:
         return 0  # don penceresinde ve gece sulama yok
     if d.pompa_son_calisma and simdi - d.pompa_son_calisma < POMPA_BEKLEME:
         return 0
-    if d.son_okuma.get("toprak_nemi_yuzde", 100) < TOPRAK_NEMI_ESIK:
+    toprak = gecerli_toprak_nemi(d.son_okuma.get("toprak_nemi_yuzde"))
+    if toprak is not None and toprak < TOPRAK_NEMI_ESIK:
         d.pompa_son_calisma = simdi
         return POMPA_SURE_SN
     return 0

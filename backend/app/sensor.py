@@ -63,8 +63,10 @@ def kalibrasyon_uygula(saatler: list[datetime], modeller: dict[str, list], kal: 
 
 def anlik_kontrol(urun: str, ic_c: float | None, toprak: float | None) -> list[tuple[str, str]]:
     """[(olay, açıklama)] — ölçüme göre hemen bildirilecek durumlar."""
+    from .aksiyon import gecerli_toprak_nemi
     sonuc = []
     a = ayar()
+    toprak = gecerli_toprak_nemi(toprak)   # okunamayan sensör (-1) "kuru" sayılmaz
     pay = AYAR["ayarlar"]["temkin_payi_c"]
     don, _ = esik(urun, "don")
     sicak, _ = esik(urun, "sicak")
@@ -94,8 +96,11 @@ def kaydet_okuma(s, cihaz_id: str, veri: dict, kaynak: str = "cihaz", zaman: dat
         k = sera_konumu(s, cihaz.sera_id)
         h = canli.simdiki(*k, onbellek_sn=ayar()["canli_hava_onbellek_dk"] * 60) if k else None
         dis_c = h["sicaklik_c"] if h else None
+    from .aksiyon import gecerli_toprak_nemi
+    alanlar = {k: veri.get(k) for k in ("ic_sicaklik_c", "ic_nem_yuzde", "toprak_nemi_yuzde", "isitici_acik", "pompa_acik")}
+    alanlar["toprak_nemi_yuzde"] = gecerli_toprak_nemi(alanlar["toprak_nemi_yuzde"])
     o = db.SensorOkuma(sera_id=cihaz.sera_id, cihaz_id=cihaz_id, zaman=zaman, dis_sicaklik_c=dis_c, kaynak=kaynak,
-                       **{k: veri.get(k) for k in ("ic_sicaklik_c", "ic_nem_yuzde", "toprak_nemi_yuzde", "isitici_acik", "pompa_acik")})
+                       **alanlar)
     s.add(o)
     cihaz.son_gorulme = zaman
     s.flush()

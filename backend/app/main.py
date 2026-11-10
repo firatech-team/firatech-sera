@@ -32,7 +32,7 @@ risk.TEMKIN_PAYI = AYAR["ayarlar"]["temkin_payi_c"]
 risk.BOSLUK_TOLERANSI = AYAR["ayarlar"]["bosluk_toleransi_saat"]
 risk.EN_KISA_SURE = AYAR["ayarlar"]["en_kisa_sure_saat"]
 risk.HAZIRLIK_SURESI = AYAR["ayarlar"]["hazirlik_suresi_saat"]
-
+aksiyon.TOPRAK_NEMI_ESIK = AYAR.get("sensor", {}).get("toprak_nemi_esik_yuzde", aksiyon.TOPRAK_NEMI_ESIK)
 
 
 @asynccontextmanager
@@ -66,11 +66,8 @@ SON_UYARI: dict = {}
 
 
 def esik_bilgisi(urun: str) -> tuple[float, bool]:
-    """(eşik, temsili_mi). Kaynaklı eşik yoksa temsili eşik kullanılır ve işaretlenir."""
-    u = AYAR["urunler"][urun]
-    if u.get("esik_c") is not None and u.get("kaynak"):
-        return float(u["esik_c"]), False
-    return float(AYAR["temsili_esik_c"]), True
+    """(don eşiği, teyitsiz_mi). Kural ayar.esik ile aynıdır: uzman teyidi yoksa eşik her çıktıda işaretlenir."""
+    return ayar_esik(urun, "don")
 
 
 def kalibrasyon_farki() -> float:
@@ -131,6 +128,7 @@ class Okuma(BaseModel):
 class Mod(BaseModel):
     otomatik_mod: bool | None = None
     elle_kapatma: bool | None = None
+    cihaz_id: str | None = None   # boşsa bütün cihazlara (ve sonradan bağlanacaklara) uygulanır
 
 
 @app.post("/calistir")
@@ -141,10 +139,9 @@ def calistir_uc(urun: str = "domates"):
 @app.post("/okumalar")
 def okuma_al(o: Okuma, x_cihaz_anahtari: str | None = Header(None)):
     """Firmware uç noktası (geriye uyumlu). Cihaz bir seraya bağlıysa okuma veritabanına da yazılır."""
-    beklenen = os.getenv("CIHAZ_API_ANAHTARI")
-    if beklenen and x_cihaz_anahtari != beklenen:
-        raise HTTPException(401, "Geçersiz cihaz anahtarı")
+    _cihaz_anahtari_kontrol(x_cihaz_anahtari)
     veri = o.model_dump()
+    veri["toprak_nemi_yuzde"] = aksiyon.gecerli_toprak_nemi(veri["toprak_nemi_yuzde"])  # -1 = okunamadı
     _durum(o.cihaz_id).son_okuma, _durum(o.cihaz_id).son_okuma_zamani = veri, datetime.now()
     gunluk.yaz("okuma", veri)
     sonuc = {"tamam": True, "kayit": None}
@@ -159,11 +156,22 @@ def okuma_al(o: Okuma, x_cihaz_anahtari: str | None = Header(None)):
     return sonuc
 
 
+def _cihaz_anahtari_kontrol(anahtar: str | None) -> None:
+    beklenen = os.getenv("CIHAZ_API_ANAHTARI")
+    if beklenen and anahtar != beklenen:
+        raise HTTPException(401, "Geçersiz cihaz anahtarı")
+
+
 def _durum(cihaz_id: str | None) -> aksiyon.Durum:
-    """Cihaz başına ayrı aksiyon durumu (ısıtıcı süresi, bekleme vb.)."""
+    """Cihaz başına ayrı aksiyon durumu (ısıtıcı süresi, bekleme vb.).
+
+    Yeni cihaz, genel moddaki otomatik mod / elle kapatma ayarını devralır (POST /mod cihaz_id'siz).
+    """
     if not cihaz_id:
         return DURUM
-    return CIHAZ_DURUMLARI.setdefault(cihaz_id, aksiyon.Durum())
+    if cihaz_id not in CIHAZ_DURUMLARI:
+        CIHAZ_DURUMLARI[cihaz_id] = aksiyon.Durum(otomatik_mod=DURUM.otomatik_mod, elle_kapatma=DURUM.elle_kapatma)
+    return CIHAZ_DURUMLARI[cihaz_id]
 
 
 def _sera_riski(cihaz_id: str) -> tuple[dict, float] | None:
@@ -185,8 +193,9 @@ def _sera_riski(cihaz_id: str) -> tuple[dict, float] | None:
 
 
 @app.get("/cihaz/durum")
-def cihaz_durumu(cihaz_id: str | None = None):
+def cihaz_durumu(cihaz_id: str | None = None, x_cihaz_anahtari: str | None = Header(None)):
     """Firmware: OLED metni, ısıtıcı ve pompa komutu. cihaz_id verilirse bağlı seranın riski kullanılır."""
+    _cihaz_anahtari_kontrol(x_cihaz_anahtari)
     simdi = datetime.now()
     d = _durum(cihaz_id)
     bagli = _sera_riski(cihaz_id) if cihaz_id else None
@@ -212,12 +221,21 @@ def cihaz_durumu(cihaz_id: str | None = None):
 
 @app.post("/mod")
 def mod_degistir(m: Mod):
-    if m.otomatik_mod is not None:
-        DURUM.otomatik_mod = m.otomatik_mod
-    if m.elle_kapatma is not None:
-        DURUM.elle_kapatma = m.elle_kapatma
+    """Otomatik modu ve elle kapatmayı değiştirir.
+
+    cihaz_id verilmezse genel durum ile bağlı bütün cihazların durumu birlikte değişir; böylece
+    elle kapatma, cihaz_id ile durum çeken firmware'i de her zaman kapatır.
+    """
+    hedefler = [_durum(m.cihaz_id)] if m.cihaz_id else [DURUM, *CIHAZ_DURUMLARI.values()]
+    for d in hedefler:
+        if m.otomatik_mod is not None:
+            d.otomatik_mod = m.otomatik_mod
+        if m.elle_kapatma is not None:
+            d.elle_kapatma = m.elle_kapatma
     gunluk.yaz("mod", m.model_dump())
-    return {"otomatik_mod": DURUM.otomatik_mod, "elle_kapatma": DURUM.elle_kapatma}
+    d = hedefler[0]
+    return {"otomatik_mod": d.otomatik_mod, "elle_kapatma": d.elle_kapatma, "cihaz_id": m.cihaz_id,
+            "cihaz_sayisi": len(CIHAZ_DURUMLARI)}
 
 
 @app.get("/gunluk")
