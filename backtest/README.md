@@ -53,11 +53,14 @@ Ayrıntı: [sonuc_kumluca_2025_subat.md](sonuc_kumluca_2025_subat.md). 23 gece, 
 
 | Tahmin | Tahmin düzeltme | Yakalanan don | Yanlış alarm | POD | FAR |
 | --- | --- | --- | --- | --- | --- |
-| 1 gün önce | kapalı | 3 / 10 | 0 | 0,30 | 0,00 |
-| 1 gün önce | **açık** | **8 / 10** | 1 | **0,80** | 0,11 |
-| 3 gün önce | **açık** | **8 / 10** | 1 | **0,80** | 0,11 |
+| 1 gün önce | kapalı | 6 / 10 | 0 | 0,60 | 0,00 |
+| 1 gün önce | **açık** | **9 / 10** | 1 | **0,90** | 0,10 |
+| 3 gün önce | kapalı | 5 / 10 | 0 | 0,50 | 0,00 |
+| 3 gün önce | **açık** | **10 / 10** | 1 | **1,00** | 0,09 |
 
-Ham tahminler gece Kumluca'yı belirgin şekilde fazla sıcak gösteriyor (gece ortalama sapma ECMWF +4,1, GFS +2,4, ICON +1,4 °C; Şubat 2025'te ECMWF +6 °C). Model × ay × saat bazlı düzeltme (`backend/app/model/duzeltme.py`, Şubat–Mart 2025 hariç öğrenildi) bu sapmayı +0,7…+1,1 °C'ye indiriyor ve düzeltmesiz sistemin tamamen kaçırdığı 13 Şubat gecesini (−2,5 °C) 3 gün önceden "yüksek" olarak yakalıyor.
+Uyarı ölçütü canlı sistemle aynı (`bildirim.en_dusuk_seviye`, PR #2). Bu dönemde "düşük" ve "orta" aynı sonucu veriyor; yalnızca "yüksek" sayılsaydı düzeltmeli sistem 8/10 yakalardı.
+
+Ham tahminler gece Kumluca'yı belirgin şekilde fazla sıcak gösteriyor (gece ortalama sapma ECMWF +4,1, GFS +2,4, ICON +1,4 °C; Şubat 2025'te ECMWF +6 °C). Model × ay × saat bazlı düzeltme (`backend/app/model/duzeltme.py`, Şubat–Mart 2025 hariç öğrenildi) bu sapmayı +0,7…+1,1 °C'ye indiriyor ve 13 Şubat gecesini (−2,5 °C) düzeltmesiz sistemin 2 gün önce düşük güvenle verdiği uyarı yerine 3 gün önceden yüksek güvenle yakalıyor.
 
 Sınırlılık: Gerçekleşen değer olarak ERA5 kullanıldı; sera bölgesindeki istasyon ya da sensör verisiyle teyit edilmeli. Tek bir kış dönemidir, istatistiksel genelleme için daha fazla sezon gerekir.
 

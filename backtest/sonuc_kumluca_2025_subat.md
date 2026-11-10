@@ -1,34 +1,36 @@
 # Geriye dönük test — Kumluca, 10 Şubat – 5 Mart 2025 (gerçek veri)
 
-Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce). Gerçekleşen: ERA5. Tahmin düzeltme 2022–2026 verisinden, Şubat–Mart 2025 HARİÇ öğrenildi.
+Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce). Gerçekleşen: ERA5. Tahmin düzeltme 2022–2026 verisinden, Şubat–Mart 2025 HARİÇ öğrenildi (`haric: 2025-02-01:2025-03-31`).
 
-> **Bu tablolar hangi koşullarda üretildi (sunumda bu sınırlarla anlatılmalı):**
-> - **Uyarı ölçütü eski:** Burada "uyarı" = skoru "yüksek" seviyede bir pencere. Canlı sistem artık her risk penceresini güven etiketiyle bildiriyor (`esikler.yaml → bildirim.en_dusuk_seviye: düşük`). Aynı ölçütle yeniden üretmek için: `python backtest/calistir.py --veri ... --donem --duzeltme ... --esik 2` (eski ölçüt: `--uyari-seviyesi yüksek`). Yeni ölçütte yakalama artabilir, yanlış alarm da artabilir.
-> - **"Don" tanımı:** ERA5'te gece sıcaklığının 2 °C (ya da 0 °C) altına inmesi. 2 °C temsili eşiktir; `esikler.yaml`'daki domates (−2 °C) ve biber (0 °C) eşikleri değildir.
-> - **Referans ERA5:** ERA5 yaklaşık 28 km'lik hücre ortalamasıdır ve gece minimumlarını yumuşatır; kıyıdaki sera alanını tam temsil etmeyebilir. Tahmin düzeltme de ERA5'e göre öğrenildiği için test ölçütüyle aynı referansa yaklaşır. 13 ve 22 Şubat 2025 gecelerinde Kumluca'da gerçekten don olduğu bir istasyon kaydı ya da haberle doğrulanmalıdır (henüz doğrulanmadı).
-> - **Örneklem küçük:** 23 gecenin 10'unda olay var; yüzdeler (%30 → %80) 10 olaya dayanır. "Başarı" değil, "bu dönemde gözlenen" olarak sunulmalı.
+Uyarı ölçütü canlı sistemle aynı (PR #2): `bildirim.en_dusuk_seviye = "düşük"` — bu seviye ve üstündeki risk penceresi, gözlenen olayla çakışıyorsa isabet.
 
-## Özet (eşik 2 °C)
+## Özet — eşik 2 °C, uyarı seviyesi "düşük" (canlı sistem)
 
 | Tahmin | Düzeltme | İsabet | Kaçırma | Yanlış alarm | Doğru sessizlik | POD | FAR |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 gün önce | kapalı | 3 | 7 | 0 | 13 | 0.3 | 0.0 |
-| 1 gün önce | **açık** | 8 | 2 | 1 | 12 | 0.8 | 0.11 |
-| 2 gün önce | kapalı | 3 | 7 | 0 | 13 | 0.3 | 0.0 |
-| 2 gün önce | **açık** | 7 | 3 | 1 | 12 | 0.7 | 0.12 |
-| 3 gün önce | kapalı | 3 | 7 | 0 | 13 | 0.3 | 0.0 |
-| 3 gün önce | **açık** | 8 | 2 | 1 | 12 | 0.8 | 0.11 |
+| 1 gün önce | kapalı | 6 | 4 | 0 | 13 | 0.6 | 0.0 |
+| 1 gün önce | **açık** | 9 | 1 | 1 | 12 | 0.9 | 0.1 |
+| 3 gün önce | kapalı | 5 | 5 | 0 | 13 | 0.5 | 0.0 |
+| 3 gün önce | **açık** | 10 | 0 | 1 | 12 | 1.0 | 0.09 |
 
-## Özet (eşik 0 °C)
+## Özet — eşik 0 °C, uyarı seviyesi "düşük"
 
 | Tahmin | Düzeltme | İsabet | Kaçırma | Yanlış alarm | Doğru sessizlik | POD | FAR |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 gün önce | kapalı | 0 | 6 | 0 | 17 | 0.0 | None |
-| 1 gün önce | **açık** | 4 | 2 | 1 | 16 | 0.67 | 0.2 |
-| 2 gün önce | kapalı | 0 | 6 | 0 | 17 | 0.0 | None |
-| 2 gün önce | **açık** | 3 | 3 | 1 | 16 | 0.5 | 0.25 |
-| 3 gün önce | kapalı | 0 | 6 | 0 | 17 | 0.0 | None |
-| 3 gün önce | **açık** | 3 | 3 | 1 | 16 | 0.5 | 0.25 |
+| 1 gün önce | kapalı | 3 | 3 | 0 | 17 | 0.5 | 0.0 |
+| 1 gün önce | **açık** | 5 | 1 | 1 | 16 | 0.83 | 0.17 |
+| 3 gün önce | kapalı | 3 | 3 | 0 | 17 | 0.5 | 0.0 |
+| 3 gün önce | **açık** | 5 | 1 | 1 | 16 | 0.83 | 0.17 |
+
+## Bildirim politikası karşılaştırması (düzeltme açık, eşik 2 °C)
+
+| Uyarı seviyesi | 1 gün önce yakalanan | 3 gün önce yakalanan | Yanlış alarm |
+| --- | --- | --- | --- |
+| düşük | 9/10 | 10/10 | 1 / 1 |
+| orta | 9/10 | 10/10 | 1 / 1 |
+| yüksek | 8/10 | 8/10 | 1 / 1 |
+
+Bu dönemde "düşük" ve "orta" aynı sonucu veriyor; "yüksek" 1–2 don gecesini kaçırıyor, yanlış alarmı azaltmıyor.
 
 ## En soğuk gece: 22 Şubat 2025 (eşik 2 °C, düzeltmeli)
 
@@ -41,28 +43,37 @@ Gözlenen: 22.02 02:00–10:00, 8 saat, uç -2.8°C
 | 3 gün önce (~72 sa) | 1.00 | yüksek | 21.02 23:00–10:00 | -0.9°C | yüksek | ✅ | ✅ |
 | 2 gün önce (~48 sa) | 1.00 | yüksek | 21.02 21:00–10:00 | -1.4°C | yüksek | ✅ | ✅ |
 | 1 gün önce (~24 sa) | 1.00 | yüksek | 21.02 23:00–10:00 | -1.5°C | yüksek | ✅ | ✅ |
-| 0 gün önce (~0 sa) | 1.00 | yüksek | 21.02 23:00–10:00 | -0.9°C | yüksek | ✅ | ✅ |
+| en son tahmin | 1.00 | yüksek | 21.02 23:00–10:00 | -0.9°C | yüksek | ✅ | ✅ |
 
-**Sonuç:** Sistem bu olayı yaklaşık 72 saat (3 gün) önce 'yüksek' olarak uyarırdı.
+**Sonuç:** Sistem bu olayı yaklaşık 72 saat (3 gün) önce uyarırdı (seviye yüksek, güven yüksek).
 
-## Düzeltmesiz sistemin kaçırdığı gece: 13 Şubat 2025 (−2.5 °C)
+## Düzeltmesiz sistemin geç yakaladığı gece: 13 Şubat 2025
 
 Düzeltmesiz:
+
 | Tahmin | Skor | Seviye | Pencere | Tahmini uç | Güven | Uyarı | Zaman isabeti |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 3 gün önce (~72 sa) | 0.23 | düşük | – | –°C | – | — | — |
-| 2 gün önce (~48 sa) | 0.35 | orta | 13.02 07:00–09:00 | 3.9°C | düşük | — | ✅ |
-| 1 gün önce (~24 sa) | 0.38 | orta | 13.02 02:00–09:00 | 3.7°C | düşük | — | ✅ |
-| 0 gün önce (~0 sa) | 0.44 | orta | 13.02 06:00–09:00 | 3.3°C | düşük | — | ✅ |
+| 2 gün önce (~48 sa) | 0.35 | orta | 13.02 07:00–09:00 | 3.9°C | düşük | ✅ | ✅ |
+| 1 gün önce (~24 sa) | 0.38 | orta | 13.02 02:00–09:00 | 3.7°C | düşük | ✅ | ✅ |
+| en son tahmin | 0.44 | orta | 13.02 06:00–09:00 | 3.3°C | düşük | ✅ | ✅ |
 
-**Sonuç:** Sistem bu olayı kaçırırdı.
+**Sonuç:** Sistem bu olayı yaklaşık 48 saat (2 gün) önce uyarırdı (seviye orta, güven düşük).
 
 Düzeltmeli:
+
 | Tahmin | Skor | Seviye | Pencere | Tahmini uç | Güven | Uyarı | Zaman isabeti |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 3 gün önce (~72 sa) | 1.00 | yüksek | 13.02 01:00–09:00 | 1.5°C | yüksek | ✅ | ✅ |
 | 2 gün önce (~48 sa) | 1.00 | yüksek | 13.02 00:00–10:00 | 1.2°C | yüksek | ✅ | ✅ |
 | 1 gün önce (~24 sa) | 1.00 | yüksek | 12.02 23:00–09:00 | 1.0°C | yüksek | ✅ | ✅ |
-| 0 gün önce (~0 sa) | 1.00 | yüksek | 13.02 00:00–10:00 | 0.7°C | yüksek | ✅ | ✅ |
+| en son tahmin | 1.00 | yüksek | 13.02 00:00–10:00 | 0.7°C | yüksek | ✅ | ✅ |
 
-**Sonuç:** Sistem bu olayı yaklaşık 72 saat (3 gün) önce 'yüksek' olarak uyarırdı.
+**Sonuç:** Sistem bu olayı yaklaşık 72 saat (3 gün) önce uyarırdı (seviye yüksek, güven yüksek).
+
+## Sınırlar
+
+- Eşik 2 °C temsili bir değerdir; ürün eşikleri (domates −2, biber/salatalık 0 °C) uzman teyidi bekliyor.
+- Gerçekleşen değer ERA5 (yeniden analiz); sera bölgesindeki istasyon/sensör ölçümünü birebir temsil etmez.
+- Tek kış dönemi, 10 olay gecesi: oranlar küçük örneklemdir, istatistiksel genelleme için daha fazla sezon gerekir.
+- 13 ve 22 Şubat 2025 donları henüz bir haber ya da istasyon kaydıyla doğrulanmadı (21–25 Şubat için MGM sahil kesimi zirai don uyarısı vardı).
