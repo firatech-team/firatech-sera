@@ -130,12 +130,35 @@ def grafik_yakalama(df, tablo, cikti):
     ax.grid(axis="x", visible=False)
     ax.set_ylabel("Yakalanan don gecesi")
     r3 = sonuc[(3, "Düzeltmeli")]
-    ax.set_title(f"Tahmin düzeltmeyle bu dönemde {r3['isabet']}/{r3['isabet'] + r3['kacirma']} don gecesi "
-                 f"3 gün önceden uyarıldı")   # başlık veriden; sonuç değişirse başlık da değişir
+    # Başlık veriden ve temkinli: en iyi çubuğu değil, 1–3 gün aralığındaki EN DÜŞÜK oranı öne çıkarır.
+    pod = {ad: [round(100 * (sonuc[(n, ad)]["pod"] or 0)) for n in (1, 2, 3)] for ad in ("Düzeltmesiz", "Düzeltmeli")}
+
+    def aralik(v):
+        return f"%{min(v)}" if min(v) == max(v) else f"%{min(v)}–{max(v)}"
+
+    ax.set_title(f"Düzeltmeyle 1–3 gün önce yakalanan don gecesi: en az %{min(pod['Düzeltmeli'])} "
+                 f"(düzeltmesiz {aralik(pod['Düzeltmesiz'])})")
     ax.legend(loc="upper left", ncols=2)
-    alt_yazi(fig, f"Kumluca, Şubat 2025, {sonuc[(1, 'Düzeltmeli')]['gece_sayisi']} gece · olay: ERA5'te gece "
-                  f"< {ESIK:g} °C (temsili eşik) · uyarı: '{r3['uyari_seviyesi']}' ve üstü seviyede risk penceresi")
-    fig.tight_layout(rect=(0, .03, 1, 1))
+    olay_sayisi = r3["isabet"] + r3["kacirma"]
+    kacan = {}   # düzeltmeli sistemin kaçırdığı geceler → hangi günlerde, gerçekleşen
+    alarm = set()
+    for n in (1, 2, 3):
+        for d in sonuc[(n, "Düzeltmeli")]["detay"]:
+            g = pd.Timestamp(d["gece"])
+            if d["sonuc"] == "kacirma":
+                kacan.setdefault(g, {"gun": [], "c": d["gozlenen_uc_c"]})["gun"].append(n)
+            elif d["sonuc"] == "yanlis_alarm":
+                alarm.add(g)
+    notlar = [f"Tek kış dönemi, {olay_sayisi} olay; gün önceleri arasındaki ±1 gecelik fark örneklem gürültüsüdür."]
+    for g, k in sorted(kacan.items()):
+        notlar.append(f"Düzeltmeli sistemin kaçırdığı gece: {g.day} Şubat ({', '.join(map(str, k['gun']))} gün önce; "
+                      f"gerçekleşen {k['c']:.1f} °C, eşiğe yakın).")
+    if alarm:
+        notlar.append("Yanlış alarm: " + ", ".join(f"{g.day} Şubat" for g in sorted(alarm)) + ".")
+    alt_yazi(fig, " ".join(notlar) + f"  Kumluca, Şubat 2025, {sonuc[(1, 'Düzeltmeli')]['gece_sayisi']} gece · olay: "
+                  f"ERA5'te gece < {ESIK:g} °C (temsili eşik) · uyarı: '{r3['uyari_seviyesi']}' ve üstü seviyede "
+                  f"risk penceresi")
+    fig.tight_layout(rect=(0, .06, 1, 1))
     kaydet(fig, cikti / "2_yakalama_orani.png")
 
 
