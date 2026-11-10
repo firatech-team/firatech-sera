@@ -79,7 +79,9 @@ def test_don_senaryosu_domates_serasinda_uyari_uretir(istemci, monkeypatch):
 
 
 def test_elle_kapatma_cihaz_idli_firmware_icin_de_gecerli(istemci, monkeypatch):
-    from app import hesaplama, veri
+    from app import aksiyon, hesaplama, main, veri
+    monkeypatch.setattr(main, "CIHAZ_DURUMLARI", {})          # önceki testlerin cihaz durumları taşınmasın
+    monkeypatch.setattr(main, "DURUM", aksiyon.Durum())
     monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel()))
     assert istemci.post("/api/cihazlar", json={"cihaz_id": "sera-01", "sera_id": 1}).status_code == 201
     istemci.post("/okumalar", json={"cihaz_id": "sera-01", "ic_sicaklik_c": -5.0, "toprak_nemi_yuzde": -1})
@@ -91,7 +93,6 @@ def test_elle_kapatma_cihaz_idli_firmware_icin_de_gecerli(istemci, monkeypatch):
     # sonradan bağlanan cihaz da elle kapatmayı devralır
     istemci.post("/okumalar", json={"cihaz_id": "sera-02", "ic_sicaklik_c": -5.0})
     assert istemci.get("/cihaz/durum?cihaz_id=sera-02").json()["isitici"] == "kapali"
-    istemci.post("/mod", json={"elle_kapatma": False})
 
 
 def test_cihaz_anahtari_durum_ucunda_da_istenir(istemci, monkeypatch):
