@@ -73,6 +73,13 @@
       <p class="not">Senaryolar canlı tahmine yapay bir olay ekler; kayıtlar ve mesajlar “DEMO” olarak işaretlenir.</p>
     </details>
 
+    <details class="demo yalniz-yonetici" id="otomasyon">
+      <summary>Isıtma ve sulama (sera cihazı)</summary>
+      <label class="anahtar"><input type="checkbox" id="mod-otomatik"> Otomatik önlem: risk penceresinde ve güven yüksekse ısıtmayı başlat</label>
+      <label class="anahtar"><input type="checkbox" id="mod-kapat"> Elle kapatma: ısıtıcı ve pompa kapalı kalır</label>
+      <p class="not" id="mod-not">Sera içi sıcaklık ürün eşiğinin altına inerse otomatik mod kapalıyken de ısıtıcı açılır; elle kapatma her şeyi kapatır.</p>
+    </details>
+
     <details class="esikler">
       <summary>Ürün eşikleri, veri ve model</summary>
       <table id="esik-tablosu"></table>
