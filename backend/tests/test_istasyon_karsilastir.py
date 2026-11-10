@@ -61,6 +61,43 @@ def test_ozet_isaret_ve_esik_sayilari():
     assert ik.ozet(ref, pd.Series(dtype=float))["gece"] == 0
 
 
+LISTE = ('"USAF","WBAN","STATION NAME","CTRY","STATE","ICAO","LAT","LON","ELEV(M)","BEGIN","END"\n'
+         '"173000","99999","ANTALYA","TU","","","+36.900","+30.800","+0064.0","19570101","20260101"\n')
+
+
+def test_meteostat_oku_model_satirlari_atilir_ve_utc_cevrilir():
+    ham = pd.DataFrame({"year": [2025, 2025, 2025], "month": [2, 2, 2], "day": [12, 12, 12], "hour": [21, 22, 23],
+                        "temp": [6.1, 5.0, 4.0], "temp_source": ["synop", "dwd_mosmix", "isd_lite"]})
+    df, bilgi = ik.meteostat_oku(ham)
+    assert list(df["zaman"]) == [pd.Timestamp("2025-02-13 00:00"), pd.Timestamp("2025-02-13 02:00")]
+    assert list(df["sicaklik"]) == [6.1, 4.0]
+    assert bilgi["atilan_model_satiri"] == 1 and set(bilgi["kaynaklar"]) == {"synop", "isd_lite"}
+    with pytest.raises(ValueError):
+        ik.meteostat_oku(pd.DataFrame({"x": [1], "temp": [1.0]}))
+
+
+def test_noaa_csv_vermezse_meteostat_kullanilir(monkeypatch):
+    import gzip
+    ham = pd.DataFrame({"time": pd.date_range("2025-02-11 21:00", periods=72, freq="h").strftime("%Y-%m-%d %H:%M:%S"),
+                        "temp": 8.0, "temp_source": "synop"}).to_csv(index=False).encode()
+
+    class Cevap:
+        def __init__(self, metin="", icerik=b""):
+            self.text, self.content, self.status_code, self.url = metin, icerik, 200, "u"
+
+        def raise_for_status(self):
+            pass
+
+    def sahte_get(url, **kw):
+        return Cevap(metin="<html>bakım</html>") if "global-hourly" in url else Cevap(icerik=gzip.compress(ham))
+
+    monkeypatch.setattr(ik.httpx, "get", sahte_get)
+    sat = pd.Series({"kimlik": "17375099999", "STATION NAME": "TEST", "LAT": 36.3, "LON": 30.15,
+                     "ELEV(M)": "2", "km": 15.0})
+    ist, bilgi, kaynak = ik.istasyon_verisi(sat, BAS, BIT)
+    assert kaynak == "Meteostat 17375" and len(ist) > 0 and bilgi["enlem"] == 36.3
+
+
 def test_yakin_istasyonlar_mesafe_ve_donem():
     liste = ('"USAF","WBAN","STATION NAME","CTRY","STATE","ICAO","LAT","LON","ELEV(M)","BEGIN","END"\n'
              '"100000","99999","UZAK KIYI","TU","","","+36.900","+30.800","+0064.0","19570101","20260101"\n'
@@ -101,6 +138,8 @@ def test_uctan_uca_ag_taklidi(tmp_path, monkeypatch):
     def sahte_get(url, params=None, **kw):
         if "global-hourly" in url:
             return Cevap(metin=isd)
+        if "isd-history" in url:
+            return Cevap(metin=LISTE)
         return Cevap(js=om((params or {}).get("models")))
 
     monkeypatch.setattr(ik.httpx, "get", sahte_get)

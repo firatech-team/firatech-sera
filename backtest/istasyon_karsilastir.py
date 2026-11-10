@@ -14,7 +14,9 @@ Bu betik:
     python backtest/istasyon_karsilastir.py --istasyon-csv olcum.csv --enlem 36.3 --boylam 30.1
 
 İstasyon ölçümü: NOAA NCEI Integrated Surface Database (ISD, "global-hourly"); istasyon listesi isd-history.csv.
-İstasyonun adı, konumu ve yüksekliği NOAA dosyalarından okunur. Yerel dosyada sütunlar: zaman (yerel saat,
+NOAA dosyası alınamazsa aynı istasyonun (WMO numarası) Meteostat saatlik verisi kullanılır; Meteostat'ın eksik
+saatleri doldurduğu model verisi atılır, kullanılan ölçüm kaynakları raporda yazar. İstasyonun adı, konumu ve
+yüksekliği NOAA listesinden okunur. Yerel dosyada sütunlar: zaman (yerel saat,
 Europe/Istanbul), sicaklik (°C).
 
 Gece tanımı backtest/grafik.py ile aynı: 12:00–12:00 aralığı, gece yarısından sonraki tarihle adlandırılır.
@@ -35,6 +37,9 @@ KOK = Path(__file__).resolve().parent
 ARSIV = "https://archive-api.open-meteo.com/v1/archive"
 ISD = "https://www.ncei.noaa.gov/data/global-hourly/access/{yil}/{istasyon}.csv"
 ISD_LISTE = "https://www.ncei.noaa.gov/pub/data/noaa/isd-history.csv"
+METEOSTAT = "https://data.meteostat.net/hourly/{yil}/{istasyon}.csv.gz"   # NOAA alınamazsa yedek
+# Meteostat eksik ölçümleri model verisiyle doldurur; kaynağı bunlardan birini içeren satırlar atılır.
+MODEL_KAYNAKLARI = ("model", "mosmix", "forecast", "gfs", "icon", "ecmwf", "gdps", "era5")
 YEREL = "Europe/Istanbul"
 KUMLUCA = (36.37, 30.29)                     # indir.py varsayılanı
 VARSAYILAN = "Varsayılan (models yok)"
@@ -91,6 +96,8 @@ def isd_indir(istasyon: str, baslangic: str, bitis: str) -> tuple[pd.DataFrame, 
     for yil in range(pd.Timestamp(baslangic).year, pd.Timestamp(bitis).year + 1):
         r = httpx.get(ISD.format(yil=yil, istasyon=istasyon), timeout=120, follow_redirects=True)
         r.raise_for_status()
+        if not r.text.lstrip().lstrip('"').startswith("STATION"):
+            raise ValueError(f"CSV gelmedi (HTTP {r.status_code}, {r.url}, içerik: {r.text[:120]!r})")
         df, b = isd_oku(r.text)
         parcalar.append(df)
         bilgi = bilgi or b
@@ -99,19 +106,88 @@ def isd_indir(istasyon: str, baslangic: str, bitis: str) -> tuple[pd.DataFrame, 
               & (df["zaman"] < pd.Timestamp(bitis) + pd.Timedelta(days=1))], bilgi
 
 
-def yakin_istasyonlar(liste_metni: str, merkez: tuple[float, float], yaricap_km: float,
-                      baslangic: str, bitis: str) -> pd.DataFrame:
-    """isd-history.csv içinden, merkeze yaricap_km içinde olup dönemi kapsayan istasyonlar (yakından uzağa)."""
+# ---------------------------------------------------------------- istasyon (Meteostat, yedek)
+def meteostat_oku(ham: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Meteostat saatlik tablo (UTC) → (zaman [yerel, tz'siz], sicaklik); model kaynaklı satırlar atılır.
+    Sütun adları sürümler arasında değişebildiği için zaman sütunları adlarına göre bulunur."""
+    if "time" in ham:
+        zaman = pd.to_datetime(ham["time"], utc=True)
+    elif {"year", "month", "day", "hour"} <= set(ham.columns):
+        zaman = pd.to_datetime(ham[["year", "month", "day", "hour"]].astype(int), utc=True)
+    elif {"date", "hour"} <= set(ham.columns):
+        zaman = pd.to_datetime(ham["date"], utc=True) + pd.to_timedelta(ham["hour"].astype(int), unit="h")
+    else:
+        raise ValueError(f"tanınmayan sütunlar: {list(ham.columns)[:12]}")
+    df = pd.DataFrame({"zaman": zaman.dt.tz_convert(YEREL).dt.tz_localize(None),
+                       "sicaklik": pd.to_numeric(ham["temp"], errors="coerce")})
+    bilgi = {}
+    if "temp_source" in ham:
+        kaynak = ham["temp_source"].astype(str).str.lower()
+        model = kaynak.apply(lambda k: any(m in k for m in MODEL_KAYNAKLARI))
+        bilgi["kaynaklar"] = kaynak[~model].value_counts().to_dict()
+        bilgi["atilan_model_satiri"] = int((model & df["sicaklik"].notna()).sum())
+        df = df[~model.to_numpy()]
+    return df.dropna().sort_values("zaman").reset_index(drop=True), bilgi
+
+
+def meteostat_indir(wmo: str, baslangic: str, bitis: str) -> tuple[pd.DataFrame, dict]:
+    parcalar, bilgi = [], {}
+    for yil in range(pd.Timestamp(baslangic).year, pd.Timestamp(bitis).year + 1):
+        r = httpx.get(METEOSTAT.format(yil=yil, istasyon=wmo), timeout=120, follow_redirects=True)
+        r.raise_for_status()
+        df, bilgi = meteostat_oku(pd.read_csv(io.BytesIO(r.content), compression="gzip"))
+        parcalar.append(df)
+    df = pd.concat(parcalar, ignore_index=True)
+    return df[(df["zaman"] >= pd.Timestamp(baslangic) - pd.Timedelta(days=1))
+              & (df["zaman"] < pd.Timestamp(bitis) + pd.Timedelta(days=1))], bilgi
+
+
+def istasyon_listesi(liste_metni: str, merkez: tuple[float, float]) -> pd.DataFrame:
+    """isd-history.csv → kimlik (USAF+WBAN), ad, konum, yükseklik, dönem ve merkeze uzaklık (km)."""
     l = pd.read_csv(io.StringIO(liste_metni), dtype=str)
-    l = l.dropna(subset=["LAT", "LON", "BEGIN", "END"])
+    l = l.dropna(subset=["LAT", "LON", "BEGIN", "END"]).copy()
     l["LAT"], l["LON"] = l["LAT"].astype(float), l["LON"].astype(float)
-    l = l[(l["LAT"] != 0) | (l["LON"] != 0)]
-    bas, bit = baslangic.replace("-", ""), bitis.replace("-", "")
-    l = l[(l["BEGIN"] <= bas) & (l["END"] >= bit)].copy()
+    l = l[(l["LAT"] != 0) | (l["LON"] != 0)].copy()
     l["km"] = [mesafe_km(merkez[0], merkez[1], e, b) for e, b in zip(l["LAT"], l["LON"])]
-    l = l[l["km"] <= yaricap_km].sort_values("km")
     l["kimlik"] = l["USAF"].str.zfill(6) + l["WBAN"].str.zfill(5)
     return l[["kimlik", "STATION NAME", "LAT", "LON", "ELEV(M)", "BEGIN", "END", "km"]].reset_index(drop=True)
+
+
+def yakin_istasyonlar(liste_metni: str, merkez: tuple[float, float], yaricap_km: float,
+                      baslangic: str, bitis: str) -> pd.DataFrame:
+    """Merkeze yaricap_km içinde olup dönemi kapsayan istasyonlar (yakından uzağa)."""
+    l = istasyon_listesi(liste_metni, merkez)
+    bas, bit = baslangic.replace("-", ""), bitis.replace("-", "")
+    l = l[(l["BEGIN"] <= bas) & (l["END"] >= bit) & (l["km"] <= yaricap_km)]
+    return l.sort_values("km").reset_index(drop=True)
+
+
+def istasyon_verisi(sat: pd.Series, baslangic: str, bitis: str):
+    """Önce NOAA ISD, olmazsa Meteostat (aynı WMO numarası). (tablo, bilgi, kaynak) ya da (None, None, None)."""
+    kimlik = sat["kimlik"]
+    bilgi = {"ad": sat["STATION NAME"], "enlem": float(sat["LAT"]), "boylam": float(sat["LON"]),
+             "yukseklik_m": float(sat["ELEV(M)"]) if pd.notna(sat["ELEV(M)"]) else None, "km": float(sat["km"])}
+    try:
+        ist, b = isd_indir(kimlik, baslangic, bitis)
+        if ist.empty:
+            raise ValueError("dönemde ölçüm yok")
+        bilgi.update({k: v for k, v in b.items() if v is not None})
+        print(f"  {kimlik} {bilgi['ad']}: NOAA ISD, {len(ist)} ölçüm")
+        return ist, bilgi, f"NOAA ISD {kimlik}"
+    except Exception as e:
+        print(f"  {kimlik} {bilgi['ad']}: NOAA alınamadı ({str(e)[:160]}); Meteostat deneniyor…")
+    wmo = kimlik[:5]
+    try:
+        ist, b = meteostat_indir(wmo, baslangic, bitis)
+        if ist.empty:
+            raise ValueError("dönemde ölçüm yok")
+        bilgi.update(b)
+        print(f"  {kimlik} {bilgi['ad']}: Meteostat {wmo}, {len(ist)} ölçüm"
+              + (f", kaynaklar {b['kaynaklar']}, atılan model satırı {b['atilan_model_satiri']}" if "kaynaklar" in b else ""))
+        return ist, bilgi, f"Meteostat {wmo}"
+    except Exception as e:
+        print(f"  {kimlik} {bilgi['ad']}: Meteostat da alınamadı ({str(e)[:160]})")
+    return None, None, None
 
 
 # ---------------------------------------------------------------- Open-Meteo arşivi
@@ -172,7 +248,9 @@ def en_buyuk_fark(a: pd.DataFrame, b: pd.DataFrame) -> float | None:
 def istasyon_bolumu(bilgi: dict, kaynak: str, tablo: pd.DataFrame, ozetler: dict, grid: dict, hatalar: dict) -> list[str]:
     s = [f"## {bilgi.get('ad') or '?'} ({kaynak})", "",
          f"Konum {bilgi.get('enlem')}, {bilgi.get('boylam')} · {bilgi.get('yukseklik_m')} m"
-         + (f" · Kumluca'ya {bilgi['km']:.0f} km" if "km" in bilgi else ""), "",
+         + (f" · Kumluca'ya {bilgi['km']:.0f} km" if "km" in bilgi else "")
+         + (f" · ölçüm kaynakları {bilgi['kaynaklar']}, model kaynaklı {bilgi['atilan_model_satiri']} saat atıldı"
+            if "kaynaklar" in bilgi else ""), "",
          f"| Veri seti | Izgara noktası (yükseklik) | Gece | Ortalama fark | Ortalama mutlak fark | En soğuk sapma | "
          f"Yalnız veri setinde < {ESIK:g} °C | Yalnız istasyonda < {ESIK:g} °C | İkisinde < {ESIK:g} °C |",
          "|---|---|---|---|---|---|---|---|---|"]
@@ -233,7 +311,7 @@ def main(argv=None):
     a.add_argument("--baslangic", default="2025-02-01")
     a.add_argument("--bitis", default="2025-02-28")
     a.add_argument("--yaricap", type=float, default=120, help="Kumluca'ya en fazla kaç km (varsayılan 120)")
-    a.add_argument("--istasyon", help="tek bir NOAA ISD istasyonu (USAF+WBAN, ör. 17300099999)")
+    a.add_argument("--istasyon", help="tek bir istasyon (NOAA kimliği USAF+WBAN, ör. 17375099999 Finike)")
     a.add_argument("--istasyon-csv", help="NOAA yerine yerel ölçüm dosyası: zaman (yerel saat), sicaklik")
     a.add_argument("--enlem", type=float, help="--istasyon-csv ile istasyonun enlemi")
     a.add_argument("--boylam", type=float, help="--istasyon-csv ile istasyonun boylamı")
@@ -251,29 +329,24 @@ def main(argv=None):
                  "km": mesafe_km(*KUMLUCA, g.enlem, g.boylam)}
         istasyonlar.append((ist, bilgi, "yerel dosya"))
     else:
+        print("NOAA istasyon listesi indiriliyor…")
+        r = httpx.get(ISD_LISTE, timeout=120, follow_redirects=True)
+        r.raise_for_status()
         if g.istasyon:
-            kimlikler = [(g.istasyon, None)]
+            liste = istasyon_listesi(r.text, KUMLUCA)
+            secilen = liste[liste["kimlik"] == g.istasyon]
+            if secilen.empty:
+                raise SystemExit(f"{g.istasyon} NOAA istasyon listesinde yok.")
         else:
-            print(f"Kumluca'ya {g.yaricap:g} km içindeki NOAA ISD istasyonları aranıyor…")
-            r = httpx.get(ISD_LISTE, timeout=120, follow_redirects=True)
-            r.raise_for_status()
-            yakin = yakin_istasyonlar(r.text, KUMLUCA, g.yaricap, g.baslangic, g.bitis)
-            if yakin.empty:
+            secilen = yakin_istasyonlar(r.text, KUMLUCA, g.yaricap, g.baslangic, g.bitis)
+            if secilen.empty:
                 raise SystemExit("Bu yarıçapta dönemi kapsayan istasyon yok; --yaricap'ı büyütün.")
-            print(yakin.to_string(index=False))
-            kimlikler = list(zip(yakin["kimlik"], yakin["km"]))[:EN_FAZLA_ISTASYON]
-        for kimlik, km in kimlikler:
-            try:
-                ist, bilgi = isd_indir(kimlik, g.baslangic, g.bitis)
-            except Exception as e:
-                print(f"  {kimlik}: indirilemedi ({str(e)[:100]})")
-                continue
-            if ist.empty or not bilgi:
-                print(f"  {kimlik}: dönemde ölçüm yok")
-                continue
-            bilgi["km"] = km if km is not None else mesafe_km(*KUMLUCA, bilgi["enlem"], bilgi["boylam"])
-            print(f"  {kimlik} {bilgi['ad']}: {len(ist)} ölçüm")
-            istasyonlar.append((ist, bilgi, f"NOAA ISD {kimlik}"))
+            print(f"Kumluca'ya {g.yaricap:g} km içindeki istasyonlar:")
+            print(secilen.to_string(index=False))
+        for _, sat in secilen.head(EN_FAZLA_ISTASYON).iterrows():
+            ist, bilgi, kaynak = istasyon_verisi(sat, g.baslangic, g.bitis)
+            if ist is not None:
+                istasyonlar.append((ist, bilgi, kaynak))
     if not istasyonlar:
         raise SystemExit("Karşılaştırılacak istasyon verisi alınamadı.")
 
