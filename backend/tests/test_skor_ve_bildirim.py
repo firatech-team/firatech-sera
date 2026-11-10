@@ -77,8 +77,10 @@ def test_don_senaryosu_gece_sogutur():
     modeller = {"a": [12.0] * 72, "b": [13.0] * 72}
     yeni = senaryo_uygula(saatler, modeller, "don", datetime(2026, 11, 10, 9))
     i = saatler.index(datetime(2026, 11, 11, 4))
-    assert abs((yeni["a"][i] + yeni["b"][i]) / 2 - 0.5) < 0.01
-    assert max(yeni["a"][i - 2], yeni["b"][i + 2]) < 3.0  # birkaç saatlik pencere oluşur
+    from app.ayar import AYAR, esik
+    hedef = min(esik(u, "don")[0] for u in AYAR["urunler"]) - 0.5   # en düşük ürün eşiğinin 0.5 °C altı
+    assert abs((yeni["a"][i] + yeni["b"][i]) / 2 - hedef) < 0.01
+    assert max(yeni["a"][i - 2], yeni["b"][i + 2]) < hedef + 2.5  # birkaç saatlik pencere oluşur
     assert abs(yeni["a"][i - 3] - yeni["a"][i - 4]) < 2.5  # ani değil, kademeli soğuma
     assert yeni["a"][i] < yeni["b"][i]  # modeller arası fark korunur
     assert yeni["a"][0] == 12.0

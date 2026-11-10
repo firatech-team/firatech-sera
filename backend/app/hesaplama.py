@@ -1,4 +1,4 @@
-"""Hat: veri çek → dinamik eşik → risk skoru → veritabanına yaz → yüksek riskte Telegram.
+"""Hat: veri çek → tahmin düzeltme / sensör kalibrasyonu → risk skoru → veritabanına yaz → risk penceresinde Telegram.
 
 Zamanlayıcı bu modüldeki `calistir()` fonksiyonunu saat başı çağırır; aynı fonksiyon
 POST /api/hesapla ile elle de tetiklenebilir. Yakın seralar (≈1 km) tek tahmin çağrısını paylaşır.
@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from . import bildirim, db, gunluk, iklim, sensor, skor, veri
 from .model import cikarim, duzeltme
@@ -30,12 +31,18 @@ def simdi_yerel() -> datetime:
 def senaryo_uygula(saatler: list[datetime], modeller: dict, senaryo: str, simdi: datetime) -> dict:
     """Canlı tahmine yapay bir don gecesi ya da sıcak gün ekler (yalnızca demo; çıktıda işaretlenir).
 
-    don  : en az 5 saat sonraki ilk 04:00 çevresinde (±14 saat) ortalama 0.5°C'ye inen kademeli soğuma
-           (soğuk hava girişi gibi: gündüz de serinler, gece eşiğin altına iner)
-    sicak: en az 5 saat sonraki ilk 14:00 çevresinde (±10 saat) ortalama 37.5°C'ye çıkan sıcak hava dalgası
+    don  : en az 5 saat sonraki ilk 04:00 çevresinde (±14 saat) ortalaması en düşük ürün don eşiğinin
+           0.5°C altına inen kademeli soğuma (soğuk hava girişi gibi: gündüz de serinler, gece eşiğin altına iner)
+    sicak: en az 5 saat sonraki ilk 14:00 çevresinde (±10 saat) en yüksek ürün sıcak eşiğinin 2.5°C üstüne
+           çıkan sıcak hava dalgası
+    Hedef ürün eşiklerinden türetilir; eşikler değişse de senaryo her ürün için uyarı üretir.
     Modeller arasındaki fark korunur, böylece güven hesabı anlamlı kalır.
     """
-    tepe_saat, yayilim, hedef = (4, 14, 0.5) if senaryo == "don" else (14, 10, 37.5)
+    urunler = list(AYAR["urunler"])
+    if senaryo == "don":
+        tepe_saat, yayilim, hedef = 4, 14, min(esik(u, "don")[0] for u in urunler) - 0.5
+    else:
+        tepe_saat, yayilim, hedef = 14, 10, max(esik(u, "sicak")[0] for u in urunler) + 2.5
     tepe = next((s for s in saatler if s >= simdi + timedelta(hours=5) and s.hour == tepe_saat), None)
     if tepe is None:
         return modeller
@@ -53,6 +60,20 @@ def senaryo_uygula(saatler: list[datetime], modeller: dict, senaryo: str, simdi:
             w = 0.0 if u >= 1 else (1 + math.cos(math.pi * u)) / 2
             yeni[ad].append(None if t is None else round(t + fark * w, 1))
     return yeni
+
+
+def sera_ici_tahmin(saatler: list[datetime], ham: dict, duzeltilmis: dict, kal: dict | None) -> dict:
+    """Risk hesabına girecek tahmin.
+
+    Sensör kalibrasyonu varsa: ham dış tahmin + öğrenilmiş (iç − dış) farkı. Fark, okuma anındaki ham canlı
+    dış sıcaklığa göre öğrenildiği için ham tahmine eklenir; düzeltilmiş tahmine eklenseydi modelin
+    sistematik sapması iki kez çıkarılmış olurdu. Sensör ölçümü sera içini doğrudan gösterdiği için
+    tahmin düzeltmenin (ERA5'e göre) yerini alır.
+    Kalibrasyon yoksa: tahmin düzeltme uygulanmış dış tahmin.
+    """
+    if not kal:
+        return duzeltilmis
+    return sensor.kalibrasyon_uygula(saatler, ham, kal)
 
 
 # ---------------------------------------------------------------- yardımcılar
@@ -84,6 +105,36 @@ def _sera_listesi(s, sera_idleri: list[int] | None = None) -> list[dict]:
                  chat_id=r[6], ciftci=r[7]) for r in satirlar]
 
 
+# ---------------------------------------------------------------- bildirim kuralları
+SEVIYE_SIRASI = {"düşük": 0, "orta": 1, "yüksek": 2}
+
+
+def bildirim_ayari() -> dict:
+    """esikler.yaml → bildirim. en_dusuk_seviye: bu seviyeden itibaren her risk penceresi bildirilir
+    ("düşük" = her pencere; kural: modeller ayrışsa da uyarı silinmez, güven etiketiyle gider).
+    tolerans_saat: pencereler arasında bu kadar boşluk varsa bile aynı olay sayılır."""
+    return {"en_dusuk_seviye": "düşük", "tolerans_saat": 3, **AYAR.get("bildirim", {})}
+
+
+def onceki_bildirim(s, sera_id: int, olay: str, bas: datetime, bit: datetime, senaryo: str | None,
+                    tolerans: timedelta) -> tuple[bool, str | None]:
+    """Aynı olay için daha önce bildirim gitti mi? (var_mi, gönderilen en yüksek güven).
+
+    Aynı olay = aynı sera ve olay türü, aynı senaryo durumu (demo mesajı gerçek uyarıyı engellemez) ve
+    örtüşen ya da en fazla `tolerans` aralıklı pencere. Tahmin her saat güncellenip pencere birkaç saat
+    kaysa da aynı gece için ikinci mesaj gitmez. Bitişi kayıtlı olmayan eski kayıtlarda pencere 6 saat sayılır.
+    """
+    bitis = func.coalesce(db.Bildirim.pencere_bitis, db.Bildirim.pencere_baslangic + timedelta(hours=6))
+    kosul = [db.Bildirim.sera_id == sera_id, db.Bildirim.olay == olay,
+             db.Bildirim.pencere_baslangic < bit + tolerans, bitis > bas - tolerans]
+    kosul.append(db.Bildirim.senaryo.is_(None) if senaryo is None else db.Bildirim.senaryo == senaryo)
+    guvenler = [g for g, in s.execute(select(db.Bildirim.guven).where(*kosul))]
+    if not guvenler:
+        return False, None
+    bilinen = [g for g in guvenler if g in SEVIYE_SIRASI]
+    return True, max(bilinen, key=SEVIYE_SIRASI.get) if bilinen else None
+
+
 # ---------------------------------------------------------------- bekleyen bildirimler
 def kuyrugu_gonder(s, saat: int = 6) -> int:
     """Çevrim dışıyken 'kuyrukta' kalan (ya da hata alan) son `saat` saatin mesajlarını yeniden dener."""
@@ -103,11 +154,16 @@ def kuyrugu_gonder(s, saat: int = 6) -> int:
 
 # ---------------------------------------------------------------- hat
 def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[int] | None = None) -> dict:
-    """Seralar için (varsayılan: hepsi) risk skorlarını hesaplar ve yazar; yüksek riskte bildirim gönderir."""
+    """Seralar için (varsayılan: hepsi) risk skorlarını hesaplar ve yazar; risk penceresi için bildirim gönderir.
+
+    Bildirim kuralı (bildirim_ayari): seviyesi en_dusuk_seviye ve üstü olan her pencere, güven etiketiyle
+    bildirilir; aynı olay için tekrar mesaj gitmez, güven artarsa güncelleme gider (onceki_bildirim).
+    """
     if senaryo is not None and senaryo not in SENARYOLAR:
         raise ValueError(f"bilinmeyen senaryo: {senaryo}")
     a = skor.SkorAyari.yamldan(AYAR)
     s_ayar = AYAR.get("skor", {})
+    b_ayar = bildirim_ayari()
     simdi = simdi_yerel()
     ozet = {"zaman": _iso(simdi), "senaryo": senaryo, "sera_sayisi": 0, "kayit_sayisi": 0,
             "yuksek": 0, "bildirimler": [], "veri_kaynaklari": {}, "hatalar": []}
@@ -167,7 +223,7 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                 except Exception as e:
                     kal = None
                     ozet["hatalar"].append(f"sera {sera['id']} kalibrasyonu: {e}")
-                sera_modeller = sensor.kalibrasyon_uygula(tahmin["saatler"], modeller, kal)
+                sera_modeller = sera_ici_tahmin(tahmin["saatler"], ham, modeller, kal)
                 if kal:
                     ozet["kalibre_sera"] = ozet.get("kalibre_sera", 0) + 1
                 sera["kalibre"] = kal is not None
@@ -188,26 +244,36 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                     ozet["kayit_sayisi"] += 1
                     if sonuc["seviye"] == "yüksek":
                         ozet["yuksek"] += 1
+                    en_dusuk = SEVIYE_SIRASI.get(b_ayar["en_dusuk_seviye"], 0)
                     for p in pencereler:
-                        if p["seviye"] == "yüksek":
+                        if SEVIYE_SIRASI.get(p["seviye"], 0) >= en_dusuk:
                             uyarilacak.append((sera, olay, p, temsili))
         s.flush()
 
         if bildir:
+            tolerans = timedelta(hours=b_ayar["tolerans_saat"])
             for sera, olay, p, temsili in uyarilacak:
                 bas = datetime.fromisoformat(p["baslangic"]).replace(tzinfo=TZ)
-                onceki = s.scalar(select(db.Bildirim.id).where(
-                    db.Bildirim.sera_id == sera["id"], db.Bildirim.olay == olay,
-                    db.Bildirim.pencere_baslangic == bas))
-                if onceki:
-                    continue  # aynı pencere için ikinci mesaj yok
+                bit = datetime.fromisoformat(p["bitis"]).replace(tzinfo=TZ)
+                var, eski_guven = onceki_bildirim(s, sera["id"], olay, bas, bit, senaryo, tolerans)
+                # aynı olay için bildirim gitti ve güven artmadı → mesaj yok. Güveni kayıtlı olmayan eski
+                # kayıtlar (önceki sürüm yalnızca 'yüksek' seviyeyi bildiriyordu) güncelleme sebebi sayılmaz.
+                if var and (eski_guven is None or SEVIYE_SIRASI.get(p["guven"], 0) <= SEVIYE_SIRASI[eski_guven]):
+                    continue
                 u = bildirim.uyari_metni(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False))
                 metin = u["metin"]
+                if var:
+                    metin = f"🔁 Güncelleme: modeller artık daha uyumlu, güven {eski_guven or '?'} → {p['guven']}.\n{metin}"
                 durum = bildirim.telegram_gonder(sera["chat_id"], metin)
-                s.add(db.Bildirim(sera_id=sera["id"], olay=olay, pencere_baslangic=bas,
-                                  durum=durum, mesaj=metin))
-                s.flush()
+                try:
+                    with s.begin_nested():  # eşzamanlı iki hesaplama aynı kaydı yazarsa hat durmasın
+                        s.add(db.Bildirim(sera_id=sera["id"], olay=olay, pencere_baslangic=bas, pencere_bitis=bit,
+                                          guven=p["guven"], senaryo=senaryo, durum=durum, mesaj=metin))
+                except IntegrityError:
+                    ozet["hatalar"].append(f"sera {sera['id']} {olay}: bildirim kaydı zaten var")
+                    continue
                 ozet["bildirimler"].append({"sera_id": sera["id"], "olay": olay, "durum": durum, "mesaj": metin,
+                                            "guven": p["guven"], "guncelleme": var,
                                             "metin_kaynagi": u["kaynak"], "deneme": len(u["denemeler"])})
 
     try:

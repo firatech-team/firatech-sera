@@ -91,21 +91,30 @@ def metrikler(y: np.ndarray, p: np.ndarray) -> dict:
 
 def egit(df: pd.DataFrame, olay: str, algoritma: str, dinamik: dict[int, dict] | None = None,
          test_orani: float = 0.2, kaynak: str = "bilinmiyor") -> dict:
-    """Eğitir, test metriklerini hesaplar ve kaydedilecek paketi döndürür."""
-    if dinamik is None:  # gözlemden aylık yüzdelikler (makale: ay bazında dinamik eşik)
-        gunluk = df.set_index("zaman")["gozlem"].resample("D").agg(["min", "max"]).dropna()
-        dinamik = iklim.aylik_esikler([d.strftime("%Y-%m-%d") for d in gunluk.index],
-                                      gunluk["min"].tolist(), gunluk["max"].tolist())
+    """Eğitir, test metriklerini hesaplar ve kaydedilecek paketi döndürür.
+
+    Sızıntıya karşı: test dönemi (son `test_orani`) zamana göre ayrılır; dinamik eşikler yalnızca eğitim
+    döneminin gözleminden hesaplanır; etiketi test dönemine taşan son UFUK_SAAT saatlik eğitim satırları atılır.
+    """
+    sirali = df.sort_values("zaman")["zaman"].reset_index(drop=True)
+    kes_zaman = sirali.iloc[int(len(sirali) * (1 - test_orani))]
+    if dinamik is None:  # eğitim döneminin gözleminden aylık yüzdelikler (makale: ay bazında dinamik eşik)
+        def aylik(d: pd.DataFrame) -> dict[int, dict]:
+            g = d.set_index("zaman")["gozlem"].resample("D").agg(["min", "max"]).dropna()
+            return iklim.aylik_esikler([x.strftime("%Y-%m-%d") for x in g.index], g["min"].tolist(), g["max"].tolist())
+        # eğitim döneminde hiç görülmeyen aylar (kısa veri) için tüm veriden tamamlanır
+        dinamik = {**aylik(df), **aylik(df[df["zaman"] < kes_zaman])}
     X, y, zaman = veri_seti(df, olay, dinamik)
-    kes = int(len(X) * (1 - test_orani))
+    egitim_maske = (zaman < kes_zaman - pd.Timedelta(hours=oz.UFUK_SAAT)).to_numpy()
+    test_maske = (zaman >= kes_zaman).to_numpy()
     model = model_kur(algoritma, olay, list(X.columns))
-    model.fit(X.iloc[:kes].to_numpy(dtype=float), y.iloc[:kes].to_numpy())
-    p = model.predict_proba(X.iloc[kes:].to_numpy(dtype=float))[:, 1]
+    model.fit(X[egitim_maske].to_numpy(dtype=float), y[egitim_maske].to_numpy())
+    p = model.predict_proba(X[test_maske].to_numpy(dtype=float))[:, 1]
     return {
         "olay": olay, "algoritma": algoritma, "ozellikler": list(X.columns), "model": model,
         "dinamik": dinamik, "ufuk_saat": oz.UFUK_SAAT,
-        "metrikler": metrikler(y.iloc[kes:].to_numpy(), p),
-        "egitim": {"kaynak": kaynak, "baslangic": str(zaman.iloc[0]), "test_baslangic": str(zaman.iloc[kes]),
+        "metrikler": metrikler(y[test_maske].to_numpy(), p),
+        "egitim": {"kaynak": kaynak, "baslangic": str(zaman.iloc[0]), "test_baslangic": str(zaman[test_maske].iloc[0]),
                    "bitis": str(zaman.iloc[-1]), "tarih": datetime.now().isoformat(timespec="seconds")},
     }
 

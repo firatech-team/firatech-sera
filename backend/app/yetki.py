@@ -7,7 +7,8 @@ PANEL_KULLANICILAR boşsa giriş kapalıdır (geliştirme ve testler).
 
 Oturum: imzalı çerez (HMAC-SHA256, OTURUM_ANAHTARI), HttpOnly, SameSite=Lax, 12 saat.
 Cihaz (/okumalar, /cihaz/durum, /api/sensor/okuma) ve bot (/api/telegram/*) uçları oturum istemez;
-kendi anahtarlarıyla (CIHAZ_API_ANAHTARI, BOT_API_ANAHTARI) korunur.
+kendi anahtarlarıyla (CIHAZ_API_ANAHTARI, BOT_API_ANAHTARI) korunur. Botun kayıt uçları
+(POST /api/register-farmer, /api/ciftciler/{id}/seralar) geçerli X-Bot-Anahtari ile oturumsuz geçer.
 """
 from __future__ import annotations
 
@@ -91,14 +92,28 @@ def cerez_coz(deger: str | None) -> dict | None:
         v = json.loads(base64.urlsafe_b64decode(govde.encode()))
     except Exception:
         return None
-    if v.get("s", 0) < time.time() or v.get("k") not in kullanicilar():
+    k = kullanicilar()
+    if v.get("s", 0) < time.time() or v.get("k") not in k:
         return None
+    v["r"] = k[v["k"]][1]   # rol çerezden değil, güncel kullanıcı listesinden (rol değişince hemen geçerli)
     return v
 
 
-def karar(yol: str, yontem: str, oturum: dict | None) -> tuple[int, str] | None:
+def bot_istegi_mi(yol: str, yontem: str, anahtar: str | None) -> bool:
+    """Botun kayıt uçları (/kayit, /seraekle) panel oturumu olmadan, BOT_API_ANAHTARI ile geçer."""
+    beklenen = os.getenv("BOT_API_ANAHTARI")
+    if not beklenen or not anahtar or not hmac.compare_digest(anahtar.encode(), beklenen.encode()) or yontem != "POST":
+        return False
+    parcalar = yol.strip("/").split("/")
+    return yol == "/api/register-farmer" or (
+        len(parcalar) == 4 and parcalar[:2] == ["api", "ciftciler"] and parcalar[2].isdigit() and parcalar[3] == "seralar")
+
+
+def karar(yol: str, yontem: str, oturum: dict | None, bot_anahtari: str | None = None) -> tuple[int, str] | None:
     """None: geçer. Aksi halde (durum kodu, neden)."""
     if not acik_mi() or yol == "/" or yol.startswith(ACIK):
+        return None
+    if bot_istegi_mi(yol, yontem, bot_anahtari):
         return None
     if oturum is None:
         return 401, "giriş gerekli"

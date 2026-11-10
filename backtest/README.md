@@ -19,7 +19,7 @@ python backtest/calistir.py --veri backtest/veri/kumluca_2025q1.csv --gece 2025-
     --rapor backtest/sonuc_2025-01-15.md
 
 # 3) Dönem: her gece için isabet / kaçırma / yanlış alarm, POD ve FAR
-python backtest/calistir.py --veri backtest/veri/kumluca_2025q1.csv --donem --gun-once 1
+python backtest/calistir.py --veri backtest/veri/kumluca_2025q1.csv --donem --gun-once 1   # uyarı ölçütü: canlı sistemle aynı (--uyari-seviyesi ile değişir)
 
 # İnternetsiz deneme (SENTETİK veri, gerçek sonuç değildir)
 python backtest/calistir.py --sentetik --gece 2026-01-15 --donem
@@ -60,6 +60,8 @@ Ayrıntı: [sonuc_kumluca_2025_subat.md](sonuc_kumluca_2025_subat.md). 23 gece, 
 Ham tahminler gece Kumluca'yı belirgin şekilde fazla sıcak gösteriyor (gece ortalama sapma ECMWF +4,1, GFS +2,4, ICON +1,4 °C; Şubat 2025'te ECMWF +6 °C). Model × ay × saat bazlı düzeltme (`backend/app/model/duzeltme.py`, Şubat–Mart 2025 hariç öğrenildi) bu sapmayı +0,7…+1,1 °C'ye indiriyor ve düzeltmesiz sistemin tamamen kaçırdığı 13 Şubat gecesini (−2,5 °C) 3 gün önceden "yüksek" olarak yakalıyor.
 
 Sınırlılık: Gerçekleşen değer olarak ERA5 kullanıldı; sera bölgesindeki istasyon ya da sensör verisiyle teyit edilmeli. Tek bir kış dönemidir, istatistiksel genelleme için daha fazla sezon gerekir.
+
+Bu tablo eski uyarı ölçütüyle (yalnızca "yüksek" seviye) hesaplandı; canlı sistem artık her risk penceresini güven etiketiyle bildiriyor. `calistir.py` varsayılan olarak canlı sistemin ölçütünü kullanır (`--uyari-seviyesi` ile değiştirilebilir) ve düzeltme tablosu test dönemini de içeren veriyle öğrenilmişse uyarı yazar. Haftalık güncelleme (`app/model/guncelle.py`) düzeltme tablosunu bütün veriyle yeniden öğrendiği için geriye dönük testte o dosya değil, `duzeltme.py --haric` ile üretilen dosya kullanılmalı. Ayrıntılı sınırlar: [sonuc_kumluca_2025_subat.md](sonuc_kumluca_2025_subat.md).
 
 ### Sunum grafikleri
 

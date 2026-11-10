@@ -158,6 +158,8 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
 .dugmeler button.turuncu { color: var(--orta-metin); }
 .dugmeler button:disabled { opacity: .55; cursor: progress; }
 .not { font-size: 11.5px; color: var(--soluk); margin: 8px 0 0; }
+.anahtar { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 13px; line-height: 1.35; cursor: pointer; }
+.anahtar input { margin-top: 2px; accent-color: var(--marka); }
 
 .esikler table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
 .esikler th, .esikler td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--cizgi); }

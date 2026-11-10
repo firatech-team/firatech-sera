@@ -35,6 +35,7 @@ MAVI, TURUNCU, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
 MODEL_RENK = {"ecmwf": MAVI, "gfs": TURUNCU, "icon": AQUA}
 MODEL_AD = {"ecmwf": "ECMWF", "gfs": "GFS", "icon": "ICON"}
 ESIK = 2.0
+SEVIYE = None   # main() → --uyari-seviyesi; None = canlı sistemin ölçütü (esikler.yaml → bildirim.en_dusuk_seviye)
 
 plt.rcParams.update({
     "figure.facecolor": YUZEY, "axes.facecolor": YUZEY, "savefig.facecolor": YUZEY,
@@ -111,7 +112,7 @@ def grafik_yakalama(df, tablo, cikti):
     sonuc = {}
     for n in (1, 2, 3):
         for ad, t in (("Düzeltmesiz", None), ("Düzeltmeli", tablo)):
-            sonuc[(n, ad)] = gd.donem_testi(df, ESIK, "don", n, a, duzeltme=t)
+            sonuc[(n, ad)] = gd.donem_testi(df, ESIK, "don", n, a, duzeltme=t, uyari_seviyesi=SEVIYE)
     fig, ax = plt.subplots(figsize=(16, 9))
     genislik, bosluk = .36, .02
     for i, (ad, renk) in enumerate((("Düzeltmesiz", TURUNCU), ("Düzeltmeli", MAVI))):
@@ -124,14 +125,16 @@ def grafik_yakalama(df, tablo, cikti):
             ax.text(x, y + 8, f"{r['isabet']}/{r['isabet'] + r['kacirma']} gece\n{r['yanlis_alarm']} yanlış alarm",
                     ha="center", fontsize=11.5, color=IKINCIL, linespacing=1.3)
     ax.set_xticks((1, 2, 3), ["1 gün önce", "2 gün önce", "3 gün önce"])
-    ax.set_ylim(0, 118)
+    ax.set_ylim(0, 135)   # %100 çubuğun etiketleri lejantla çakışmasın
     ax.set_yticks(range(0, 101, 20), [f"%{v}" for v in range(0, 101, 20)])
     ax.grid(axis="x", visible=False)
     ax.set_ylabel("Yakalanan don gecesi")
-    ax.set_title("Tahmin düzeltmeyle don gecelerinin %80'i 3 gün önceden yakalanıyor")
+    r3 = sonuc[(3, "Düzeltmeli")]
+    ax.set_title(f"Tahmin düzeltmeyle bu dönemde {r3['isabet']}/{r3['isabet'] + r3['kacirma']} don gecesi "
+                 f"3 gün önceden uyarıldı")   # başlık veriden; sonuç değişirse başlık da değişir
     ax.legend(loc="upper left", ncols=2)
     alt_yazi(fig, f"Kumluca, Şubat 2025, {sonuc[(1, 'Düzeltmeli')]['gece_sayisi']} gece · olay: ERA5'te gece "
-                  f"< {ESIK:g} °C · uyarı: risk seviyesi 'yüksek' ve pencere gözlenen olayla çakışıyor")
+                  f"< {ESIK:g} °C (temsili eşik) · uyarı: '{r3['uyari_seviyesi']}' ve üstü seviyede risk penceresi")
     fig.tight_layout(rect=(0, .03, 1, 1))
     kaydet(fig, cikti / "2_yakalama_orani.png")
 
@@ -149,9 +152,12 @@ def grafik_tek_gece(df, tablo, cikti, gece="2025-02-13"):
         ax.plot(d["zaman"], seri, color=renk, lw=lw, label=ad)
         ax.annotate(f"{ad}  {seri.min():.1f} °C", (d["zaman"].iloc[-1], seri.iloc[-1]), xytext=(10, 0),
                     textcoords="offset points", va="center", fontsize=13)
-    r_ham = gd.gece_testi(df, gece, ESIK, gunler=(3, 1))
-    r_duz = gd.gece_testi(df, gece, ESIK, gunler=(3, 1), duzeltme=tablo)
-    ax.set_title(f"{pd.Timestamp(gece).day} Şubat 2025: düzeltmesiz sistem kaçırırdı, düzeltmeli 3 gün önceden uyarırdı")
+    r_ham = gd.gece_testi(df, gece, ESIK, gunler=(3, 1), uyari_seviyesi=SEVIYE)
+    r_duz = gd.gece_testi(df, gece, ESIK, gunler=(3, 1), duzeltme=tablo, uyari_seviyesi=SEVIYE)
+
+    def durum(r):
+        return "uyarmazdı" if r["ilk_uyari_gun_once"] is None else f"{r['ilk_uyari_gun_once']} gün önceden uyarırdı"
+    ax.set_title(f"{pd.Timestamp(gece).day} Şubat 2025: düzeltmesiz sistem {durum(r_ham)}, düzeltmeli {durum(r_duz)}")
     ax.set_ylabel("Sıcaklık (°C)")
     ax.xaxis.set_major_locator(matplotlib.dates.HourLocator(byhour=range(0, 24, 3)))
     ax.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%H:%M\n%d.%m"))
@@ -206,10 +212,19 @@ def main():
     a.add_argument("--duzeltme", type=Path, required=True)
     a.add_argument("--egitim", type=Path)
     a.add_argument("--cikti", type=Path, default=Path(__file__).parent / "grafikler")
+    a.add_argument("--uyari-seviyesi", choices=("düşük", "orta", "yüksek"),
+                   help="varsayılan: canlı sistemle aynı (esikler.yaml → bildirim.en_dusuk_seviye)")
     g = a.parse_args()
+    global SEVIYE
+    SEVIYE = g.uyari_seviyesi
     g.cikti.mkdir(parents=True, exist_ok=True)
     df = pd.read_csv(g.veri, parse_dates=["zaman"])
-    tablo = json.loads(g.duzeltme.read_text(encoding="utf-8"))["tablo"]
+    duz_dosya = json.loads(g.duzeltme.read_text(encoding="utf-8"))
+    tablo = duz_dosya["tablo"]
+    from calistir import sizinti_yok
+    if not sizinti_yok(duz_dosya, df):
+        raise SystemExit("Düzeltme tablosu test dönemini de içeren veriyle öğrenilmiş ('haric' yok ya da kapsamıyor); "
+                         "grafikler olduğundan iyi görünür. app.model.duzeltme --haric BAS:BIT ile yeniden öğrenin.")
     grafik_gece_minimumlari(df, tablo, g.cikti)
     grafik_yakalama(df, tablo, g.cikti)
     grafik_tek_gece(df, tablo, g.cikti)

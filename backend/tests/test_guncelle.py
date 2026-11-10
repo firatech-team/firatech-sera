@@ -36,3 +36,14 @@ def test_modeller_ve_duzeltme_yenilenir(tmp_path):
     assert (tmp_path / "m" / "duzeltme.json").exists()
     assert (tmp_path / "m" / "don.joblib").exists() and (tmp_path / "m" / "sicak.joblib").exists()
     assert sonuc["don"]["pr_auc"] > 0
+
+
+def test_etkin_algoritma_korunur(tmp_path):
+    from app.model import egitim
+    csv = tmp_path / "k.csv"
+    df = oz.sentetik_veri(gun=500)
+    df.to_csv(csv, index=False)
+    egitim.kaydet(egitim.egit(df, "don", "lightgbm", kaynak="sentetik"), tmp_path / "m", etkin=True)
+    sonuc = guncelle.modelleri_yenile(csv, tmp_path / "m")
+    assert sonuc["don"]["algoritma"] == "lightgbm" and sonuc["sicak"]["algoritma"] == "lojistik"
+    assert guncelle.etkin_algoritma(tmp_path / "m", "don") == "lightgbm"

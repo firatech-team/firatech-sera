@@ -262,6 +262,28 @@ async function hesapla(senaryo) {
   } catch (e) { alert("Hesaplama başarısız: " + e.message); }
   finally { dugmeler.forEach((x) => (x.disabled = false)); }
 }
+/* ---------------- ısıtma ve sulama: otomatik mod, elle kapatma (POST /mod, bütün cihazlar) ---------------- */
+async function modYukle() {
+  const m = await api("/mod").catch(() => null);
+  if (!m) return;
+  $("mod-otomatik").checked = m.otomatik_mod;
+  $("mod-kapat").checked = m.elle_kapatma;
+  const acik = Object.entries(m.cihazlar).filter(([, d]) => d.isitici_acik).map(([c]) => c);
+  const n = Object.keys(m.cihazlar).length;
+  $("mod-not").textContent = n
+    ? `${n} cihaz bağlı${acik.length ? ` · ısıtıcı açık: ${acik.join(", ")}` : " · ısıtıcılar kapalı"}.`
+    : "Henüz bağlı cihaz yok. Sera içi sıcaklık ürün eşiğinin altına inerse otomatik mod kapalıyken de ısıtıcı açılır; elle kapatma her şeyi kapatır.";
+}
+async function modDegistir(govde, kutu) {
+  kutu.disabled = true;
+  try { await api("/mod", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(govde) }); }
+  catch (e) { alert("Değiştirilemedi: " + e.message); }
+  finally { kutu.disabled = false; await modYukle(); }
+}
+$("mod-otomatik").addEventListener("change", (e) => modDegistir({ otomatik_mod: e.target.checked }, e.target));
+$("mod-kapat").addEventListener("change", (e) => modDegistir({ elle_kapatma: e.target.checked }, e.target));
+$("otomasyon").addEventListener("toggle", (e) => { if (e.target.open) modYukle(); });
+
 $("btn-hesapla").addEventListener("click", () => hesapla());
 $("btn-don").addEventListener("click", () => hesapla("don"));
 $("btn-sicak").addEventListener("click", () => hesapla("sicak"));
