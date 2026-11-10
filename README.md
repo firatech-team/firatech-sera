@@ -103,6 +103,15 @@ python -m app.model.egitim --veri veri/kumluca.csv --olay sicak --algoritma heps
 
 Algoritmalar: lojistik regresyon (scikit-learn), LightGBM (fiziksel tekdüzelik kısıtlı), 1D-CNN (PyTorch, `requirements-ml.txt`). Bölme zamana göre; metrik PR-AUC ve rastgele modele göre kazanç. `--etkin` en iyi PR-AUC'luyu servise verir; servis dosya değişince yeniden başlamadan yükler. Docker'da modeller `uygulama_veri` biriminde (`/veri/modeller`) durur. `--sentetik` yalnızca boru hattı denemesidir, o modeli etkinleştirmeyin.
 
+**Gerçek veriyle karşılaştırma** (Kumluca 2022–2026, zamana göre bölme, 10 Kasım 2026):
+
+| Olay | Lojistik | LightGBM | 1D-CNN | Pozitif oran |
+|---|---|---|---|---|
+| Don (PR-AUC) | **0.555** | 0.335 | 0.395 | 0.045 |
+| Aşırı sıcak (PR-AUC) | 0.743 | **0.779** | 0.775 | 0.025 |
+
+1D-CNN hiçbir olayda en iyi değil: donda lojistik açık ara önde, sıcakta LightGBM ile farkı 0.004 (gürültü düzeyinde). Bu yüzden servis imajı PyTorch'suz kalır (imaj küçük, açılış hızlı); CNN kodu araştırma için durur (`CNN_DENE.bat`).
+
 ### Ürün eşikleri (resmi kaynak)
 
 | Ürün | Don | Aşırı sıcak | Kaynak (T.C. Tarım ve Orman Bakanlığı) |
