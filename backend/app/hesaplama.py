@@ -260,6 +260,7 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                     if sonuc["seviye"] == "yüksek":
                         ozet["yuksek"] += 1
                     en_dusuk = SEVIYE_SIRASI.get(b_ayar["en_dusuk_seviye"], 0)
+                    # Model sayısı mesajı engellemez: iki modelin uyuşmadığı pencere "takip edin" notu olarak gider (#4)
                     adaylar = [p for p in pencereler if SEVIYE_SIRASI.get(p["seviye"], 0) >= en_dusuk]
                     if senaryo:
                         # demo: yalnızca senaryonun eklediği olay (en güçlü pencere) gider; gerçek tahmindeki

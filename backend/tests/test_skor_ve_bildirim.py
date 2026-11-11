@@ -138,3 +138,14 @@ def test_resmi_esikler_yuklu():
 def test_gece_yarisini_gecen_pencerede_bitis_gunu_yazilir():
     assert bildirim.aralik("2026-11-17T02:00", "2026-11-17T10:00") == "Salı 17.11 02:00–10:00"
     assert bildirim.aralik("2026-11-11T21:00", "2026-11-12T10:00") == "Çarşamba 11.11 21:00 – Perşembe 12.11 10:00"
+
+
+def test_demo_etiketi_ayarla_kapatilabilir(monkeypatch):
+    sonuc = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A)
+    p = {k: (v.isoformat(timespec="minutes") if isinstance(v, datetime) else v) for k, v in sonuc["pencereler"][0].items()}
+    sera = {"ad": "Sera 1", "urun": "domates", "ilce": "Kumluca"}
+    monkeypatch.delenv("DEMO_ETIKETI", raising=False)
+    assert "DEMO SENARYOSU" in bildirim.mesaj_olustur(sera, "don", p, senaryo="don")
+    monkeypatch.setenv("DEMO_ETIKETI", "0")
+    m = bildirim.mesaj_olustur(sera, "don", p, senaryo="don")
+    assert "DEMO" not in m and m.startswith("⚠️")
