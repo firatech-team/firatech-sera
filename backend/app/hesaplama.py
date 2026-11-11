@@ -170,8 +170,8 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
 
     Bildirim kuralı (bildirim_ayari): seviyesi en_dusuk_seviye ve üstü olan her pencere, güven etiketiyle
     bildirilir. Kademe (skor.olay_degerlendir): en az iki model eşiği dar payla aşıyorsa "önlem alın",
-    değilse "takip edin" notu. Aynı olay için tekrar mesaj gitmez; takipten önleme geçerse ya da güven
-    artarsa güncelleme gider (onceki_bildirim).
+    değilse "takip edin" notu. Aynı olay için tekrar mesaj gitmez; takipten önleme geçerse ya da önlem
+    kademesinde güven artarsa güncelleme gider (onceki_bildirim).
     """
     if senaryo is not None and senaryo not in SENARYOLAR:
         raise ValueError(f"bilinmeyen senaryo: {senaryo}")
@@ -276,11 +276,14 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                 bit = datetime.fromisoformat(p["bitis"]).replace(tzinfo=TZ)
                 var, eski_guven, eski_kademe = onceki_bildirim(s, sera["id"], olay, bas, bit, senaryo, tolerans)
                 kademe = p.get("kademe", "onlem")
-                # Aynı olay için bildirim gittiyse yeni mesaj yalnızca durum ağırlaştığında gider:
-                # takip → önlem ya da güven artışı. Önlemden takibe inişte mesaj gitmez. Güveni kayıtlı
-                # olmayan eski kayıtlar (önceki sürüm yalnızca 'yüksek' seviyeyi bildiriyordu) güncelleme sebebi sayılmaz.
+                # Aynı olay için bildirim gittiyse yeni mesaj yalnızca durum ağırlaştığında gider: takip → önlem,
+                # ya da önlem kademesindeyken güven artışı. Takipte kalınırken güven artarsa ikinci not gitmez
+                # (gürültü olur; netleşirse zaten "önlem alın" gelecek). Önlemden takibe inişte mesaj gitmez.
+                # Güveni kayıtlı olmayan eski kayıtlar (önceki sürüm yalnızca 'yüksek' seviyeyi bildiriyordu)
+                # güncelleme sebebi sayılmaz.
                 kademe_artti = var and KADEME_SIRASI[kademe] > KADEME_SIRASI[eski_kademe]
-                guven_artti = var and eski_guven is not None and SEVIYE_SIRASI.get(p["guven"], 0) > SEVIYE_SIRASI[eski_guven]
+                guven_artti = (var and kademe == "onlem" and eski_guven is not None
+                               and SEVIYE_SIRASI.get(p["guven"], 0) > SEVIYE_SIRASI[eski_guven])
                 if var and (KADEME_SIRASI[kademe] < KADEME_SIRASI[eski_kademe] or not (kademe_artti or guven_artti)):
                     continue
                 u = bildirim.uyari_metni(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False),

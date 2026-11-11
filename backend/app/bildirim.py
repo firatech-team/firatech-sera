@@ -70,7 +70,8 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
     satirlar.append(
         f"Beklenen {uc} {'sera içi' if sera_ici else 'dış'} sıcaklık {pencere['uc_deger_c']}°C ({_dt(pencere['uc_saat']):%H:%M}"
         f"{', sensörle kalibre' if sera_ici else ''}); "
-        f"{pencere['model_sayisi']} hava modeli eşiğe yaklaşıyor, güven {pencere['guven']}."
+        f"{pencere['model_sayisi']} hava modeli eşiğe yaklaşıyor (güven {pencere['guven']}), "
+        f"ama tahminler önlem gerektirecek kadar düşmüyor."
         if takip else
         f"Beklenen {uc} {'sera içi' if sera_ici else 'dış'} sıcaklık {pencere['uc_deger_c']}°C ({_dt(pencere['uc_saat']):%H:%M}"
         f"{', sensörle kalibre' if sera_ici else ''}); "

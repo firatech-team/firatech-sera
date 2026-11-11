@@ -86,6 +86,9 @@ def calistir(urun: str = "domates") -> dict:
     fark = kalibrasyon_farki()
     modeller = {ad: [None if t is None else t + fark for t in d] for ad, d in tahmin["modeller"].items()}
     pencereler = risk.risk_pencereleri(tahmin["saatler"], modeller, esik)
+    o = AYAR.get("bildirim", {}).get("onlem", {})
+    onlem = risk.onlem_pencereleri(tahmin["saatler"], modeller, esik, "don",
+                                   o.get("temkin_payi_c", 0.5), o.get("en_az_model", 2))
     SON_RISK = {
         "ilce": k["ilce"],
         "urun": urun,
@@ -104,6 +107,7 @@ def calistir(urun: str = "domates") -> dict:
                 "en_dusuk_saat": p.en_dusuk_saat.isoformat(timespec="minutes"),
                 "model_sayisi": p.model_sayisi,
                 "guven": p.guven,
+                "kademe": "onlem" if any(b < p.bitis and p.baslangic < e for b, e in onlem) else "takip",
                 "hazirlik_saati": p.hazirlik_saati.isoformat(timespec="minutes"),
             }
             for p in pencereler
@@ -191,7 +195,8 @@ def _sera_riski(cihaz_id: str) -> tuple[dict, float] | None:
         sera = s.get(db.Sera, c.sera_id)
         k = s.scalars(select(db.RiskKaydi).where(db.RiskKaydi.sera_id == c.sera_id, db.RiskKaydi.olay == "don")
                       .order_by(db.RiskKaydi.hesaplama_zamani.desc()).limit(1)).first()
-        pencereler = [{"baslangic": p["baslangic"], "bitis": p["bitis"], "guven": p["guven"]} for p in (k.pencereler if k else [])]
+        pencereler = [{"baslangic": p["baslangic"], "bitis": p["bitis"], "guven": p["guven"],
+                       "kademe": p.get("kademe", "onlem")} for p in (k.pencereler if k else [])]
         return {"ilce": sera.ilce, "urun": sera.urun, "pencereler": pencereler}, ayar_esik(sera.urun, "don")[0]
 
 
@@ -211,7 +216,7 @@ def cihaz_durumu(cihaz_id: str | None = None, x_cihaz_anahtari: str | None = Hea
     p = next((x for x in risk_["pencereler"] if x["bitis"] > simdi_iso), None)
     ic = DURUM_.son_okuma["ic_sicaklik_c"] if DURUM_.son_okuma else None
     oled = [
-        aksiyon.ascii(f"DON RISKI: {p['guven'].upper()}" if p else "Don riski yok"),
+        aksiyon.ascii(f"DON {'TAKIP' if p.get('kademe') == 'takip' else 'RISKI'}: {p['guven'].upper()}" if p else "Don riski yok"),
         f"{p['baslangic'][11:16]}-{p['bitis'][11:16]}" if p else "",
         aksiyon.ascii(f"Ic: {ic}C  Isitici: {isitici}" if ic is not None else "Sensor bekleniyor"),
     ]

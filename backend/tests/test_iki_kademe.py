@@ -81,3 +81,36 @@ def test_geriye_donuk_onlem_kademesi_tarama_kuraliyla_ayni():
         assert (d["isabet"], d["kacirma"], d["yanlis_alarm"]) == (k["isabet"], k["kacirma"], k["yanlis"])
         tum = gd.donem_testi(t, 2.0, "don", gun_once=gun)                          # takip + önlem
         assert (tum["isabet"], tum["yanlis_alarm"]) == (2, 2) and (d["isabet"], d["yanlis_alarm"]) == (2, 0)
+
+
+def _durum_okumali(ic=8.0):
+    from app import aksiyon
+    simdi = datetime(2026, 1, 15, 3, 0)
+    d = aksiyon.Durum(otomatik_mod=True, son_okuma={"ic_sicaklik_c": ic}, son_okuma_zamani=simdi)
+    return d, simdi
+
+
+def test_otomatik_isitma_takip_penceresinde_tahmine_gore_acilmaz():
+    from app import aksiyon
+    pencere = {"baslangic": "2026-01-15T02:00", "bitis": "2026-01-15T06:00", "guven": "yüksek"}
+    d, simdi = _durum_okumali()
+    assert aksiyon.isitici_karari(d, {"pencereler": [{**pencere, "kademe": "takip"}]}, 2.0, simdi) == "kapali"
+    d, simdi = _durum_okumali()
+    assert aksiyon.isitici_karari(d, {"pencereler": [{**pencere, "kademe": "onlem"}]}, 2.0, simdi) == "acik"
+    assert "önlem kademesi" in d.gerekceler[0]
+    d, simdi = _durum_okumali()                                                   # kademesiz eski kayıt → önlem
+    assert aksiyon.isitici_karari(d, {"pencereler": [pencere]}, 2.0, simdi) == "acik"
+    d, simdi = _durum_okumali(ic=1.0)                                             # ölçüme göre her zaman açılır
+    assert aksiyon.isitici_karari(d, {"pencereler": [{**pencere, "kademe": "takip"}]}, 2.0, simdi) == "acik"
+
+
+def test_tek_konumlu_hesap_da_kademe_yazar(monkeypatch, tmp_path):
+    from app import main, veri
+    monkeypatch.setenv("VERI_DIZINI", str(tmp_path))
+    monkeypatch.delenv("LLM_SAGLAYICI", raising=False)
+    saatler = [datetime(2026, 1, 14, 18) + timedelta(hours=i) for i in range(16)]
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: {
+        "saatler": saatler, "kaynak": "canli", "uyarilar": [],
+        "modeller": {"ecmwf": _seri(10), "gfs": _seri(-1.2), "icon": _seri(10)}})   # domates −2: takip
+    r = main.calistir("domates")["risk"]
+    assert [p["kademe"] for p in r["pencereler"]] == ["takip"]

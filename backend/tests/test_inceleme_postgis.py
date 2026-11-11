@@ -179,9 +179,9 @@ def test_eski_surumun_guvensiz_kaydi_gereksiz_guncelleme_uretmez(istemci, monkey
     assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []
 
 
-def _iki_model(simdi, sicaklik):
-    """Yarın gece 02:00–06:00 ecmwf ve gfs `sicaklik`ta, icon ılık: güven orta, kademe sıcaklığa bağlı."""
-    t = _tahmin(simdi, soguyan=("ecmwf", "gfs"))
+def _iki_model(simdi, sicaklik, soguyan=("ecmwf", "gfs")):
+    """Yarın gece 02:00–06:00 `soguyan` modeller `sicaklik`ta, diğerleri ılık (varsayılan iki model: güven orta)."""
+    t = _tahmin(simdi, soguyan=soguyan)
     t["modeller"] = {m: [sicaklik if v == -4.0 else v for v in d] for m, d in t["modeller"].items()}
     return t
 
@@ -225,3 +225,40 @@ def test_onlemden_takibe_inince_ve_eski_kayitta_mesaj_gitmez(istemci, monkeypatc
     with db.oturum() as s:                                                    # önceki sürümün kaydı: kademe boş
         s.execute(update(db.Bildirim).values(kademe=None))
     assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []        # boş kademe önlem sayılır
+
+
+def test_takipte_kalinirken_guven_artarsa_ikinci_not_gitmez(istemci, monkeypatch):
+    """Domates seraları: önce tek model −1,2 °C (takip, güven düşük), sonra iki model −1,2 °C (takip, güven orta)."""
+    from app import hesaplama, veri
+    domates = _domates_seralari()
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _iki_model(hesaplama.simdi_yerel(), -1.2, ("ecmwf",)))
+    ilk = {b["sera_id"]: b for b in _don_bildirimleri(istemci.post("/api/hesapla").json())}
+    assert all(ilk[i]["kademe"] == "takip" and ilk[i]["guven"] == "düşük" for i in domates)
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _iki_model(hesaplama.simdi_yerel(), -1.2))
+    ikinci = _don_bildirimleri(istemci.post("/api/hesapla").json())
+    assert not {b["sera_id"] for b in ikinci} & domates                          # takip → takip: mesaj yok
+
+
+def test_cihaz_ucu_takip_penceresinde_tahmine_gore_isitmaz(istemci, monkeypatch):
+    """Bağlı seranın son kaydındaki kademe cihaz kararına taşınır; ekranda 'DON TAKIP' görünür."""
+    from datetime import datetime
+
+    from app import aksiyon, db, main
+    monkeypatch.setattr(main, "CIHAZ_DURUMLARI", {})
+    monkeypatch.setattr(main, "DURUM", aksiyon.Durum())
+    simdi = datetime.now()
+    pencere = {"baslangic": (simdi - timedelta(hours=1)).isoformat(timespec="minutes"),
+               "bitis": (simdi + timedelta(hours=2)).isoformat(timespec="minutes"), "guven": "yüksek", "kademe": "takip"}
+    with db.oturum() as s:
+        s.add(db.RiskKaydi(sera_id=1, olay="don", en_yuksek_skor=0.5, seviye="orta", esik_c=-2.0, temsili_esik=False,
+                           dinamik_esik_var=False, model_var=False, veri_kaynagi="canli", pencereler=[pencere], saatlik=[]))
+    assert istemci.post("/api/cihazlar", json={"cihaz_id": "sera-t", "sera_id": 1}).status_code == 201
+    istemci.post("/okumalar", json={"cihaz_id": "sera-t", "ic_sicaklik_c": 8.0})
+    d = istemci.get("/cihaz/durum?cihaz_id=sera-t").json()
+    assert d["isitici"] == "kapali" and d["oled"][0] == "DON TAKIP: YUKSEK"
+    with db.oturum() as s:
+        s.add(db.RiskKaydi(sera_id=1, olay="don", en_yuksek_skor=0.8, seviye="yüksek", esik_c=-2.0, temsili_esik=False,
+                           dinamik_esik_var=False, model_var=False, veri_kaynagi="canli",
+                           pencereler=[{**pencere, "kademe": "onlem"}], saatlik=[]))
+    d = istemci.get("/cihaz/durum?cihaz_id=sera-t").json()
+    assert d["isitici"] == "acik" and d["oled"][0] == "DON RISKI: YUKSEK"

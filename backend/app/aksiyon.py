@@ -54,10 +54,15 @@ def isitici_karari(d: Durum, risk: dict, esik_c: float, simdi: datetime) -> str:
         d.gerekceler.append("bekleme süresinde")
         return "kapali"
     p = pencerede_mi(simdi, risk)
-    tahmine_gore = d.otomatik_mod and p is not None and p["guven"] == "yüksek"
+    # Tahmine göre açılış: otomatik mod + "önlem alın" kademesi + güven yüksek. "Takip edin" penceresinde
+    # (çiftçiye "şimdilik önlem gerekmiyor" denen gece) ısıtıcı tahmine göre açılmaz; ölçüme göre açılabilir.
+    # Kademesi olmayan eski kayıtlar önlem sayılır.
+    tahmine_gore = (d.otomatik_mod and p is not None and p["guven"] == "yüksek"
+                    and p.get("kademe", "onlem") == "onlem")
     olcume_gore = ic < esik_c
     if tahmine_gore or olcume_gore:
-        d.gerekceler.append("risk penceresi, güven yüksek" if tahmine_gore else f"iç sıcaklık {ic}°C eşiğin altında")
+        d.gerekceler.append("risk penceresi, önlem kademesi, güven yüksek" if tahmine_gore
+                            else f"iç sıcaklık {ic}°C eşiğin altında")
         d.isitici_acik, d.isitici_acilis = True, simdi
         return "acik"
     return "kapali"
