@@ -68,7 +68,8 @@ def test_onbellekten_uctan_uca_rapor(tmp_path, monkeypatch):
     cikti = tmp_path / "rapor.md"
     assert tar.main(["--onbellek", str(onbellek), "--rapor", str(cikti)]) == 0
     metin = cikti.read_text(encoding="utf-8")
-    assert "## Ham tahmin (canlıdaki) · 1 gün önce" in metin
+    assert "## Eşik 2 °C · Ham tahmin (canlıdaki) · 1 gün önce" in metin
     assert "| **bugünkü** düşük · 1 °C · 1 · 1 sa | 2 | 0 | 2 | 2 |" in metin
     assert "| düşük · 1 °C · 2 · 1 sa | 2 | 0 | 0 | 0 |" in metin
+    assert "| **önlem kuralı** düşük · 0,5 °C · 2 · 1 sa | 2 | 0 | 0 | 0 |" in metin
     assert "Bugünkü ayarla yanlış alarm verilen geceler" in metin

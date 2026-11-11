@@ -2,15 +2,22 @@
 
 Kumluca'da istasyon kaydı yok; bu yüzden test Antalya istasyonunun (WMO 17300, Meteostat) konumunda yapılır.
 Aynı konum için Open-Meteo'dan 1–3 gün önceki tahminler (Previous Runs) indirilir ve sistemin risk hesabı
-her kış gecesi için çalıştırılır. Üç durum karşılaştırılır:
+her gün için çalıştırılır. İki olay ayrı ayrı test edilir (--olay):
+
+  don   : kışlar (Aralık–Şubat), olay = istasyonda gece < eşik (varsayılan eşikler 2 ve 0 °C)
+  sicak : sıcak dönemler (Mayıs–Ekim), olay = istasyonda gündüz > eşik (varsayılan 35 °C domates/biber,
+          30 °C hıyar; esikler.yaml). Previous Runs'ta ECMWF 2024 öncesi eksik olduğu için 2024 ve 2025.
+
+Üç durum karşılaştırılır:
 
   ham       : tahmin olduğu gibi
   dz_analiz : tahmin düzeltme, Open-Meteo arşiv analizine göre öğrenilmiş (canlıdaki yöntem)
   dz_istasyon: tahmin düzeltme, istasyon ölçümüne göre öğrenilmiş
 
-Düzeltme her kış için o kış HARİÇ tutularak öğrenilir (sızıntı yok). Olay: istasyonda gece < eşik.
+Düzeltme her dönem için o dönem HARİÇ tutularak öğrenilir (sızıntı yok).
 
     python backtest/istasyon_testi.py --rapor backtest/sonuc_antalya_istasyon.md [--onbellek dosya.pkl] [--yeniden-indir]
+    python backtest/istasyon_testi.py --olay sicak --rapor backtest/sonuc_antalya_istasyon_sicak.md
     # container içinden (internet orada): Get-Content backtest\\istasyon_testi.py -Raw | docker compose exec -T backend python - --rapor -
 """
 from __future__ import annotations
@@ -41,6 +48,8 @@ MODEL_KAYNAKLARI = ("model", "mosmix", "forecast", "gfs", "icon", "ecmwf", "gdps
 YEREL = "Europe/Istanbul"
 ISTASYON = {"wmo": "17300", "ad": "Antalya", "enlem": 36.906, "boylam": 30.799}
 KISLAR = [("2022-12-01", "2023-02-28"), ("2023-12-01", "2024-02-29"), ("2024-12-01", "2025-02-28")]
+YAZLAR = [("2024-05-01", "2024-10-31"), ("2025-05-01", "2025-10-31")]
+VARSAYILAN_ESIK = {"don": [2.0, 0.0], "sicak": [35.0, 30.0]}
 
 
 def _get(url: str, **params) -> httpx.Response:
@@ -120,28 +129,43 @@ def gece_min(s: pd.Series) -> pd.Series:
     return g.groupby((g.index + pd.Timedelta(hours=12)).date).min()
 
 
+def gunduz_max(s: pd.Series) -> pd.Series:
+    """Gündüz (09:00–20:59) maksimumu, takvim gününe göre."""
+    g = s[(s.index.hour >= 9) & (s.index.hour < 21)]
+    return g.groupby(g.index.date).max()
+
+
 ONBELLEK = "/veri/istasyon_testi_onbellek.pkl"   # container'ın kalıcı /veri klasörü; ISTASYON_AYAR.bat da kullanır
+ONBELLEK_SICAK = "/veri/istasyon_testi_onbellek_sicak.pkl"
 
 
-def veri_hazirla(onbellek: Path | None) -> tuple[list[tuple[str, str, pd.DataFrame]], pd.DataFrame]:
-    """([(kış başı, kış sonu, Previous Runs + istasyon)], düzeltme eğitim tablosu: 3 model + analiz + istasyon).
+def donemler(olay: str) -> list[tuple[str, str]]:
+    return list(YAZLAR if olay == "sicak" else KISLAR)
 
-    Önbellek varsa ve aynı kışları içeriyorsa oradan okunur (internet gerekmez); yoksa indirilip yazılır.
+
+def veri_hazirla(onbellek: Path | None, donem_listesi: list[tuple[str, str]] | None = None
+                 ) -> tuple[list[tuple[str, str, pd.DataFrame]], pd.DataFrame]:
+    """([(dönem başı, dönem sonu, Previous Runs + istasyon)], düzeltme eğitim tablosu: 3 model + analiz + istasyon).
+
+    donem_listesi verilmezse kışlar (KISLAR). Önbellek varsa ve aynı dönemleri içeriyorsa oradan okunur
+    (internet gerekmez); yoksa indirilip yazılır.
     """
+    liste = list(donem_listesi) if donem_listesi is not None else list(KISLAR)
     if onbellek and onbellek.exists():
         d = pd.read_pickle(onbellek)
-        if [(b, e) for b, e, _ in d["kislar"]] == list(KISLAR):
+        if [(b, e) for b, e, _ in d["kislar"]] == liste:
             print(f"Veri önbellekten: {onbellek}", file=sys.stderr)
             return d["kislar"], d["egit"]
     i = ISTASYON
+    son = max(e for _, e in liste)
     print(f"İstasyon {i['ad']} ({i['wmo']}) verisi indiriliyor…", file=sys.stderr)
-    ist = istasyon_indir(i["wmo"], "2022-01-01", KISLAR[-1][1])
+    ist = istasyon_indir(i["wmo"], "2022-01-01", son)
     print("Düzeltme eğitim verisi indiriliyor…", file=sys.stderr)
-    egit = egitim_indir(i["enlem"], i["boylam"], "2022-01-01", KISLAR[-1][1])
+    egit = egitim_indir(i["enlem"], i["boylam"], "2022-01-01", son)
     egit["istasyon"] = egit["zaman"].map(ist)
     kislar = []
-    for bas, bit in KISLAR:
-        print(f"Kış {bas} – {bit}…", file=sys.stderr)
+    for bas, bit in liste:
+        print(f"Dönem {bas} – {bit}…", file=sys.stderr)
         t = onceki_indir(i["enlem"], i["boylam"], bas, bit)
         t["gozlem"] = t["zaman"].map(ist)
         kislar.append((bas, bit, t))
@@ -156,16 +180,21 @@ def veri_hazirla(onbellek: Path | None) -> tuple[list[tuple[str, str, pd.DataFra
 
 def main(argv=None) -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("--esik", type=float, nargs="+", default=[2.0, 0.0])
+    a.add_argument("--olay", choices=("don", "sicak"), default="don")
+    a.add_argument("--esik", type=float, nargs="+", help="varsayılan: don 2 ve 0 °C, sıcak 35 ve 30 °C")
     a.add_argument("--rapor", default="-", help="Markdown çıktı dosyası; '-' ekrana")
-    a.add_argument("--onbellek", default=ONBELLEK, help="indirilen veri için önbellek; '' verilirse her seferinde indirilir")
+    a.add_argument("--onbellek", help="indirilen veri için önbellek (varsayılan /veri/...); '' verilirse her seferinde indirilir")
     a.add_argument("--yeniden-indir", action="store_true", help="önbelleği yok sayıp veriyi yeniden indir")
     g = a.parse_args(argv)
     i = ISTASYON
-    onbellek = Path(g.onbellek) if g.onbellek else None
+    olay = g.olay
+    esikler = g.esik or VARSAYILAN_ESIK[olay]
+    yol = g.onbellek if g.onbellek is not None else (ONBELLEK_SICAK if olay == "sicak" else ONBELLEK)
+    onbellek = Path(yol) if yol else None
     if g.yeniden_indir and onbellek and onbellek.exists():
         onbellek.unlink()
-    kislar, egit = veri_hazirla(onbellek)
+    kislar, egit = veri_hazirla(onbellek, donemler(olay))
+    uc_fonk = gunduz_max if olay == "sicak" else gece_min
 
     sonuc, kapsama, analiz_fark = {}, [], []
     for bas, bit, tablo in kislar:
@@ -177,33 +206,40 @@ def main(argv=None) -> int:
               "dz_analiz": mos.ogren(egit[~haric].rename(columns={"analiz": "gozlem"})),
               "dz_istasyon": mos.ogren(egit[~haric].rename(columns={"istasyon": "gozlem"}).dropna(subset=["gozlem"]))}
         donem = egit[(egit["zaman"] >= pd.Timestamp(bas)) & (egit["zaman"] < pd.Timestamp(bit) + pd.Timedelta(days=1))]
-        gm_a, gm_i = gece_min(donem.set_index("zaman")["analiz"]), gece_min(donem.set_index("zaman")["istasyon"])
+        gm_a, gm_i = uc_fonk(donem.set_index("zaman")["analiz"]), uc_fonk(donem.set_index("zaman")["istasyon"])
         ortak = gm_a.index.intersection(gm_i.dropna().index)
         analiz_fark.append((bas, float((gm_a[ortak] - gm_i[ortak]).mean()), float((gm_a[ortak] - gm_i[ortak]).abs().mean())))
-        for esik in g.esik:
+        for esik in esikler:
             for ad, tab in dz.items():
                 for n in (1, 2, 3):
                     for kademe in (None, "onlem"):   # None: her bildirim (takip + önlem); "onlem": yalnız "önlem alın"
-                        d = gd.donem_testi(tablo, esik, "don", gun_once=n, duzeltme=tab, kademe=kademe)
+                        d = gd.donem_testi(tablo, esik, olay, gun_once=n, duzeltme=tab, kademe=kademe)
                         k = sonuc.setdefault((esik, ad, n, kademe),
                                              {"isabet": 0, "kacirma": 0, "yanlis_alarm": 0, "dogru_sessizlik": 0})
                         for x in k:
                             k[x] += d[x]
 
-    satir = [f"# Geriye dönük test — {i['ad']} istasyonu (WMO {i['wmo']}), ölçümle", "",
+    sicak = olay == "sicak"
+    donem_adi = "Dönem" if sicak else "Kış"
+    toplam = f"{len(kislar)} {'dönem' if sicak else 'kış'} toplamı"
+    satir = [f"# Geriye dönük test — {i['ad']} istasyonu (WMO {i['wmo']}), ölçümle — {'aşırı sıcak' if sicak else 'don'}", "",
              "Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce), istasyon konumunda. "
              "Gerçekleşen: **istasyon ölçümü** (Meteostat, model kaynaklı satırlar atıldı). "
-             "Uyarı ölçütü canlı sistemle aynı (`en_dusuk_seviye`). Düzeltme her kış o kış hariç öğrenildi.", "",
-             "## Veri kapsaması", "", "| Kış | İstasyon saat | Toplam saat | ECMWF d1 / d2 / d3 saat |", "|---|---|---|---|"]
+             f"Olay: istasyonda {'gündüz sıcaklık eşiğin üstünde' if sicak else 'gece sıcaklık eşiğin altında'} "
+             "(12:00–12:00 aralığı). Uyarı ölçütü canlı sistemle aynı (`en_dusuk_seviye`). "
+             f"Düzeltme her {'dönem o dönem' if sicak else 'kış o kış'} hariç öğrenildi.", "",
+             "## Veri kapsaması", "", f"| {donem_adi} | İstasyon saat | Toplam saat | ECMWF d1 / d2 / d3 saat |", "|---|---|---|---|"]
     satir += [f"| {b} – {s} | {o} | {t} | {k[1]} / {k[2]} / {k[3]} |" for b, s, o, t, k in kapsama]
-    satir += ["", "## Arşiv analizi − istasyon (gece minimumu, °C)", "", "| Kış | Ortalama fark | Ortalama mutlak fark |", "|---|---|---|"]
+    satir += ["", f"## Arşiv analizi − istasyon ({'gündüz maksimumu' if sicak else 'gece minimumu'}, °C)", "",
+              f"| {donem_adi} | Ortalama fark | Ortalama mutlak fark |", "|---|---|---|"]
     satir += [f"| {b[:7]} | {m:+.2f} | {mm:.2f} |" for b, m, mm in analiz_fark]
     adlar = {"ham": "Ham tahmin", "dz_analiz": "Düzeltme (analize göre, canlıdaki)", "dz_istasyon": "Düzeltme (istasyona göre)"}
     basliklar = {None: "her bildirim (takip notu + önlem uyarısı)",
                  "onlem": "yalnız \"önlem alın\" uyarısı (en az 2 model, 0,5 °C temkin)"}
-    for esik, kademe in [(e, k) for e in g.esik for k in (None, "onlem")]:
-        satir += ["", f"## Eşik {esik:g} °C — {basliklar[kademe]} — 3 kış toplamı", "",
-                  "| Durum | Gün önce | Olay gecesi | İsabet | Kaçırma | Yanlış alarm | POD | FAR |", "|---|---|---|---|---|---|---|---|"]
+    for esik, kademe in [(e, k) for e in esikler for k in (None, "onlem")]:
+        satir += ["", f"## Eşik {esik:g} °C — {basliklar[kademe]} — {toplam}", "",
+                  f"| Durum | Gün önce | Olay {'günü' if sicak else 'gecesi'} | İsabet | Kaçırma | Yanlış alarm | POD | FAR |",
+                  "|---|---|---|---|---|---|---|---|"]
         for ad in adlar:
             for n in (1, 2, 3):
                 k = sonuc[(esik, ad, n, kademe)]

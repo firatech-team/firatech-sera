@@ -27,6 +27,11 @@ python backtest/calistir.py --veri backtest/veri/kumluca_2025q1.csv --donem --gu
 # (NOAA ISD) tutuyor mu, ve models verilmeyen istek hangi veri setini döndürüyor? → istasyon_karsilastirma.md
 python backtest/istasyon_karsilastir.py --baslangic 2025-02-01 --bitis 2025-02-28
 
+# İstasyon ölçümüyle test (Antalya WMO 17300): don (3 kış) ve aşırı sıcak (2024–2025 Mayıs–Ekim).
+# Windows'ta ISTASYON_TESTI.bat ikisini de çalıştırır → sonuc_antalya_istasyon.md ve sonuc_antalya_istasyon_sicak.md;
+# ISTASYON_AYAR.bat aynı veride uyarı ayarlarını tarar → istasyon_ayar_taramasi.md ve istasyon_ayar_taramasi_sicak.md
+python backtest/istasyon_testi.py --olay sicak --rapor backtest/sonuc_antalya_istasyon_sicak.md
+
 # İnternetsiz deneme (SENTETİK veri, gerçek sonuç değildir)
 python backtest/calistir.py --sentetik --gece 2026-01-15 --donem
 ```
