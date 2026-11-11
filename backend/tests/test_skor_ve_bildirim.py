@@ -149,3 +149,14 @@ def test_demo_etiketi_ayarla_kapatilabilir(monkeypatch):
     monkeypatch.setenv("DEMO_ETIKETI", "0")
     m = bildirim.mesaj_olustur(sera, "don", p, senaryo="don")
     assert "DEMO" not in m and m.startswith("⚠️")
+
+
+def test_pilot_bolge_disindaki_serada_ilce_adi_gecmez():
+    from app import hesaplama
+    assert hesaplama.bolge_ilcesi("Kumluca", 36.36, 30.28) == "Kumluca"
+    assert hesaplama.bolge_ilcesi("Kumluca", 38.69, 39.17) is None      # Elazığ
+    assert hesaplama.bolge_ilcesi("Serik", 38.69, 39.17) == "Serik"       # elle verilen ilçeye dokunulmaz
+    sonuc = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A)
+    p = {k: (v.isoformat(timespec="minutes") if isinstance(v, datetime) else v) for k, v in sonuc["pencereler"][0].items()}
+    m = bildirim.mesaj_olustur({"ad": "Biber serası", "urun": "biber", "ilce": None}, "don", p)
+    assert "arası biber seranızda (Biber serası)" in m and "Kumluca" not in m
