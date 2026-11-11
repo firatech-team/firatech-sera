@@ -37,7 +37,7 @@ services:
       CEVRIMDISI: ${CEVRIMDISI:-0}
       PANEL_KULLANICILAR: ${PANEL_KULLANICILAR:-}
       OTURUM_ANAHTARI: ${OTURUM_ANAHTARI:-}
-      GIRIS_ZORUNLU: ${GIRIS_ZORUNLU:-}           # 1: sitede kayıt/giriş zorunlu (bkz. .env.example)
+      GIRIS_ZORUNLU: ${GIRIS_ZORUNLU:-1}          # sitede kayıt/giriş; 0: giriş kapalı (bkz. .env.example)
       YONETICI_SIFRESI: ${YONETICI_SIFRESI:-}
       DEMO_SIFRESI: ${DEMO_SIFRESI:-}
       SITE_ADRESI: ${SITE_ADRESI:-}

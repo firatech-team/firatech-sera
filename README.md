@@ -147,7 +147,7 @@ Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sa
 
 ### Web hesapları (kayıt ve giriş)
 
-`GIRIS_ZORUNLU=1` ile sitede hesap sistemi açılır (`backend/app/hesap.py`). Roller:
+Docker kurulumunda sitede hesap sistemi varsayılan olarak açıktır (`GIRIS_ZORUNLU=1`, kapatmak için `0`; kod: `backend/app/hesap.py`). Sayfalar: `/giris`, `/kayit`, `/sifre` (Telegram koduyla şifre), `/panel/` (kurum paneli), `/panel/ciftci.html` (çiftçi ekranları, telefona göre), `/panel-eski` (önceki panel, yedek). `CALISTIR.bat` sonunda giriş bilgilerini ekrana yazar. Roller:
 
 - **Çiftçi:** telefonla kaydolur ve hesabı hemen açılır. Yalnızca kendi seralarını görür; sera ekler, ürününü değiştirir, siler. Hesabını kendisi silebilir; silince kaydı ve bütün verileri gider (KVKK). Kurumun verdiği kayıt koduyla kaydolursa mevcut kaydına bağlanır.
 - **Kurum:** e-postayla kaydolur, yönetici onaylayınca giriş yapar. Yalnızca kendi kurumuna bağlı çiftçileri ve seraları görür, yeni çiftçi ve sera kaydeder.

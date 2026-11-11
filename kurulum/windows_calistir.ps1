@@ -48,6 +48,13 @@ if ($dockerVar) {
         docker compose logs --tail 80 backend 2>&1 | Out-File (Join-Path $Sonuc "backend_log.txt") -Encoding utf8
         docker compose logs --tail 30 bot 2>&1 | Out-File (Join-Path $Sonuc "bot_log.txt") -Encoding utf8
         Yaz "Panel: http://localhost:8000/panel/"
+        # İlk açılışta oluşan hesaplar (şifreler .env'de verilmediyse rastgele): ekrana ve sonuc klasörüne
+        $hesaplar = docker compose exec -T backend sh -c "cat /veri/hesaplar.txt 2>/dev/null" 2>$null
+        if ($hesaplar) {
+            $hesaplar | Out-File (Join-Path $Sonuc "hesaplar.txt") -Encoding utf8
+            Yaz "Giriş bilgileri (kurulum\sonuc\hesaplar.txt dosyasında da var):"
+            $hesaplar | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
+        }
     } else {
         docker compose logs --tail 120 2>&1 | Out-File (Join-Path $Sonuc "compose_log.txt") -Encoding utf8
         Yaz "Servis 5 dakikada ayağa kalkmadı; compose_log.txt'ye bakın"
