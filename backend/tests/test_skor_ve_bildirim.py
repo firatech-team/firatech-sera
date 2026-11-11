@@ -151,12 +151,25 @@ def test_demo_etiketi_ayarla_kapatilabilir(monkeypatch):
     assert "DEMO" not in m and m.startswith("⚠️")
 
 
-def test_pilot_bolge_disindaki_serada_ilce_adi_gecmez():
-    from app import hesaplama
+def test_pilot_bolge_disindaki_serada_yer_adi_konumdan(monkeypatch):
+    from app import hesaplama, yer_adi
+    monkeypatch.setattr(yer_adi, "bul", lambda e, b: "Elazığ")
     assert hesaplama.bolge_ilcesi("Kumluca", 36.36, 30.28) == "Kumluca"
-    assert hesaplama.bolge_ilcesi("Kumluca", 38.69, 39.17) is None      # Elazığ
+    assert hesaplama.bolge_ilcesi("Kumluca", 38.69, 39.17) == "Elazığ"
+    assert bildirim.bulunma_eki("Elazığ") == "Elazığ'daki"
+    monkeypatch.setattr(yer_adi, "bul", lambda e, b: None)            # internet yok
+    assert hesaplama.bolge_ilcesi("Kumluca", 38.69, 39.17) is None
     assert hesaplama.bolge_ilcesi("Serik", 38.69, 39.17) == "Serik"       # elle verilen ilçeye dokunulmaz
     sonuc = skor.olay_degerlendir(SAATLER, MODELLER, 2.0, "don", A)
     p = {k: (v.isoformat(timespec="minutes") if isinstance(v, datetime) else v) for k, v in sonuc["pencereler"][0].items()}
     m = bildirim.mesaj_olustur({"ad": "Biber serası", "urun": "biber", "ilce": None}, "don", p)
     assert "arası biber seranızda (Biber serası)" in m and "Kumluca" not in m
+
+
+def test_nominatim_adresinden_kisa_yer_adi():
+    from app import yer_adi
+    assert yer_adi.adres_adi({"county": "Merkez", "province": "Elazığ"}) == "Elazığ"
+    assert yer_adi.adres_adi({"county": "Kumluca", "province": "Antalya"}) == "Kumluca"
+    assert yer_adi.adres_adi({"town": "Kovancılar", "province": "Elazığ İli"}) == "Kovancılar"
+    assert yer_adi.adres_adi({"state": "Elazığ"}) == "Elazığ"
+    assert yer_adi.adres_adi({}) is None

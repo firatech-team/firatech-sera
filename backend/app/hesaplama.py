@@ -108,13 +108,17 @@ def _sera_listesi(s, sera_idleri: list[int] | None = None) -> list[dict]:
 
 def bolge_ilcesi(ilce: str | None, enlem: float | None, boylam: float | None) -> str | None:
     """Kayıtta ilçe verilmezse pilot ilçe (Kumluca) yazılıyor. Sera pilot merkezinden konum.yaricap_km'den
-    uzaksa (ör. Telegram'dan Elazığ'dan kaydedilen deneme serası) mesajda ilçe adı geçmez: None döner."""
+    uzaksa (ör. Telegram'dan Elazığ'dan kaydedilen sera) yer adı konumdan bulunur ("Elazığ");
+    bulunamazsa None döner ve mesajda yer adı geçmez."""
     k = AYAR.get("konum", {})
     if ilce != k.get("ilce") or enlem is None or boylam is None or "enlem" not in k:
         return ilce
     dy = (enlem - k["enlem"]) * 111.0
     dx = (boylam - k["boylam"]) * 111.0 * math.cos(math.radians(k["enlem"]))
-    return ilce if math.hypot(dx, dy) <= float(k.get("yaricap_km", 40)) else None
+    if math.hypot(dx, dy) <= float(k.get("yaricap_km", 40)):
+        return ilce
+    from . import yer_adi
+    return yer_adi.bul(enlem, boylam)
 
 
 # ---------------------------------------------------------------- bildirim kuralları
