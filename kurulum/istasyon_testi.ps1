@@ -15,8 +15,19 @@ Yaz "1/2 servis ayakta mı"
 & docker compose up -d 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 Yaz "2/2 Antalya istasyonu (WMO 17300) ile 3 kış test ediliyor (birkaç dakika sürer)"
 $Rapor = Join-Path $Kok "backtest\sonuc_antalya_istasyon.md"
-$cikti = Get-Content (Join-Path $Kok "backtest\istasyon_testi.py") -Raw -Encoding UTF8 |
-    docker compose exec -T -e PYTHONIOENCODING=utf-8 backend python - --rapor - 2>> $Log
-[System.IO.File]::WriteAllText($Rapor, ($cikti -join "`n") + "`n", (New-Object System.Text.UTF8Encoding $false))
-Yaz ("  çıkış kodu: {0}" -f $LASTEXITCODE)
-Yaz "BITTI — rapor: backtest\sonuc_antalya_istasyon.md"
+# stderr'i log dosyasına doğrudan (2>>) yönlendirmek Windows PowerShell 5.1'de UTF-16 yazıp log'u bozuyordu.
+# Bu yüzden çıktı yakalanır, hata satırları ayrılıp UTF-8 olarak yazılır; rapor yalnızca test başarılıysa yazılır.
+$py = Get-Content (Join-Path $Kok "backtest\istasyon_testi.py") -Raw -Encoding UTF8
+$cikti = $py | docker compose exec -T -e PYTHONIOENCODING=utf-8 backend python - --rapor - 2>&1
+$kod = $LASTEXITCODE
+$hatalar = @($cikti | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() })
+$metin = @($cikti | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+$hatalar | ForEach-Object { Add-Content $Log $_ -Encoding utf8 }
+Yaz ("  çıkış kodu: {0}" -f $kod)
+if ($kod -eq 0) {
+    [System.IO.File]::WriteAllText($Rapor, ($metin -join "`n") + "`n", (New-Object System.Text.UTF8Encoding $false))
+    Yaz "BITTI — rapor: backtest\sonuc_antalya_istasyon.md"
+} else {
+    Yaz "HATA: test tamamlanmadı, rapor yazılmadı. Son satırlar (tamamı: kurulum\sonuc\istasyon_testi_log.txt):"
+    $hatalar | Select-Object -Last 15 | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+}

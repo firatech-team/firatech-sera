@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import io
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -43,9 +44,20 @@ KISLAR = [("2022-12-01", "2023-02-28"), ("2023-12-01", "2024-02-29"), ("2024-12-
 
 
 def _get(url: str, **params) -> httpx.Response:
-    r = httpx.get(url, params=params or None, timeout=180, follow_redirects=True)
-    r.raise_for_status()
-    return r
+    """Geçici ağ hatası ya da sunucu yoğunluğunda (429, 5xx) üç kez dener."""
+    for deneme in range(3):
+        try:
+            r = httpx.get(url, params=params or None, timeout=180, follow_redirects=True)
+            if r.status_code == 429 or r.status_code >= 500:
+                raise httpx.HTTPStatusError(f"HTTP {r.status_code}", request=r.request, response=r)
+            r.raise_for_status()
+            return r
+        except (httpx.TransportError, httpx.HTTPStatusError) as e:
+            kalici = isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500 and e.response.status_code != 429
+            if kalici or deneme == 2:
+                raise
+            print(f"  {url.split('/')[2]}: {e}; {10 * (deneme + 1)} sn sonra tekrar", file=sys.stderr)
+            time.sleep(10 * (deneme + 1))
 
 
 def istasyon_indir(wmo: str, bas: str, bit: str) -> pd.Series:
