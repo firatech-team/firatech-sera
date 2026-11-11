@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Şifre oluştur · Fıratech Sera</title>
+  <link rel="icon" href="/assets/logo/firatech_ikon.svg">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("firatech-tema"); } catch (e) {}
+      if (t !== "acik" && t !== "koyu") t = matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik";
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/tasarim.css">
+</head>
+<body>
+<main class="hesap-sayfa">
+  <div class="hesap-kutu">
+    <div>
+      <a href="/giris" class="ikon-dugme duz" aria-label="Girişe dön" style="margin-left:-10px"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+      <h1 style="margin-top:8px">Şifre oluşturun</h1>
+      <p class="alt-baslik">Telegram'a gelen 6 haneli kodla web şifrenizi oluşturun ya da yenileyin.</p>
+    </div>
+    <div class="bilgi-kutu"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l6 2.5M21 4l-4 16-8-6.5M21 4L9 13.5V19l3-3"/></svg><div><p>Kodu almanın iki yolu var:</p>
+      <p style="margin-top:6px">1. Telegram'da botumuza <b>/web</b> yazın.</p>
+      <p>2. Telefonunuz kayıtlıysa aşağıdan isteyin.</p></div></div>
+    <form id="kod-formu" novalidate style="flex-direction:row;align-items:flex-end;gap:10px">
+      <label class="alan" style="flex:1">Telefon<input name="telefon" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx" required></label>
+      <button type="submit" class="dugme">Kod gönder</button>
+    </form>
+    <p class="basari" id="kod-mesaj" role="status" hidden></p>
+    <form id="sifre-formu" novalidate>
+      <label class="alan">Telegram'daki kod<input name="kod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod" required></label>
+      <label class="alan">Telefon<input name="telefon" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx" required>
+        <span class="ipucu">Bundan sonra bu numarayla giriş yapacaksınız.</span></label>
+      <label class="alan">Yeni şifre<input name="sifre" type="password" autocomplete="new-password" minlength="8" placeholder="En az 8 karakter" required></label>
+      <p class="hata" role="alert"></p>
+      <button type="submit" class="dugme birincil tam">Şifreyi kaydet ve giriş yap</button>
+    </form>
+    <p class="alt-bag">Kurum hesabınızın şifresini mi unuttunuz? Sistem yöneticinize yazın; size geçici şifre verir.</p>
+  </div>
+</main>
+<script src="/panel/hesap-sayfasi.js"></script>
+</body>
+</html>

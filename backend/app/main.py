@@ -293,6 +293,22 @@ def giris_sayfasi():
     return FileResponse(FRONTEND / "giris.html")
 
 
+@app.get("/kayit", include_in_schema=False)
+def kayit_sayfasi():
+    return FileResponse(FRONTEND / "kayit.html")
+
+
+@app.get("/sifre", include_in_schema=False)
+def sifre_sayfasi():
+    return FileResponse(FRONTEND / "sifre.html")
+
+
+@app.get("/panel-eski", include_in_schema=False)
+def eski_panel():
+    """Yeni arayüzden önceki panel (yedek): her özelliği tek sayfada."""
+    return RedirectResponse("/panel/eski.html")
+
+
 from .hesap import router as hesap_router  # noqa: E402
 
 app.include_router(hesap_router)

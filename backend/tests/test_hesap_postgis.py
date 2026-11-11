@@ -69,6 +69,11 @@ def test_ilk_kurulum_yonetici_ve_demo_hesaplari(istemci, tmp_path):
     assert r.json()["rol"] == "ciftci" and r.json()["yonlendir"] == "/panel/ciftci.html"
     adlar = {f["properties"]["ad"] for f in istemci.get("/api/risk-map").json()["features"]}
     assert adlar == {"Sera 1 · Beykonak yolu", "Sera 2 · Beykonak yolu", "Sera 7 · Batı"}
+    f = istemci.get("/api/risk-map").json()["features"][0]["properties"]
+    assert f["durum"] in ("onlem", "takip", "yok", "veri_yok") and f["telegram_bagli"] is False
+    if f["don"]:
+        assert f["don"]["durum"] in ("onlem", "takip", "yok") and isinstance(f["don"]["pencereler"], list)
+    assert istemci.get("/api/hesap").json()["kurum"] == "Örnek Üretici Kooperatifi (demo)"
     o = istemci.get("/api/ozet").json()
     assert o["sera_sayisi"] == 3 and o["ciftci_sayisi"] == 1
     assert all(b["sera"] in adlar for b in o["son_bildirimler"])

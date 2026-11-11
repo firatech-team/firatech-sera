@@ -285,7 +285,9 @@ def _yonlendir(rol: str) -> str:
 
 def hesap_bilgisi(k: db.Kullanici) -> dict:
     return {"id": k.id, "ad": k.ad, "rol": k.rol, "telefon": telefon_goster(k.telefon), "eposta": k.eposta,
-            "onayli": k.onayli, "kurum": k.kurum.ad if k.kurum else None, "kurum_id": k.kurum_id,
+            "onayli": k.onayli,
+            "kurum": k.kurum.ad if k.kurum else (k.ciftci.kurum.ad if k.ciftci and k.ciftci.kurum else None),
+            "kurum_id": k.kurum_id,
             "ciftci_id": k.ciftci_id, "olusturma": k.olusturma.isoformat(timespec="minutes") if k.olusturma else None,
             "son_giris": k.son_giris.isoformat(timespec="minutes") if k.son_giris else None}
 

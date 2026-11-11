@@ -50,10 +50,16 @@ def _son_riskler(s, kapsam: set[int] | None = None) -> dict[int, dict[str, dict]
         if kapsam is not None and r["sera_id"] not in kapsam:
             continue
         pencereler = r["pencereler"] or []
+        # Telegram mesajıyla aynı kural: en az bir "önlem" penceresi → önlem; yalnızca takip → takip; yoksa yok.
+        # kademe alanı olmayan eski kayıtlar önlem sayılır (hesaplama.onceki_bildirim ile aynı).
+        onlem = [p for p in pencereler if p.get("kademe", "onlem") == "onlem"]
         sonuc.setdefault(r["sera_id"], {})[r["olay"]] = {
             "skor": r["en_yuksek_skor"], "seviye": r["seviye"],
+            "durum": "onlem" if onlem else ("takip" if pencereler else "yok"),
             "ilk_pencere": pencereler[0] if pencereler else None,
             "pencere_sayisi": len(pencereler),
+            "pencereler": [{k: p.get(k) for k in ("baslangic", "bitis", "kademe", "uc_deger_c", "uc_saat",
+                                                  "guven", "model_sayisi")} for p in pencereler],
             "hesaplama_zamani": _yerel(r["hesaplama_zamani"]),
             "temsili_esik": r["temsili_esik"], "senaryo": r["senaryo"],
             "veri_kaynagi": r["veri_kaynagi"], "esik_c": r["esik_c"],
@@ -80,7 +86,7 @@ def _son_okumalar(s, kapsam: set[int] | None = None) -> dict[int, dict]:
 
 def _sera_satirlari(s, ciftci_id: int | None = None, kapsam: set[int] | None = None):
     q = (select(db.Sera.id, db.Sera.ad, db.Sera.urun, db.Sera.ilce, db.Sera.temsili,
-                db.Ciftci.id, db.Ciftci.ad,
+                db.Ciftci.id, db.Ciftci.ad, db.Ciftci.telegram_chat_id.is_not(None),
                 func.ST_AsGeoJSON(func.coalesce(
                     db.Sera.alan, func.geometry(func.ST_Buffer(func.geography(db.Sera.konum), 25)))),
                 func.ST_Y(db.Sera.konum), func.ST_X(db.Sera.konum))
@@ -212,16 +218,19 @@ def risk_haritasi(istek: Request, olay: Literal["hepsi", "don", "sicak"] = "heps
         satirlar = _sera_satirlari(s, kapsam=kapsam)
         sensorler = _son_okumalar(s, kapsam)
     ozellikler = []
-    for sid, ad, urun, ilce, temsili, cid, cad, geojson, enlem, boylam in satirlar:
+    sira = {"onlem": 2, "takip": 1, "yok": 0}
+    for sid, ad, urun, ilce, temsili, cid, cad, tg_bagli, geojson, enlem, boylam in satirlar:
         r = riskler.get(sid, {})
         secili = [r[o] for o in (("don", "sicak") if olay == "hepsi" else (olay,)) if o in r]
         en = max(secili, key=lambda x: x["skor"], default=None)
+        durum = max((x["durum"] for x in secili), key=sira.get, default="veri_yok")
         ozellikler.append({
             "type": "Feature",
             "geometry": json.loads(geojson),
             "properties": {
                 "id": sid, "ad": ad, "urun": urun, "urun_adi": URUN_ADLARI.get(urun, urun), "ilce": ilce,
-                "ciftci": cad, "ciftci_id": cid, "temsili_konum": temsili,
+                "ciftci": cad, "ciftci_id": cid, "temsili_konum": temsili, "telegram_bagli": tg_bagli,
+                "durum": durum,
                 "merkez": [enlem, boylam],
                 "skor": en["skor"] if en else None,
                 "seviye": en["seviye"] if en else "veri_yok",

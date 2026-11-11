@@ -35,6 +35,7 @@ _rastgele_anahtar = secrets.token_bytes(32)
 ACIK = ("/giris", "/kayit", "/sifre", "/api/giris", "/api/cikis", "/api/ben", "/api/saglik",
         "/api/hesap/kayit", "/api/hesap/telegram-sifre", "/api/hesap/kod-iste", "/assets/", "/panel/vendor/",
         "/panel/style.css", "/panel/giris.js", "/panel/tasarim.css", "/panel/hesap-sayfasi.js",
+        "/panel/aydinlatma.html",
         "/okumalar", "/cihaz/durum", "/api/sensor/okuma", "/api/telegram/", "/favicon")
 OKUMA_YONTEMLERI = ("GET", "HEAD", "OPTIONS")
 # Yönetici dışındaki rollerin (kurum, çiftçi) yazabildiği uçlar. Hepsi kendi içinde kapsam denetler
