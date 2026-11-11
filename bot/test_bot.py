@@ -93,3 +93,58 @@ def test_durum_metni_kademe():
         "sicak": {"seviye": "yüksek", "skor": 0.9, "ilk_pencere": {"baslangic": "2026-11-12T13:00", "bitis": "2026-11-12T16:00",
                                                                    "kademe": "onlem"}}}]})
     assert "Per 12.11 02:00–06:00 · takip edin" in metin and "Per 12.11 13:00–16:00 · önlem alın" in metin
+
+
+def _kur_islem(monkeypatch, kayitli):
+    giden, istekler = kur(monkeypatch, kayitli)
+    yanit = {("POST", "/api/telegram/bildirim"): Cevap(200, {}),
+             ("DELETE", "/api/telegram/kayit"): Cevap(200, {"silindi": True}),
+             ("DELETE", "/api/telegram/seralar/7"): Cevap(200, {"ad": "Biber serası"}),
+             ("PATCH", "/api/telegram/seralar/7"): Cevap(200, {"ad": "Domates serası 2"})}
+    eski = bot.api
+
+    def sahte(yontem, yol, **kw):
+        if (yontem, yol) in yanit:
+            istekler.append((yontem, yol, kw))
+            return yanit[(yontem, yol)]
+        return eski(yontem, yol, **kw)
+    monkeypatch.setattr(bot, "api", sahte)
+    return giden, istekler
+
+
+KAYITLI = {"ciftci": "Mehmet", "ciftci_id": 1, "bildirim_acik": True,
+           "seralar": [{"id": 7, "ad": "Biber serası", "urun": "biber", "don": None, "sicak": None}]}
+
+
+def test_durdur_devam(monkeypatch):
+    giden, istekler = _kur_islem(monkeypatch, KAYITLI)
+    bot.isle(mesaj("/durdur"))
+    bot.isle(mesaj("/devam"))
+    acik = [kw["json"]["acik"] for y, yol, kw in istekler if yol == "/api/telegram/bildirim"]
+    assert acik == [False, True] and "durduruldu" in giden[0][0] and "yeniden açık" in giden[1][0]
+
+
+def test_sil_onay_ister_sonra_siler(monkeypatch):
+    giden, istekler = _kur_islem(monkeypatch, KAYITLI)
+    bot.isle(mesaj("/sil"))
+    assert "Emin misiniz" in giden[-1][0] and not any(y == "DELETE" for y, *_ in istekler)
+    bot.geri_cagirim({"id": "1", "message": {"chat": {"id": 42}}, "data": "sil:kayit"})
+    assert ("DELETE", "/api/telegram/kayit") in [(y, yol) for y, yol, _ in istekler] and "silindi" in giden[-1][0]
+
+
+def test_seralar_urun_degistir_ve_sil(monkeypatch):
+    giden, istekler = _kur_islem(monkeypatch, KAYITLI)
+    bot.isle(mesaj("/seralar"))
+    dugmeler = giden[-1][1]["reply_markup"]["inline_keyboard"][0]
+    assert [d["callback_data"] for d in dugmeler] == ["sera:urun:7", "sera:sil:7"]
+    bot.geri_cagirim({"id": "1", "message": {"chat": {"id": 42}}, "data": "urunyap:7:domates"})
+    assert "Domates serası 2" in giden[-1][0]
+    bot.geri_cagirim({"id": "2", "message": {"chat": {"id": 42}}, "data": "sera:sil:7"})
+    assert "silinsin mi" in giden[-1][0]
+    bot.geri_cagirim({"id": "3", "message": {"chat": {"id": 42}}, "data": "sil:sera:7"})
+    assert "silindi" in giden[-1][0]
+
+
+def test_durum_uyarilar_kapaliysa_soyler():
+    metin = bot.durum_metni({**KAYITLI, "bildirim_acik": False})
+    assert "durdurulmuş" in metin

@@ -74,6 +74,9 @@ YARDIM = (
     "/kayit — kaydolun (ad, ürün, sera konumu)\n"
     "/seraekle — yeni sera ekleyin\n"
     "/durum — seralarınızın güncel riski\n"
+    "/seralar — seralarınızı görün, ürününü değiştirin ya da silin\n"
+    "/durdur — uyarıları durdurun (/devam ile yeniden açın)\n"
+    "/sil — kaydınızı ve tüm verilerinizi silin\n"
     "/start KOD — kurumunuzun verdiği kodla kaydınızı bağlayın\n"
     "/iptal — yarım kalan işlemi iptal edin\n\n"
     "Don ya da aşırı sıcak riski yaklaştığında, saat aralığı ve ne yapmanız gerektiğiyle size otomatik mesaj gelir."
@@ -121,6 +124,8 @@ def kayitli_mi(chat_id: int) -> dict | None:
 # ------------------------------------------------------------------ metinler
 def durum_metni(veri: dict) -> str:
     satirlar = [f"Merhaba {veri['ciftci']}, seralarınızın durumu:"]
+    if veri.get("bildirim_acik") is False:
+        satirlar.append("🔕 Uyarılar durdurulmuş (/devam ile açın).")
     if not veri["seralar"]:
         satirlar.append("\nKayıtlı seranız yok. /seraekle ile ekleyin.")
     for s in veri["seralar"]:
@@ -185,10 +190,64 @@ def geri_cagirim(cq: dict) -> None:
         pass
     veri = cq.get("data", "")
     a = AKIS.get(chat_id)
+    if veri.startswith(("sera:", "sil:", "urunyap:")):
+        sera_islemi(chat_id, veri)
+        return
     if veri.startswith("urun:") and a and a.get("adim") == "urun":
         a["urun"], a["adim"] = veri.split(":", 1)[1], "konum"
         gonder(chat_id, f"{URUNLER[a['urun']]} seçildi.\nŞimdi seranızın yanındayken aşağıdaki düğmeyle konumunuzu gönderin "
                         "(ya da 📎 → Konum).", reply_markup=konum_klavyesi())
+
+
+def seralar_metni(chat_id: int) -> None:
+    """/seralar: her sera için ürün değiştir / sil düğmeleri."""
+    k = kayitli_mi(chat_id)
+    if not k:
+        gonder(chat_id, "Bu sohbet bir kayda bağlı değil. /kayit ile kaydolun.")
+        return
+    if not k["seralar"]:
+        gonder(chat_id, "Kayıtlı seranız yok. /seraekle ile ekleyin.")
+        return
+    for sr in k["seralar"]:
+        gonder(chat_id, f"🏡 {sr['ad']} ({sr['urun']})", reply_markup={"inline_keyboard": [[
+            {"text": "🔄 Ürünü değiştir", "callback_data": f"sera:urun:{sr['id']}"},
+            {"text": "🗑 Sil", "callback_data": f"sera:sil:{sr['id']}"}]]})
+
+
+def sera_islemi(chat_id: int, veri: str) -> None:
+    """Düğmeler: sera:urun:ID → ürün seç, urunyap:ID:kod → kaydet, sera:sil:ID → onay, sil:sera:ID / sil:kayit → sil."""
+    p = veri.split(":")
+    if p[:2] == ["sera", "urun"]:
+        gonder(chat_id, "Yeni ürünü seçin:", reply_markup={"inline_keyboard": [
+            [{"text": ad, "callback_data": f"urunyap:{p[2]}:{kod}"}] for kod, ad in URUNLER.items()]})
+    elif p[0] == "urunyap":
+        r = api("PATCH", f"/api/telegram/seralar/{p[1]}", json={"chat_id": str(chat_id), "urun": p[2]})
+        gonder(chat_id, f"✅ {r.json()['ad']} olarak güncellendi; risk yeniden hesaplanıyor." if r.status_code == 200
+               else "❌ Sera bulunamadı ya da şu an güncellenemiyor.")
+    elif p[:2] == ["sera", "sil"]:
+        gonder(chat_id, "Bu sera ve geçmiş uyarıları silinsin mi?", reply_markup={"inline_keyboard": [[
+            {"text": "Evet, sil", "callback_data": f"sil:sera:{p[2]}"}, {"text": "Vazgeç", "callback_data": "sil:vazgec"}]]})
+    elif p[:2] == ["sil", "sera"]:
+        r = api("DELETE", f"/api/telegram/seralar/{p[2]}", params={"chat_id": str(chat_id)})
+        gonder(chat_id, f"🗑 {r.json()['ad']} silindi." if r.status_code == 200 else "❌ Sera bulunamadı.")
+    elif p[:2] == ["sil", "kayit"]:
+        r = api("DELETE", "/api/telegram/kayit", params={"chat_id": str(chat_id)})
+        AKIS.pop(chat_id, None)
+        gonder(chat_id, "🗑 Kaydınız ve tüm verileriniz (seralar, konumlar, uyarı geçmişi) silindi. "
+                        "İsterseniz /kayit ile yeniden kaydolabilirsiniz." if r.status_code == 200
+               else "Silinecek bir kayıt bulunamadı.", reply_markup=KLAVYE_KALDIR)
+    elif p[:2] == ["sil", "vazgec"]:
+        gonder(chat_id, "Vazgeçildi, hiçbir şey silinmedi.")
+
+
+def bildirim_ayarla(chat_id: int, acik: bool) -> None:
+    r = api("POST", "/api/telegram/bildirim", json={"chat_id": str(chat_id), "acik": acik})
+    if r.status_code != 200:
+        gonder(chat_id, "Bu sohbet bir kayda bağlı değil. /kayit ile kaydolun.")
+    elif acik:
+        gonder(chat_id, "🔔 Uyarılar yeniden açık. Riskli bir saat yaklaşınca size yazacağız.")
+    else:
+        gonder(chat_id, "🔕 Uyarılar durduruldu. Risk hesaplanmaya devam ediyor; /durum ile bakabilir, /devam ile açabilirsiniz.")
 
 
 def isle(mesaj: dict) -> None:
@@ -219,6 +278,20 @@ def isle(mesaj: dict) -> None:
             gonder(chat_id, "Şu an kayıt yapılamıyor, biraz sonra tekrar deneyin.")
     elif komut == "/start":
         gonder(chat_id, "Hoş geldiniz! 🌱\n\n" + YARDIM)
+    elif komut == "/seralar":
+        seralar_metni(chat_id)
+    elif komut == "/durdur":
+        bildirim_ayarla(chat_id, False)
+    elif komut == "/devam":
+        bildirim_ayarla(chat_id, True)
+    elif komut == "/sil":
+        if not kayitli_mi(chat_id):
+            gonder(chat_id, "Silinecek bir kayıt bulunamadı.")
+        else:
+            gonder(chat_id, "⚠️ Kaydınız ve tüm verileriniz (adınız, seralarınız ve konumları, uyarı geçmişi) kalıcı olarak "
+                            "silinecek. Emin misiniz?", reply_markup={"inline_keyboard": [[
+                                {"text": "Evet, hepsini sil", "callback_data": "sil:kayit"},
+                                {"text": "Vazgeç", "callback_data": "sil:vazgec"}]]})
     elif komut == "/durum":
         k = kayitli_mi(chat_id)
         gonder(chat_id, durum_metni(k) if k else "Bu sohbet bir kayda bağlı değil. /kayit ile kaydolun.")
@@ -237,6 +310,10 @@ def komutlari_tanit() -> None:
             {"command": "durum", "description": "Seralarımın riski"},
             {"command": "kayit", "description": "Kaydol"},
             {"command": "seraekle", "description": "Yeni sera ekle"},
+            {"command": "seralar", "description": "Seralarım: ürün değiştir / sil"},
+            {"command": "durdur", "description": "Uyarıları durdur"},
+            {"command": "devam", "description": "Uyarıları yeniden aç"},
+            {"command": "sil", "description": "Kaydımı ve verilerimi sil"},
             {"command": "iptal", "description": "İşlemi iptal et"},
             {"command": "yardim", "description": "Yardım"},
         ])

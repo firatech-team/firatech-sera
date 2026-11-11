@@ -375,13 +375,31 @@ class CiftciKayit(BaseModel):
     seralar: list[SeraGirdi] = Field(default_factory=list)
 
 
+def _sera_adi(s, ciftci_id: int | None, urun: str, haric: int | None = None) -> str:
+    """Çiftçinin seraları arasında benzersiz ad: "Biber serası", sonra "Biber serası 2", "Biber serası 3"."""
+    temel = f"{URUN_ADLARI.get(urun, urun).capitalize()} serası"
+    q = select(db.Sera.ad).where(db.Sera.ciftci_id == ciftci_id) if ciftci_id else None
+    if q is not None and haric is not None:
+        q = q.where(db.Sera.id != haric)
+    var = set(s.scalars(q).all()) if q is not None else set()
+    if temel not in var:
+        return temel
+    n = 2
+    while f"{temel} {n}" in var:
+        n += 1
+    return f"{temel} {n}"
+
+
 def _sera_ekle(s, ciftci: db.Ciftci, g: SeraGirdi) -> db.Sera:
     if g.poligon is None and (g.enlem is None or g.boylam is None):
         raise HTTPException(422, f"'{g.ad}': enlem/boylam ya da poligon gerekli")
     alan = func.ST_SetSRID(func.ST_GeomFromGeoJSON(json.dumps(g.poligon)), 4326) if g.poligon else None
     konum = (func.ST_SetSRID(func.ST_MakePoint(g.boylam, g.enlem), 4326)
              if g.enlem is not None and g.boylam is not None else func.ST_Centroid(alan))
-    sera = db.Sera(ad=g.ad, urun=g.urun, ilce=g.ilce, ciftci=ciftci, alan=alan, konum=konum)
+    ad = g.ad
+    if ciftci.id and ad.endswith(" serası") and ad in set(s.scalars(select(db.Sera.ad).where(db.Sera.ciftci_id == ciftci.id))):
+        ad = _sera_adi(s, ciftci.id, g.urun)      # bottan gelen otomatik ad ikinci kez kullanılmasın
+    sera = db.Sera(ad=ad, urun=g.urun, ilce=g.ilce, ciftci=ciftci, alan=alan, konum=konum)
     s.add(sera)
     return sera
 
@@ -481,4 +499,80 @@ def telegram_durum(chat_id: str, x_bot_anahtari: str | None = Header(None)):
         seralar = [{"id": x[0], "ad": x[1], "urun": URUN_ADLARI.get(x[2], x[2]), "ilce": x[3],
                     "don": riskler.get(x[0], {}).get("don"), "sicak": riskler.get(x[0], {}).get("sicak")}
                    for x in _sera_satirlari(s, c.id)]
-    return {"ciftci": c.ad, "ciftci_id": c.id, "seralar": seralar}
+    return {"ciftci": c.ad, "ciftci_id": c.id, "bildirim_acik": c.bildirim_acik is not False, "seralar": seralar}
+
+
+def _sohbet_ciftcisi(s, chat_id: str) -> db.Ciftci:
+    c = s.scalars(select(db.Ciftci).where(db.Ciftci.telegram_chat_id == chat_id)).first()
+    if not c:
+        raise HTTPException(404, "Bu sohbet bir çiftçi kaydına bağlı değil")
+    return c
+
+
+class BildirimAyari(BaseModel):
+    chat_id: str
+    acik: bool
+
+
+@router.post("/telegram/bildirim")
+def telegram_bildirim(b: BildirimAyari, x_bot_anahtari: str | None = Header(None)):
+    """Bot /durdur ve /devam: Telegram mesajlarını kapatır/açar. Risk hesabı ve panel etkilenmez."""
+    _bot_yetkisi(x_bot_anahtari)
+    with db.oturum() as s:
+        c = _sohbet_ciftcisi(s, b.chat_id)
+        c.bildirim_acik = b.acik
+        return {"ciftci_id": c.id, "bildirim_acik": b.acik}
+
+
+@router.delete("/telegram/kayit")
+def telegram_kayit_sil(chat_id: str, x_bot_anahtari: str | None = Header(None)):
+    """Bot /sil: çiftçi kaydını ve ona bağlı her şeyi (seralar, risk kayıtları, bildirimler, cihazlar,
+    sensör okumaları) kalıcı olarak siler (KVKK: kişisel veri ad, sohbet kimliği ve sera konumu)."""
+    _bot_yetkisi(x_bot_anahtari)
+    with db.oturum() as s:
+        c = _sohbet_ciftcisi(s, chat_id)
+        sera_sayisi = len(c.seralar)
+        s.delete(c)          # seralar ORM'de, alt tablolar veritabanında ON DELETE CASCADE
+    return {"silindi": True, "sera_sayisi": sera_sayisi}
+
+
+class SeraGuncelle(BaseModel):
+    chat_id: str
+    urun: str
+
+    @field_validator("urun")
+    @classmethod
+    def urun_gecerli(cls, v: str) -> str:
+        return SeraGirdi.urun_gecerli(v)
+
+
+def _sohbet_serasi(s, chat_id: str, sera_id: int) -> db.Sera:
+    c = _sohbet_ciftcisi(s, chat_id)
+    sera = s.get(db.Sera, sera_id)
+    if not sera or sera.ciftci_id != c.id:
+        raise HTTPException(404, "Sera bulunamadı")     # başkasının serasına dokunulamaz
+    return sera
+
+
+@router.patch("/telegram/seralar/{sera_id}")
+def telegram_sera_guncelle(sera_id: int, g: SeraGuncelle, x_bot_anahtari: str | None = Header(None)):
+    """Bot: seranın ürününü değiştirir; ad ürüne göre yeniden verilir, risk hemen yeniden hesaplanır."""
+    _bot_yetkisi(x_bot_anahtari)
+    with db.oturum() as s:
+        sera = _sohbet_serasi(s, g.chat_id, sera_id)
+        sera.urun = g.urun
+        sera.ad = _sera_adi(s, sera.ciftci_id, g.urun, haric=sera.id)
+        sonuc = {"id": sera.id, "ad": sera.ad, "urun": sera.urun}
+    _ilk_hesap([sera_id])
+    return sonuc
+
+
+@router.delete("/telegram/seralar/{sera_id}")
+def telegram_sera_sil(sera_id: int, chat_id: str, x_bot_anahtari: str | None = Header(None)):
+    """Bot: seranın kaydını ve ona bağlı verileri siler."""
+    _bot_yetkisi(x_bot_anahtari)
+    with db.oturum() as s:
+        sera = _sohbet_serasi(s, chat_id, sera_id)
+        ad = sera.ad
+        s.delete(sera)
+    return {"silindi": True, "ad": ad}

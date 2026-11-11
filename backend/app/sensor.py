@@ -122,7 +122,7 @@ def anlik_uyarilari_gonder(s, sera_id: int, o: db.SensorOkuma) -> list[dict]:
             continue
         on = "🧪 SİMÜLASYON — gerçek ölçüm değildir.\n" if o.kaynak == "simulasyon" else ""
         metin = f"{on}📟 {sera.ad} ({sera.ilce}) sensör uyarısı:\n{aciklama}"
-        durum = bildirim.telegram_gonder(ciftci.telegram_chat_id, metin)
+        durum = bildirim.telegram_gonder(ciftci.telegram_chat_id if ciftci.bildirim_acik is not False else None, metin)
         s.add(db.Bildirim(sera_id=sera_id, olay=olay, pencere_baslangic=dilim, durum=durum, mesaj=metin))
         s.flush()
         gonderilen.append({"olay": olay, "durum": durum})

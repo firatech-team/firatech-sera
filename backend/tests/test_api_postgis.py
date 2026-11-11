@@ -200,3 +200,32 @@ def test_cevrimdisi_kuyruk_baglaninca_gonderilir(istemci, monkeypatch):
     o = istemci.post("/api/hesapla").json()
     assert o["kuyruktan_gonderilen"] >= 1 and set(durumlar()) == {"gonderildi"}
     assert all(g["chat_id"] == "55" for g in gonderilen)
+
+
+def test_bot_durdur_sera_degistir_sil_ve_kayit_sil(istemci):
+    """Bot /durdur, /seralar (ürün değiştir, sil) ve /sil uç noktaları; başkasının serasına dokunulamaz."""
+    H = {"X-Bot-Anahtari": "gizli"}
+    sera = {"ad": "Biber serası", "urun": "biber", "enlem": 36.36, "boylam": 30.28}
+    c = istemci.post("/api/register-farmer", headers=H, json={"ad": "Deneme", "telegram_chat_id": "900",
+                                                               "seralar": [sera, sera]}).json()
+    d = istemci.get("/api/telegram/durum", params={"chat_id": "900"}, headers=H).json()
+    adlar = [s["ad"] for s in d["seralar"]]
+    assert adlar == ["Biber serası", "Biber serası 2"] and d["bildirim_acik"] is True
+    # durdur → hesaplamada bu çiftçiye mesaj gitmez (sohbet yok sayılır)
+    assert istemci.post("/api/telegram/bildirim", headers=H, json={"chat_id": "900", "acik": False}).status_code == 200
+    o = istemci.post("/api/hesapla").json()
+    benim = {s["id"] for s in d["seralar"]}
+    assert all(b["durum"] != "kuru_calisma" for b in o["bildirimler"] if b["sera_id"] in benim)
+    assert istemci.get("/api/telegram/durum", params={"chat_id": "900"}, headers=H).json()["bildirim_acik"] is False
+    # ürün değiştir: ad yeniden verilir
+    ilk, ikinci = d["seralar"][0]["id"], d["seralar"][1]["id"]
+    r = istemci.patch(f"/api/telegram/seralar/{ikinci}", headers=H, json={"chat_id": "900", "urun": "domates"})
+    assert r.status_code == 200 and r.json()["ad"] == "Domates serası"
+    # başka sohbet bu seraya dokunamaz
+    assert istemci.delete(f"/api/telegram/seralar/{ilk}", headers=H, params={"chat_id": "1"}).status_code == 404
+    assert istemci.delete(f"/api/telegram/seralar/{ilk}", headers=H, params={"chat_id": "900"}).status_code == 200
+    # kayıt silinince her şey gider
+    r = istemci.delete("/api/telegram/kayit", headers=H, params={"chat_id": "900"})
+    assert r.status_code == 200 and r.json()["sera_sayisi"] == 1
+    assert istemci.get("/api/telegram/durum", params={"chat_id": "900"}, headers=H).status_code == 404
+    assert istemci.delete("/api/telegram/kayit", headers=H, params={"chat_id": "900"}).status_code == 404

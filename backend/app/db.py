@@ -56,6 +56,8 @@ class Ciftci(Taban):
     ad: Mapped[str] = mapped_column(String(200))
     telefon: Mapped[str | None] = mapped_column(String(30))
     telegram_chat_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    # /durdur ile False: Telegram'a mesaj gitmez (risk yine hesaplanır), /devam ile True
+    bildirim_acik: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     kayit_kodu: Mapped[str] = mapped_column(String(12), unique=True, default=kayit_kodu_uret)
     kurum_id: Mapped[int | None] = mapped_column(ForeignKey("kurumlar.id"))
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
@@ -184,6 +186,7 @@ def kur() -> None:
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS guven VARCHAR(10)"))
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS senaryo VARCHAR(20)"))
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS kademe VARCHAR(10)"))
+        b.execute(text("ALTER TABLE ciftciler ADD COLUMN IF NOT EXISTS bildirim_acik BOOLEAN NOT NULL DEFAULT TRUE"))
         b.execute(text("ALTER TABLE bildirimler DROP CONSTRAINT IF EXISTS tek_bildirim"))
         # v2 kademeyi içermiyordu: aynı pencere ve güvenle "takip" sonrası "önlem" kaydı reddedilirdi (#4)
         b.execute(text("ALTER TABLE bildirimler DROP CONSTRAINT IF EXISTS tek_bildirim_v2"))

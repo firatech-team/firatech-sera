@@ -97,13 +97,13 @@ def _sera_listesi(s, sera_idleri: list[int] | None = None) -> list[dict]:
     q = (
         select(db.Sera.id, db.Sera.ad, db.Sera.urun, db.Sera.ilce,
                func.ST_Y(db.Sera.konum), func.ST_X(db.Sera.konum),
-               db.Ciftci.telegram_chat_id, db.Ciftci.ad)
+               db.Ciftci.telegram_chat_id, db.Ciftci.ad, db.Ciftci.bildirim_acik)
         .join(db.Ciftci, db.Sera.ciftci_id == db.Ciftci.id))
     if sera_idleri:
         q = q.where(db.Sera.id.in_(sera_idleri))
     satirlar = s.execute(q).all()
     return [dict(id=r[0], ad=r[1], urun=r[2], ilce=bolge_ilcesi(r[3], r[4], r[5]), enlem=r[4], boylam=r[5],
-                 chat_id=r[6], ciftci=r[7]) for r in satirlar]
+                 chat_id=r[6] if r[8] is not False else None, ciftci=r[7]) for r in satirlar]   # /durdur
 
 
 def bolge_ilcesi(ilce: str | None, enlem: float | None, boylam: float | None) -> str | None:
@@ -161,7 +161,8 @@ def kuyrugu_gonder(s, saat: int = 6) -> int:
     bekleyen = s.execute(
         select(db.Bildirim, db.Ciftci.telegram_chat_id)
         .join(db.Sera, db.Bildirim.sera_id == db.Sera.id).join(db.Ciftci, db.Sera.ciftci_id == db.Ciftci.id)
-        .where(db.Bildirim.durum.in_(("kuyrukta", "hata")), db.Bildirim.gonderim_zamani >= sinir)).all()
+        .where(db.Bildirim.durum.in_(("kuyrukta", "hata")), db.Bildirim.gonderim_zamani >= sinir,
+               db.Ciftci.bildirim_acik.isnot(False))).all()
     n = 0
     for b, chat in bekleyen:
         durum = bildirim.telegram_gonder(chat, b.mesaj)
