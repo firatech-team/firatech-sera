@@ -14,6 +14,7 @@ Set-Location $Kok
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Yaz "1/3 servis güncel kodla ayağa kaldırılıyor"
+. (Join-Path $PSScriptRoot "sertifika.ps1")   # HTTPS araya giren yazılım varsa container için kök sertifikalar
 & docker compose up -d --build 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 $py = Get-Content (Join-Path $Kok "backtest\istasyon_testi.py") -Raw -Encoding UTF8
 $adim = 2

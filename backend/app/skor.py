@@ -33,6 +33,7 @@ class SkorAyari:
     seviye_orta: float = 0.3
     onlem_temkin_payi_c: float = 0.5   # "önlem alın" kademesi: daha dar temkin payı ...
     onlem_en_az_model: int = 2         # ... ve en az bu kadar model (#4)
+    onlem_en_kisa_sure_saat: int = 1   # ... en az bu kadar saat
 
     @classmethod
     def yamldan(cls, ayar: dict) -> "SkorAyari":
@@ -47,6 +48,7 @@ class SkorAyari:
             seviye_orta=s.get("seviye_orta", 0.3),
             onlem_temkin_payi_c=ayar.get("bildirim", {}).get("onlem", {}).get("temkin_payi_c", 0.5),
             onlem_en_az_model=ayar.get("bildirim", {}).get("onlem", {}).get("en_az_model", 2),
+            onlem_en_kisa_sure_saat=ayar.get("bildirim", {}).get("onlem", {}).get("en_kisa_sure_saat", 1),
         )
 
 
@@ -116,7 +118,8 @@ def olay_degerlendir(saatler: list[datetime], modeller: dict[str, list], esik: f
     risk.TEMKIN_PAYI = a.temkin_payi_c
     saatlik = saatlik_skorlar(saatler, modeller, esik, yon, a, dinamik, olasiliklar)
     skor_haritasi = {h["saat"]: h["skor"] for h in saatlik}
-    onlem = risk.onlem_pencereleri(saatler, modeller, esik, yon, a.onlem_temkin_payi_c, a.onlem_en_az_model)
+    onlem = risk.onlem_pencereleri(saatler, modeller, esik, yon, a.onlem_temkin_payi_c, a.onlem_en_az_model,
+                                   a.onlem_en_kisa_sure_saat)
     pencereler = []
     for p in risk.risk_pencereleri(saatler, modeller, esik, yon):
         if simdi and p.bitis <= simdi:

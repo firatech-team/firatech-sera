@@ -49,6 +49,7 @@ services:
       - "host.docker.internal:host-gateway"   # Ollama bilgisayarda çalışır
     volumes:
       - uygulama_veri:/veri          # tahmin ve iklim önbelleği, günlük
+      - ./kurulum/sertifika:/app/sertifika:ro   # bilgisayarın kök sertifikaları (HTTPS'i araya giren yazılım varsa)
     ports:
       - "${API_PORT:-8000}:8000"
 
@@ -64,6 +65,8 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-DUMMY}
       BOT_API_ANAHTARI: ${BOT_API_ANAHTARI:-degistir-beni}
       API_ADRESI: http://backend:8000
+    volumes:
+      - ./kurulum/sertifika:/app/sertifika:ro
 
 volumes:
   db_veri:

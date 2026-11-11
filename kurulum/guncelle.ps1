@@ -15,6 +15,7 @@ function Calistir($aciklama, [string[]]$komut) {
 Set-Location $Kok
 if (-not (Test-Path "backend\veri\kumluca.csv")) { Yaz "backend\veri\kumluca.csv yok: önce CALISTIR.bat"; exit 1 }
 
+. (Join-Path $PSScriptRoot "sertifika.ps1")   # HTTPS araya giren yazılım varsa container için kök sertifikalar
 Calistir "1/3 imaj derleniyor ve servis yeniden başlatılıyor" @("compose", "up", "-d", "--build")
 for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod "http://localhost:8000/api/saglik" -TimeoutSec 5 | Out-Null; break } catch { Start-Sleep 3 } }
 Calistir "2/3 geçmiş veri bugüne kadar uzatılıyor; tahmin düzeltme ve modeller yenileniyor" @("compose", "exec", "-T", "backend", "python", "-m", "app.model.guncelle")

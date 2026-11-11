@@ -23,6 +23,31 @@ import time
 
 import httpx
 
+
+def _ek_sertifikalar() -> None:
+    """HTTPS'i araya giren yazılım (antivirüs, proxy) varsa bilgisayarın kök sertifikalarını certifi'ye ekler.
+
+    Ayrıntı: backend/app/sertifika.py. kurulum/sertifika/*.pem yoksa hiçbir şey değişmez.
+    """
+    import tempfile
+    from pathlib import Path
+    if os.getenv("SSL_CERT_FILE"):
+        return
+    d = Path(os.getenv("EK_SERTIFIKA_DIZINI", "/app/sertifika"))
+    try:
+        ek = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in sorted(d.glob("*.pem"))) if d.is_dir() else ""
+        if "BEGIN CERTIFICATE" not in ek:
+            return
+        import certifi
+        hedef = Path(tempfile.gettempdir()) / "firatech_ca.pem"
+        hedef.write_text(Path(certifi.where()).read_text(encoding="utf-8") + "\n" + ek, encoding="utf-8")
+        os.environ["SSL_CERT_FILE"] = str(hedef)
+    except OSError:
+        pass
+
+
+_ek_sertifikalar()
+
 logging.basicConfig(level=os.getenv("LOG_SEVIYESI", "INFO"), format="%(asctime)s bot %(levelname)s %(message)s")
 log = logging.getLogger("firatech.bot")
 
@@ -32,6 +57,17 @@ ANAHTAR = os.getenv("BOT_API_ANAHTARI", "")
 OLAY = {"don": "❄️ Don", "sicak": "☀️ Aşırı sıcak"}
 SEVIYE_ISARETI = {"yüksek": "🔴", "orta": "🟠", "düşük": "🟢"}
 URUNLER = {"domates": "🍅 Domates", "biber": "🌶️ Biber", "salatalik": "🥒 Salatalık"}
+
+GUNLER = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+
+
+def _aralik(bas: str, bit: str) -> str:
+    """'Per 12.11 00:00–07:00' ya da gün değişiyorsa 'Çar 11.11 21:00 – Per 12.11 10:00'."""
+    from datetime import datetime
+    b, s = datetime.fromisoformat(bas), datetime.fromisoformat(bit)
+    gun = lambda d: f"{GUNLER[d.weekday()]} {d:%d.%m}"
+    return f"{gun(b)} {b:%H:%M}–{s:%H:%M}" if b.date() == s.date() else f"{gun(b)} {b:%H:%M} – {gun(s)} {s:%H:%M}"
+
 
 YARDIM = (
     "Fıratech sera erken uyarı botu\n\n"
@@ -95,7 +131,7 @@ def durum_metni(veri: dict) -> str:
                 satirlar.append(f"  {OLAY[o]}: henüz hesaplanmadı")
                 continue
             p = r.get("ilk_pencere")
-            aralik = f" · {p['baslangic'][8:10]}.{p['baslangic'][5:7]} {p['baslangic'][11:16]}–{p['bitis'][11:16]}" if p else ""
+            aralik = f" · {_aralik(p['baslangic'], p['bitis'])}" if p else ""
             aralik += {"onlem": " · önlem alın", "takip": " · takip edin"}.get((p or {}).get("kademe"), "")
             satirlar.append(f"  {OLAY[o]}: {SEVIYE_ISARETI.get(r['seviye'], '')} {r['seviye']} ({r['skor']:.2f}){aralik}")
     return "\n".join(satirlar)

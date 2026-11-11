@@ -13,6 +13,7 @@ Set-Location $Kok
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Yaz "1/4 servis güncel kodla ayağa kaldırılıyor"
+. (Join-Path $PSScriptRoot "sertifika.ps1")   # HTTPS araya giren yazılım varsa container için kök sertifikalar
 & docker compose up -d --build 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 Yaz "2/4 test dosyaları container'a kopyalanıyor"
 & docker compose cp "backtest/." "backend:/tmp/backtest" 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8

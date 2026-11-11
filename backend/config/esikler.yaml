@@ -61,6 +61,7 @@ bildirim:
                             # pencere "önlem alın" uyarısıdır; diğerleri "takip edin" notu olarak gider
     temkin_payi_c: 0.5      # eşik bu kadar yukarı çekilerek ...
     en_az_model: 2          # ... en az bu kadar model eşiği aşmalı (veri olan model daha azsa hepsi)
+    en_kisa_sure_saat: 1    # ... en az bu kadar saat (taramada 2 saat de olay kaybetmeden benzer sonuç verdi)
                             # Kaynak: Antalya istasyon ölçümüyle tarama, backtest/istasyon_ayar_taramasi.py
 
 veri:

@@ -114,3 +114,14 @@ def test_tek_konumlu_hesap_da_kademe_yazar(monkeypatch, tmp_path):
         "modeller": {"ecmwf": _seri(10), "gfs": _seri(-1.2), "icon": _seri(10)}})   # domates −2: takip
     r = main.calistir("domates")["risk"]
     assert [p["kademe"] for p in r["pencereler"]] == ["takip"]
+
+
+def test_onlem_en_kisa_sure_ayarlanabilir():
+    """Tek saatlik dar-pay aşımı: süre 1 saatse önlem, 2 saatse takip. Yaml'dan okunur."""
+    tek_saat = {m: [2.2 if i == 6 else 10.0 for i in range(16)] for m in ("ecmwf", "gfs")} | {"icon": _seri(10)}
+    assert len(risk.onlem_pencereleri(SAATLER, tek_saat, 2.0)) == 1
+    assert risk.onlem_pencereleri(SAATLER, tek_saat, 2.0, en_kisa_sure=2) == []
+    a = skor.SkorAyari.yamldan({"ayarlar": {"temkin_payi_c": 1.0}, "bildirim": {"onlem": {"en_kisa_sure_saat": 2}}})
+    assert a.onlem_en_kisa_sure_saat == 2
+    assert [p["kademe"] for p in skor.olay_degerlendir(SAATLER, tek_saat, 2.0, "don", a)["pencereler"]] == ["takip"]
+    assert risk.EN_KISA_SURE == 1

@@ -43,9 +43,23 @@ def bulunma_eki(ad: str) -> str:
     return f"{ad}'{'t' if sert else 'd'}{'a' if kalin else 'e'}ki"
 
 
+def gun_tarih(x) -> str:
+    """'Salı 17.11': gün adı tek başına bir hafta sonrasıyla karışıyor (7 günlük tahmin), tarih eklenir."""
+    d = _dt(x)
+    return f"{GUNLER[d.weekday()]} {d:%d.%m}"
+
+
+def aralik(bas, bit) -> str:
+    """'Salı 17.11 02:00–10:00' ya da gün değişiyorsa 'Çarşamba 11.11 21:00 – Perşembe 12.11 10:00'."""
+    bas, bit = _dt(bas), _dt(bit)
+    if bas.date() == bit.date():
+        return f"{gun_tarih(bas)} {bas:%H:%M}–{bit:%H:%M}"
+    return f"{gun_tarih(bas)} {bas:%H:%M} – {gun_tarih(bit)} {bit:%H:%M}"
+
+
 def gun_saat(x) -> str:
     d = _dt(x)
-    return f"{GUNLER[d.weekday()]} {d:%H:%M}"
+    return f"{gun_tarih(d)} {d:%H:%M}"
 
 
 def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False,
@@ -62,7 +76,7 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
     satirlar = []
     if senaryo:
         satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
-    yer = f"{GUNLER[bas.weekday()]} {bas:%H:%M}–{bit:%H:%M} arası {bulunma_eki(sera['ilce'])} {urun} seranızda ({sera['ad']})"
+    yer = f"{aralik(bas, bit)} arası {bulunma_eki(sera['ilce'])} {urun} seranızda ({sera['ad']})"
     if takip:
         satirlar.append(f"👀 Takip edin: {yer} {olay_adi} ihtimali var (risk skoru {pencere['skor']:.2f}).")
     else:

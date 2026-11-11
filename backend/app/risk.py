@@ -47,8 +47,9 @@ def riskli_saatler(saatler, sicakliklar, esik, yon: str = "don", temkin: float |
     return [s for s, t in zip(saatler, sicakliklar) if t is not None and t < sinir]
 
 
-def birlestir(riskli, saatler):
-    """Ardışık riskli saatleri aralıklara çevirir; küçük boşlukları kapatır."""
+def birlestir(riskli, saatler, en_kisa_sure: int | None = None):
+    """Ardışık riskli saatleri aralıklara çevirir; küçük boşlukları kapatır. en_kisa_sure verilmezse EN_KISA_SURE."""
+    sure = EN_KISA_SURE if en_kisa_sure is None else en_kisa_sure
     if not riskli:
         return []
     araliklar, bas, son = [], riskli[0], riskli[0]
@@ -59,15 +60,16 @@ def birlestir(riskli, saatler):
             araliklar.append((bas, son + timedelta(hours=1)))
             bas = son = s
     araliklar.append((bas, son + timedelta(hours=1)))
-    return [a for a in araliklar if (a[1] - a[0]) >= timedelta(hours=EN_KISA_SURE)]
+    return [a for a in araliklar if (a[1] - a[0]) >= timedelta(hours=sure)]
 
 
-def risk_pencereleri(saatler, modeller: dict, esik: float, yon: str = "don", temkin: float | None = None):
+def risk_pencereleri(saatler, modeller: dict, esik: float, yon: str = "don", temkin: float | None = None,
+                     en_kisa_sure: int | None = None):
     """modeller: {"ecmwf": [...], "gfs": [...], "icon": [...]} saatlik sıcaklıklar."""
     model_riskleri = {ad: set(riskli_saatler(saatler, t, esik, yon, temkin)) for ad, t in modeller.items()}
     herhangi = sorted(set().union(*model_riskleri.values()))
     pencereler = []
-    for bas, bit in birlestir(herhangi, saatler):
+    for bas, bit in birlestir(herhangi, saatler, en_kisa_sure):
         aralik = [s for s in saatler if bas <= s < bit]
         sayi = sum(1 for r in model_riskleri.values() if r & set(aralik))
         # uç değer (don: en düşük, sıcak: en yüksek): modellerin saatlik ortalamasından
@@ -84,16 +86,16 @@ def risk_pencereleri(saatler, modeller: dict, esik: float, yon: str = "don", tem
 
 
 def onlem_pencereleri(saatler, modeller: dict, esik: float, yon: str = "don", temkin: float = 0.5,
-                     en_az_model: int = 2) -> list[tuple[datetime, datetime]]:
-    """Önlem kademesindeki aralıklar (#4): eşik daha dar temkin payıyla (varsayılan 0,5 °C) aşılıyor ve
-    bunu en az `en_az_model` model gösteriyor. Verisi olan model sayısı daha azsa hepsi yeter.
+                     en_az_model: int = 2, en_kisa_sure: int = 1) -> list[tuple[datetime, datetime]]:
+    """Önlem kademesindeki aralıklar (#4): eşik daha dar temkin payıyla (varsayılan 0,5 °C) en az `en_kisa_sure`
+    saat aşılıyor ve bunu en az `en_az_model` model gösteriyor. Verisi olan model sayısı daha azsa hepsi yeter.
 
     Antalya istasyon ölçümüyle (3 kış) yapılan taramada bu kural, temkin 1 °C + tek model kuralının yakaladığı
     olayları korurken yanlış alarmı yaklaşık 12'den 3–4'e indirdi (backtest/istasyon_ayar_taramasi.py).
     """
     veri_olan = sum(1 for t in modeller.values() if any(x is not None for x in t))
     gerekli = max(1, min(en_az_model, veri_olan))
-    return [(p.baslangic, p.bitis) for p in risk_pencereleri(saatler, modeller, esik, yon, temkin)
+    return [(p.baslangic, p.bitis) for p in risk_pencereleri(saatler, modeller, esik, yon, temkin, en_kisa_sure)
             if p.model_sayisi >= gerekli]
 
 

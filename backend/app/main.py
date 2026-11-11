@@ -88,7 +88,7 @@ def calistir(urun: str = "domates") -> dict:
     pencereler = risk.risk_pencereleri(tahmin["saatler"], modeller, esik)
     o = AYAR.get("bildirim", {}).get("onlem", {})
     onlem = risk.onlem_pencereleri(tahmin["saatler"], modeller, esik, "don",
-                                   o.get("temkin_payi_c", 0.5), o.get("en_az_model", 2))
+                                   o.get("temkin_payi_c", 0.5), o.get("en_az_model", 2), o.get("en_kisa_sure_saat", 1))
     SON_RISK = {
         "ilce": k["ilce"],
         "urun": urun,

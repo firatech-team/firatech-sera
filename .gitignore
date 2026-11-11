@@ -8,6 +8,7 @@ venv/
 
 # Ortam ve gizli bilgiler
 .env
+kurulum/sertifika/*.pem
 firmware/sera_cihazi/gizli.h
 
 # Veritabanı ve veri

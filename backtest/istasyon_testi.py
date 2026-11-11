@@ -1,6 +1,6 @@
 """Geriye dönük test — "gerçekleşen" olarak İSTASYON ÖLÇÜMÜ (#4).
 
-Kumluca'da istasyon kaydı yok; bu yüzden test Antalya istasyonunun (WMO 17300, Meteostat) konumunda yapılır.
+Kumluca'da istasyon kaydı yok; bu yüzden test Antalya istasyonunun (WMO 17300; NOAA ISD, yedek Meteostat) konumunda yapılır.
 Aynı konum için Open-Meteo'dan 1–3 gün önceki tahminler (Previous Runs) indirilir ve sistemin risk hesabı
 her gün için çalıştırılır. İki olay ayrı ayrı test edilir (--olay):
 
@@ -44,18 +44,20 @@ ONCEKI = "https://previous-runs-api.open-meteo.com/v1/forecast"
 GECMIS_TAHMIN = "https://historical-forecast-api.open-meteo.com/v1/forecast"
 ARSIV = "https://archive-api.open-meteo.com/v1/archive"
 METEOSTAT = "https://data.meteostat.net/hourly/{yil}/{istasyon}.csv.gz"
+ISD = "https://www.ncei.noaa.gov/data/global-hourly/access/{yil}/{istasyon}.csv"   # NOAA; WMO 17300 → 17300099999
+ISD_GECERSIZ_KALITE = {"2", "3", "6", "7"}
 MODEL_KAYNAKLARI = ("model", "mosmix", "forecast", "gfs", "icon", "ecmwf", "gdps", "era5")
 YEREL = "Europe/Istanbul"
-ISTASYON = {"wmo": "17300", "ad": "Antalya", "enlem": 36.906, "boylam": 30.799}
+ISTASYON = {"wmo": "17300", "isd": "17300099999", "ad": "Antalya", "enlem": 36.906, "boylam": 30.799}
 KISLAR = [("2022-12-01", "2023-02-28"), ("2023-12-01", "2024-02-29"), ("2024-12-01", "2025-02-28")]
 YAZLAR = [("2024-05-01", "2024-10-31"), ("2025-05-01", "2025-10-31")]
 VARSAYILAN_ESIK = {"don": [2.0, 0.0], "sicak": [35.0, 30.0]}
 
 
 def _get(url: str, **params) -> httpx.Response:
-    """Geçici ağ hatası ya da sunucu yoğunluğunda (429, 5xx) dört kez dener (15, 30, 60 sn arayla)."""
-    beklemeler = (15, 30, 60)
-    for deneme in range(len(beklemeler) + 1):
+    """Geçici ağ hatası ya da sunucu yoğunluğunda (429, 5xx) beş kez dener: 15, 30, 60, 120 sn arayla."""
+    bekleme = (15, 30, 60, 120)
+    for deneme in range(len(bekleme) + 1):
         try:
             r = httpx.get(url, params=params or None, timeout=180, follow_redirects=True)
             if r.status_code == 429 or r.status_code >= 500:
@@ -64,13 +66,53 @@ def _get(url: str, **params) -> httpx.Response:
             return r
         except (httpx.TransportError, httpx.HTTPStatusError) as e:
             kalici = isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500 and e.response.status_code != 429
-            if kalici or deneme == len(beklemeler):
+            if kalici or deneme == len(bekleme):
                 raise
-            print(f"  {url.split('/')[2]}: {e}; {beklemeler[deneme]} sn sonra tekrar", file=sys.stderr)
-            time.sleep(beklemeler[deneme])
+            print(f"  {url.split('/')[2]}: {e}; {bekleme[deneme]} sn sonra tekrar", file=sys.stderr)
+            time.sleep(bekleme[deneme])
 
 
-def istasyon_indir(wmo: str, bas: str, bit: str) -> pd.Series:
+def _isd_sicaklik(tmp) -> float | None:
+    """ISD TMP alanı: '+0061,1' → 6.1 °C; eksik (+9999) ya da şüpheli kalite → None."""
+    if not isinstance(tmp, str) or "," not in tmp:
+        return None
+    deger, kalite = (x.strip() for x in tmp.split(",", 1))
+    if deger.lstrip("+-") == "9999" or kalite in ISD_GECERSIZ_KALITE:
+        return None
+    return int(deger) / 10.0
+
+
+def isd_indir(istasyon: str, bas: str, bit: str) -> pd.Series:
+    """NOAA ISD (SYNOP + METAR, yarım saatlik) → en yakın tam saate yuvarlanıp ortalanmış yerel saatli seri."""
+    parcalar = []
+    for yil in range(pd.Timestamp(bas).year, pd.Timestamp(bit).year + 1):
+        r = _get(ISD.format(yil=yil, istasyon=istasyon))
+        if not r.text.lstrip().lstrip('"').startswith("STATION"):
+            raise ValueError(f"ISD CSV gelmedi ({r.url})")
+        ham = pd.read_csv(io.StringIO(r.text), dtype=str, low_memory=False)
+        zaman = pd.to_datetime(ham["DATE"], utc=True).dt.round("h").dt.tz_convert(YEREL).dt.tz_localize(None)
+        parcalar.append(pd.DataFrame({"zaman": zaman, "t": ham["TMP"].map(_isd_sicaklik)}).dropna())
+    s = pd.concat(parcalar).groupby("zaman")["t"].mean().round(1).sort_index()
+    return s[(s.index >= pd.Timestamp(bas)) & (s.index < pd.Timestamp(bit) + pd.Timedelta(days=1))]
+
+
+def istasyon_indir(wmo: str, bas: str, bit: str, isd: str | None = None) -> pd.Series:
+    """İstasyon ölçümü: önce NOAA ISD, olmazsa Meteostat (model kaynaklı satırlar atılır) → yerel saatli seri.
+
+    Meteostat'ın sertifika zinciri bazı Python kurulumlarında doğrulanamıyor (container'da görüldü), bu yüzden ISD önce.
+    """
+    isd = isd or f"{wmo}099999"
+    try:
+        s = isd_indir(isd, bas, bit)
+        if len(s):
+            print(f"  istasyon verisi: NOAA ISD {isd} ({len(s)} saat)", file=sys.stderr)
+            return s
+    except Exception as e:  # noqa: BLE001 — yedeğe geç
+        print(f"  NOAA ISD alınamadı ({e}); Meteostat deneniyor", file=sys.stderr)
+    return meteostat_indir(wmo, bas, bit)
+
+
+def meteostat_indir(wmo: str, bas: str, bit: str) -> pd.Series:
     """Meteostat saatlik ölçüm (model kaynaklı satırlar atılır) → yerel saatli seri."""
     parcalar = []
     for yil in range(pd.Timestamp(bas).year, pd.Timestamp(bit).year + 1):
@@ -159,7 +201,7 @@ def veri_hazirla(onbellek: Path | None, donem_listesi: list[tuple[str, str]] | N
     i = ISTASYON
     son = max(e for _, e in liste)
     print(f"İstasyon {i['ad']} ({i['wmo']}) verisi indiriliyor…", file=sys.stderr)
-    ist = istasyon_indir(i["wmo"], "2022-01-01", son)
+    ist = istasyon_indir(i["wmo"], "2022-01-01", son, i.get("isd"))
     print("Düzeltme eğitim verisi indiriliyor…", file=sys.stderr)
     egit = egitim_indir(i["enlem"], i["boylam"], "2022-01-01", son)
     egit["istasyon"] = egit["zaman"].map(ist)
@@ -224,7 +266,7 @@ def main(argv=None) -> int:
     toplam = f"{len(kislar)} {'dönem' if sicak else 'kış'} toplamı"
     satir = [f"# Geriye dönük test — {i['ad']} istasyonu (WMO {i['wmo']}), ölçümle — {'aşırı sıcak' if sicak else 'don'}", "",
              "Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce), istasyon konumunda. "
-             "Gerçekleşen: **istasyon ölçümü** (Meteostat, model kaynaklı satırlar atıldı). "
+             "Gerçekleşen: **istasyon ölçümü** (NOAA ISD; alınamazsa Meteostat, model kaynaklı satırlar atılarak). "
              f"Olay: istasyonda {'gündüz sıcaklık eşiğin üstünde' if sicak else 'gece sıcaklık eşiğin altında'} "
              "(12:00–12:00 aralığı). Uyarı ölçütü canlı sistemle aynı (`en_dusuk_seviye`). "
              f"Düzeltme her {'dönem o dönem' if sicak else 'kış o kış'} hariç öğrenildi.", "",

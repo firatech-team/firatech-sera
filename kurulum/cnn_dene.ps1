@@ -11,6 +11,7 @@ Set-Location $Kok
 Yaz "1/3 PyTorch'lu imaj derleniyor"
 docker compose build --build-arg ML_TORCH=1 backend 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 Yaz ("  çıkış kodu: {0}" -f $LASTEXITCODE)
+. (Join-Path $PSScriptRoot "sertifika.ps1")   # HTTPS araya giren yazılım varsa container için kök sertifikalar
 docker compose up -d 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod "http://localhost:8000/api/saglik" -TimeoutSec 5 | Out-Null; break } catch { Start-Sleep 3 } }
 foreach ($olay in "don", "sicak") {
