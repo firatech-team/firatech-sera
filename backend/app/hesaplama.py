@@ -123,6 +123,7 @@ def bolge_ilcesi(ilce: str | None, enlem: float | None, boylam: float | None) ->
 
 # ---------------------------------------------------------------- bildirim kuralları
 SEVIYE_SIRASI = {"düşük": 0, "orta": 1, "yüksek": 2}
+KADEME_SIRASI = {"takip": 0, "onlem": 1}
 
 
 def bildirim_ayari() -> dict:
@@ -133,22 +134,24 @@ def bildirim_ayari() -> dict:
 
 
 def onceki_bildirim(s, sera_id: int, olay: str, bas: datetime, bit: datetime, senaryo: str | None,
-                    tolerans: timedelta) -> tuple[bool, str | None]:
-    """Aynı olay için daha önce bildirim gitti mi? (var_mi, gönderilen en yüksek güven).
+                    tolerans: timedelta) -> tuple[bool, str | None, str | None]:
+    """Aynı olay için daha önce bildirim gitti mi? (var_mi, gönderilen en yüksek güven, en yüksek kademe).
 
     Aynı olay = aynı sera ve olay türü, aynı senaryo durumu (demo mesajı gerçek uyarıyı engellemez) ve
     örtüşen ya da en fazla `tolerans` aralıklı pencere. Tahmin her saat güncellenip pencere birkaç saat
     kaysa da aynı gece için ikinci mesaj gitmez. Bitişi kayıtlı olmayan eski kayıtlarda pencere 6 saat sayılır.
+    Kademesi kayıtlı olmayan eski kayıtlar "onlem" sayılır (o sürümün her mesajı önlem uyarısıydı).
     """
     bitis = func.coalesce(db.Bildirim.pencere_bitis, db.Bildirim.pencere_baslangic + timedelta(hours=6))
     kosul = [db.Bildirim.sera_id == sera_id, db.Bildirim.olay == olay,
              db.Bildirim.pencere_baslangic < bit + tolerans, bitis > bas - tolerans]
     kosul.append(db.Bildirim.senaryo.is_(None) if senaryo is None else db.Bildirim.senaryo == senaryo)
-    guvenler = [g for g, in s.execute(select(db.Bildirim.guven).where(*kosul))]
-    if not guvenler:
-        return False, None
-    bilinen = [g for g in guvenler if g in SEVIYE_SIRASI]
-    return True, max(bilinen, key=SEVIYE_SIRASI.get) if bilinen else None
+    kayitlar = s.execute(select(db.Bildirim.guven, db.Bildirim.kademe).where(*kosul)).all()
+    if not kayitlar:
+        return False, None, None
+    bilinen = [g for g, _ in kayitlar if g in SEVIYE_SIRASI]
+    kademe = max((k if k in KADEME_SIRASI else "onlem" for _, k in kayitlar), key=KADEME_SIRASI.get)
+    return True, (max(bilinen, key=SEVIYE_SIRASI.get) if bilinen else None), kademe
 
 
 # ---------------------------------------------------------------- bekleyen bildirimler
@@ -181,7 +184,9 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
     """Seralar için (varsayılan: hepsi) risk skorlarını hesaplar ve yazar; risk penceresi için bildirim gönderir.
 
     Bildirim kuralı (bildirim_ayari): seviyesi en_dusuk_seviye ve üstü olan her pencere, güven etiketiyle
-    bildirilir; aynı olay için tekrar mesaj gitmez, güven artarsa güncelleme gider (onceki_bildirim).
+    bildirilir. Kademe (skor.olay_degerlendir): en az iki model eşiği dar payla aşıyorsa "önlem alın",
+    değilse "takip edin" notu. Aynı olay için tekrar mesaj gitmez; takipten önleme geçerse ya da önlem
+    kademesinde güven artarsa güncelleme gider (onceki_bildirim).
     """
     if senaryo is not None and senaryo not in SENARYOLAR:
         raise ValueError(f"bilinmeyen senaryo: {senaryo}")
@@ -270,9 +275,8 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                     if sonuc["seviye"] == "yüksek":
                         ozet["yuksek"] += 1
                     en_dusuk = SEVIYE_SIRASI.get(b_ayar["en_dusuk_seviye"], 0)
-                    en_az = min(int(b_ayar.get("en_az_model", 1)), len(sera_modeller) or 1)
-                    adaylar = [p for p in pencereler if SEVIYE_SIRASI.get(p["seviye"], 0) >= en_dusuk
-                               and (p.get("model_sayisi") or 0) >= en_az]
+                    # Model sayısı mesajı engellemez: iki modelin uyuşmadığı pencere "takip edin" notu olarak gider (#4)
+                    adaylar = [p for p in pencereler if SEVIYE_SIRASI.get(p["seviye"], 0) >= en_dusuk]
                     if senaryo:
                         # demo: yalnızca senaryonun eklediği olay (en güçlü pencere) gider; gerçek tahmindeki
                         # başka pencereler "DEMO — gerçek tahmin değildir" etiketiyle gönderilmesin
@@ -295,26 +299,35 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
             for sera, olay, p, temsili in uyarilacak:
                 bas = datetime.fromisoformat(p["baslangic"]).replace(tzinfo=TZ)
                 bit = datetime.fromisoformat(p["bitis"]).replace(tzinfo=TZ)
-                var, eski_guven = onceki_bildirim(s, sera["id"], olay, bas, bit, senaryo, tolerans)
-                # aynı olay için bildirim gitti ve güven artmadı → mesaj yok. Güveni kayıtlı olmayan eski
-                # kayıtlar (önceki sürüm yalnızca 'yüksek' seviyeyi bildiriyordu) güncelleme sebebi sayılmaz.
-                if var and (eski_guven is None or SEVIYE_SIRASI.get(p["guven"], 0) <= SEVIYE_SIRASI[eski_guven]):
+                var, eski_guven, eski_kademe = onceki_bildirim(s, sera["id"], olay, bas, bit, senaryo, tolerans)
+                kademe = p.get("kademe", "onlem")
+                # Aynı olay için bildirim gittiyse yeni mesaj yalnızca durum ağırlaştığında gider: takip → önlem,
+                # ya da önlem kademesindeyken güven artışı. Takipte kalınırken güven artarsa ikinci not gitmez
+                # (gürültü olur; netleşirse zaten "önlem alın" gelecek). Önlemden takibe inişte mesaj gitmez.
+                # Güveni kayıtlı olmayan eski kayıtlar (önceki sürüm yalnızca 'yüksek' seviyeyi bildiriyordu)
+                # güncelleme sebebi sayılmaz.
+                kademe_artti = var and KADEME_SIRASI[kademe] > KADEME_SIRASI[eski_kademe]
+                guven_artti = (var and kademe == "onlem" and eski_guven is not None
+                               and SEVIYE_SIRASI.get(p["guven"], 0) > SEVIYE_SIRASI[eski_guven])
+                if var and (KADEME_SIRASI[kademe] < KADEME_SIRASI[eski_kademe] or not (kademe_artti or guven_artti)):
                     continue
                 u = bildirim.uyari_metni(sera, olay, p, temsili, senaryo, simdi, sera_ici=sera.get("kalibre", False),
                                          bekleme=llm_son - time.monotonic())
                 metin = u["metin"]
-                if var:
-                    metin = f"🔁 Güncelleme: modeller artık daha uyumlu, güven {eski_guven or '?'} → {p['guven']}.\n{metin}"
+                if kademe_artti:
+                    metin = f"🔁 Güncelleme: tahminler netleşti, artık önlem alın.\n{metin}"
+                elif guven_artti:
+                    metin = f"🔁 Güncelleme: modeller artık daha uyumlu, güven {eski_guven} → {p['guven']}.\n{metin}"
                 durum = bildirim.telegram_gonder(sera["chat_id"], metin)
                 try:
                     with s.begin_nested():  # eşzamanlı iki hesaplama aynı kaydı yazarsa hat durmasın
                         s.add(db.Bildirim(sera_id=sera["id"], olay=olay, pencere_baslangic=bas, pencere_bitis=bit,
-                                          guven=p["guven"], senaryo=senaryo, durum=durum, mesaj=metin))
+                                          guven=p["guven"], kademe=kademe, senaryo=senaryo, durum=durum, mesaj=metin))
                 except IntegrityError:
                     ozet["hatalar"].append(f"sera {sera['id']} {olay}: bildirim kaydı zaten var")
                     continue
                 ozet["bildirimler"].append({"sera_id": sera["id"], "olay": olay, "durum": durum, "mesaj": metin,
-                                            "guven": p["guven"], "guncelleme": var,
+                                            "guven": p["guven"], "kademe": kademe, "guncelleme": var,
                                             "metin_kaynagi": u["kaynak"], "deneme": len(u["denemeler"])})
 
     try:

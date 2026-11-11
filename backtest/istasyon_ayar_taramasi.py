@@ -8,15 +8,17 @@ uyarı kuralının dört ayarı birlikte denenir:
   en az model      : 1 / 2 / 3 (pencerede eşiğin altına inen model sayısı)
   en kısa süre     : 1 / 2 saat
 
-Her ayar için: olay gecesi (istasyonda gece < eşik), isabet, kaçırma, yanlış alarm ve "yakın" yanlış alarm
-(istasyonda eşiğin 1 °C üstüne kadar inmiş gece: üretici büyük ihtimalle yine önlem alırdı).
-İstasyon ölçümü gecenin %80'inden azını kapsıyorsa o gece değerlendirilmez.
+Her ayar için: olay (don: istasyonda gece < eşik; sıcak: gündüz > eşik), isabet, kaçırma, yanlış alarm ve
+"yakın" yanlış alarm (istasyon eşiğe 1 °C kadar yaklaşmış: üretici büyük ihtimalle yine önlem alırdı).
+İstasyon ölçümü 24 saatlik aralığın %80'inden azını kapsıyorsa o gün değerlendirilmez.
+--olay sicak: istasyon_testi.py'deki sıcak dönemler (2024 ve 2025 Mayıs–Ekim), varsayılan eşikler 35 ve 30 °C.
 
 Veri bir kez indirilip önbelleğe yazılır (--onbellek), sonraki çalıştırmalar internetsiz ve hızlıdır.
 
     # Windows'ta: ISTASYON_AYAR.bat (servisleri açar, aşağıdakileri yapar, raporu backtest\\istasyon_ayar_taramasi.md'ye yazar)
     docker compose cp backtest/. backend:/tmp/backtest
     docker compose exec backend python /tmp/backtest/istasyon_ayar_taramasi.py --rapor -
+    docker compose exec backend python /tmp/backtest/istasyon_ayar_taramasi.py --olay sicak --rapor -
 """
 from __future__ import annotations
 
@@ -45,31 +47,15 @@ SIMDIKI = ("düşük", 1.0, 1, 1)          # canlı sistemin bugünkü ayarı
 EN_AZ_KAPSAMA = 0.8                      # gecenin en az %80'inde istasyon ölçümü olmalı
 
 
-def veri_hazirla(onbellek: Path | None) -> tuple[list[tuple[str, str, pd.DataFrame]], pd.DataFrame]:
-    """([(başlangıç, bitiş, Previous Runs + istasyon tablosu)], düzeltme eğitim tablosu). Önbellek varsa oradan."""
-    if onbellek and onbellek.exists():
-        d = pd.read_pickle(onbellek)
-        return d["kislar"], d["egit"]
-    i = it.ISTASYON
-    print(f"İstasyon {i['ad']} ({i['wmo']}) verisi indiriliyor…", file=sys.stderr)
-    ist = it.istasyon_indir(i["wmo"], "2022-01-01", it.KISLAR[-1][1])
-    print("Düzeltme eğitim verisi indiriliyor…", file=sys.stderr)
-    egit = it.egitim_indir(i["enlem"], i["boylam"], "2022-01-01", it.KISLAR[-1][1])
-    egit["istasyon"] = egit["zaman"].map(ist)
-    kislar = []
-    for bas, bit in it.KISLAR:
-        print(f"Kış {bas} – {bit}…", file=sys.stderr)
-        t = it.onceki_indir(i["enlem"], i["boylam"], bas, bit)
-        t["gozlem"] = t["zaman"].map(ist)
-        kislar.append((bas, bit, t))
-    if onbellek:
-        onbellek.parent.mkdir(parents=True, exist_ok=True)
-        pd.to_pickle({"kislar": kislar, "egit": egit}, onbellek)
-    return kislar, egit
+def veri_hazirla(onbellek: Path | None, olay: str = "don"):
+    """istasyon_testi.py ile aynı veri ve aynı önbellek dosyası."""
+    return it.veri_hazirla(onbellek, it.donemler(olay))
 
 
-def gece_kayitlari(tablo: pd.DataFrame, gun: int, duzeltme: dict | None, esik: float) -> list[dict]:
-    """Her gece ve her (temkin, süre) için risk pencereleri; seviye ve model filtresi sonradan uygulanır."""
+def gece_kayitlari(tablo: pd.DataFrame, gun: int, duzeltme: dict | None, esik: float, olay: str = "don") -> list[dict]:
+    """Her 24 saatlik aralık (12:00–12:00) ve her (temkin, süre) için risk pencereleri; seviye ve model filtresi
+    sonradan uygulanır. gozlem_uc / tahmin_uc: don için en düşük, sıcak için en yüksek değer."""
+    sec = max if olay == "sicak" else min
     kayitlar = []
     geceler = sorted({(z + timedelta(hours=12)).date() for z in tablo["zaman"]})[1:-1]
     sutunlar = {m: f"{m}_d{gun}" for m in MODELLER if f"{m}_d{gun}" in tablo}
@@ -84,31 +70,32 @@ def gece_kayitlari(tablo: pd.DataFrame, gun: int, duzeltme: dict | None, esik: f
             continue
         saatler = [z.to_pydatetime() for z in df["zaman"]]
         modeller = mos.uygula(saatler, modeller, duzeltme)
-        k = {"gece": g, "gozlem_min": float(df["gozlem"].min()), "model_sayisi": len(modeller),
-             "tahmin_min": min(min(x for x in v if x is not None) for v in modeller.values()), "pencereler": {}}
+        k = {"gece": g, "gozlem_uc": float(sec(df["gozlem"].dropna())), "model_sayisi": len(modeller),
+             "tahmin_uc": sec(sec(x for x in v if x is not None) for v in modeller.values()), "pencereler": {}}
         for temkin, sure in product(TEMKINLER, SURELER):
             risk.EN_KISA_SURE = sure
-            sonuc = skor.olay_degerlendir(saatler, modeller, esik, "don", skor.SkorAyari(temkin_payi_c=temkin))
+            sonuc = skor.olay_degerlendir(saatler, modeller, esik, olay, skor.SkorAyari(temkin_payi_c=temkin))
             k["pencereler"][(temkin, sure)] = [(p["seviye"], p["model_sayisi"]) for p in sonuc["pencereler"]]
         kayitlar.append(k)
     risk.EN_KISA_SURE = 1
     return kayitlar
 
 
-def say(kayitlar: list[dict], ayar: tuple, esik: float) -> dict:
+def say(kayitlar: list[dict], ayar: tuple, esik: float, olay: str = "don") -> dict:
     sev, temkin, en_az, sure = ayar
     s = {"gece": 0, "olay": 0, "isabet": 0, "kacirma": 0, "yanlis": 0, "yakin": 0, "yanlis_geceler": []}
     for k in kayitlar:
         uyari = any(SEVIYE_SIRASI[pv] >= SEVIYE_SIRASI[sev] and ms >= min(en_az, k["model_sayisi"])
                     for pv, ms in k["pencereler"][(temkin, sure)])
-        olay = k["gozlem_min"] < esik
+        uc = k["gozlem_uc"]
+        var = uc > esik if olay == "sicak" else uc < esik
         s["gece"] += 1
-        s["olay"] += olay
-        if olay:
+        s["olay"] += var
+        if var:
             s["isabet" if uyari else "kacirma"] += 1
         elif uyari:
             s["yanlis"] += 1
-            s["yakin"] += k["gozlem_min"] < esik + 1
+            s["yakin"] += (uc > esik - 1) if olay == "sicak" else (uc < esik + 1)
             s["yanlis_geceler"].append(k)
     return s
 
@@ -119,12 +106,16 @@ def oran(a: int, b: int) -> str:
 
 def main(argv=None) -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("--esik", type=float, default=2.0)
-    a.add_argument("--onbellek", default="/veri/istasyon_testi_onbellek.pkl")
+    a.add_argument("--olay", choices=("don", "sicak"), default="don")
+    a.add_argument("--esik", type=float, nargs="+", help="varsayılan: don 2 °C, sıcak 35 ve 30 °C")
+    a.add_argument("--onbellek", help="varsayılan: istasyon_testi.py ile aynı dosya")
     a.add_argument("--rapor", default="-")
     g = a.parse_args(argv)
-    onbellek = Path(g.onbellek) if g.onbellek else None
-    kislar, egit = veri_hazirla(onbellek)
+    olay = g.olay
+    sicak = olay == "sicak"
+    esikler = g.esik or ([35.0, 30.0] if sicak else [2.0])
+    yol = g.onbellek if g.onbellek is not None else (it.ONBELLEK_SICAK if sicak else it.ONBELLEK)
+    kislar, egit = veri_hazirla(Path(yol) if yol else None, olay)
 
     sonuc: dict = {}
     for bas, bit, tablo in kislar:
@@ -132,31 +123,32 @@ def main(argv=None) -> int:
                 (egit["zaman"] < pd.Timestamp(bit) + pd.Timedelta(days=16))
         dz = {"ham": None,
               "dz_istasyon": mos.ogren(egit[~haric].rename(columns={"istasyon": "gozlem"}).dropna(subset=["gozlem"]))}
-        for ad, tab in dz.items():
-            for gun in (1, 2, 3):
-                print(f"  {bas[:7]} · {ad} · {gun} gün önce", file=sys.stderr)
-                sonuc.setdefault((ad, gun), []).extend(gece_kayitlari(tablo, gun, tab, g.esik))
+        for esik in esikler:
+            for ad, tab in dz.items():
+                for gun in (1, 2, 3):
+                    print(f"  {bas[:7]} · {esik:g} °C · {ad} · {gun} gün önce", file=sys.stderr)
+                    sonuc.setdefault((esik, ad, gun), []).extend(gece_kayitlari(tablo, gun, tab, esik, olay))
 
     adlar = {"ham": "Ham tahmin (canlıdaki)", "dz_istasyon": "İstasyona göre düzeltilmiş"}
-    s = [f"# Uyarı ayarı taraması — {it.ISTASYON['ad']} istasyonu (WMO {it.ISTASYON['wmo']}), eşik {g.esik:g} °C", "",
-         "Gerçekleşen: istasyon ölçümü. Kışlar: " + ", ".join(f"{b[:7]}…{e[:7]}" for b, e in it.KISLAR) + ". "
-         f"\"Yakın\" yanlış alarm: istasyonda {g.esik:g}–{g.esik + 1:g} °C'ye inen gece. "
-         "Bugünkü ayar: seviye düşük, temkin 1 °C, en az 1 model, en az 1 saat.", "",
-         "**Dikkat:** olay sayısı küçük; bir gecenin yakalanıp yakalanmaması oranı belirgin değiştirir. "
+    gun_adi = "gün" if sicak else "gece"
+    s = [f"# Uyarı ayarı taraması — {it.ISTASYON['ad']} istasyonu (WMO {it.ISTASYON['wmo']}), "
+         f"{'aşırı sıcak' if sicak else 'don'}, eşik " + " ve ".join(f"{e:g} °C" for e in esikler), "",
+         f"Gerçekleşen: istasyon ölçümü. {'Dönemler' if sicak else 'Kışlar'}: "
+         + ", ".join(f"{b[:7]}…{e[:7]}" for b, e, _ in kislar) + ". "
+         + (f"\"Yakın\" yanlış alarm: istasyonun eşiğe 1 °C kadar yaklaştığı {gun_adi}. ")
+         + "Bugünkü ayar: seviye düşük, temkin 1 °C, en az 1 model, en az 1 saat.", "",
+         f"**Dikkat:** olay sayısı küçükse bir {'günün' if sicak else 'gecenin'} yakalanıp yakalanmaması oranı belirgin değiştirir. "
          "Ayar seçerken yalnızca bu tabloya değil, fiziksel gerekçeye de bakılmalı.", ""]
-    for (ad, gun), kayitlar in sonuc.items():
+    for (esik, ad, gun), kayitlar in sonuc.items():
         if not kayitlar:
             continue
-        satirlar = []
-        for ayar in product(SEVIYELER, TEMKINLER, EN_AZ_MODEL, SURELER):
-            r = say(kayitlar, ayar, g.esik)
-            satirlar.append((ayar, r))
+        satirlar = [(ayar, say(kayitlar, ayar, esik, olay)) for ayar in product(SEVIYELER, TEMKINLER, EN_AZ_MODEL, SURELER)]
         simdiki = dict(satirlar)[SIMDIKI]
         # Bugünkü kadar olay yakalayan ayarlar, en az yanlış alarmdan çoğa; sonra bir kaçırmaya razı olanlar
         ayni = sorted([x for x in satirlar if x[1]["isabet"] >= simdiki["isabet"]], key=lambda x: (x[1]["yanlis"], -x[1]["isabet"]))
         bir_eksik = sorted([x for x in satirlar if x[1]["isabet"] == simdiki["isabet"] - 1], key=lambda x: x[1]["yanlis"])
-        s += [f"## {adlar[ad]} · {gun} gün önce", "",
-              f"{simdiki['gece']} gece değerlendirildi, {simdiki['olay']} olay gecesi.", "",
+        s += [f"## Eşik {esik:g} °C · {adlar[ad]} · {gun} gün önce", "",
+              f"{simdiki['gece']} {gun_adi} değerlendirildi, {simdiki['olay']} olay {gun_adi}{'ü' if sicak else 'si'}.", "",
               "| Ayar (seviye · temkin · en az model · en kısa süre) | İsabet | Kaçırma | Yanlış alarm | Bunun yakın olanı | POD | FAR |",
               "|---|---|---|---|---|---|---|"]
 
@@ -168,15 +160,20 @@ def main(argv=None) -> int:
 
         s.append(satir(SIMDIKI, simdiki, "**bugünkü** "))
         goruldu = {SIMDIKI}
+        oneri = ("düşük", 0.5, 2, 1)                                     # canlı sistemin "önlem alın" kuralı
+        if oneri in dict(satirlar):
+            s.append(satir(oneri, dict(satirlar)[oneri], "**önlem kuralı** "))
+            goruldu.add(oneri)
         for ayar, r in ayni[:6] + bir_eksik[:3]:
             if ayar not in goruldu:
                 s.append(satir(ayar, r))
                 goruldu.add(ayar)
         s.append("")
         if ad == "ham" and gun == 1 and simdiki["yanlis_geceler"]:
-            s += ["Bugünkü ayarla yanlış alarm verilen geceler (1 gün önce, ham tahmin):", "",
-                  "| Gece | İstasyon en düşük | Tahminlerin en düşüğü | Model sayısı |", "|---|---|---|---|"]
-            s += [f"| {k['gece']} | {k['gozlem_min']:.1f} | {k['tahmin_min']:.1f} | {k['model_sayisi']} |".replace(".", ",")
+            ist_ad, tah_ad = ("en yüksek", "en yükseği") if sicak else ("en düşük", "en düşüğü")
+            s += [f"Bugünkü ayarla yanlış alarm verilen {gun_adi}ler (1 gün önce, ham tahmin):", "",
+                  f"| {'Gün' if sicak else 'Gece'} | İstasyon {ist_ad} | Tahminlerin {tah_ad} | Model sayısı |", "|---|---|---|---|"]
+            s += [f"| {k['gece']} | {k['gozlem_uc']:.1f} | {k['tahmin_uc']:.1f} | {k['model_sayisi']} |".replace(".", ",")
                   for k in simdiki["yanlis_geceler"]]
             s.append("")
     metin = "\n".join(s) + "\n"

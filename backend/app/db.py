@@ -122,17 +122,18 @@ class SensorOkuma(Taban):
 
 
 class Bildirim(Taban):
-    """Gönderilen uyarılar. Aynı olay (örtüşen pencere) için yeniden mesaj atılmaz; güven artarsa
-    (düşük → orta → yüksek) bir güncelleme mesajı gider. Tekrar kuralı hesaplama.onceki_bildirim içinde."""
+    """Gönderilen uyarılar. Aynı olay (örtüşen pencere) için yeniden mesaj atılmaz; kademe (takip → önlem) ya da
+    güven (düşük → orta → yüksek) artarsa bir güncelleme mesajı gider. Tekrar kuralı hesaplama.onceki_bildirim içinde."""
     __tablename__ = "bildirimler"
-    __table_args__ = (UniqueConstraint("sera_id", "olay", "pencere_baslangic", "guven", "senaryo",
-                                       name="tek_bildirim_v2", postgresql_nulls_not_distinct=True),)
+    __table_args__ = (UniqueConstraint("sera_id", "olay", "pencere_baslangic", "guven", "kademe", "senaryo",
+                                       name="tek_bildirim_v3", postgresql_nulls_not_distinct=True),)
     id: Mapped[int] = mapped_column(primary_key=True)
     sera_id: Mapped[int] = mapped_column(ForeignKey("seralar.id", ondelete="CASCADE"))
     olay: Mapped[str] = mapped_column(String(10))
     pencere_baslangic: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     pencere_bitis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     guven: Mapped[str | None] = mapped_column(String(10))       # risk penceresi uyarılarında: düşük | orta | yüksek
+    kademe: Mapped[str | None] = mapped_column(String(10))      # onlem ("önlem alın") | takip ("takip edin"); boş = eski kayıt
     senaryo: Mapped[str | None] = mapped_column(String(20))     # demo senaryosu mesajları gerçek uyarıyı engellemez
     gonderim_zamani: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
     kanal: Mapped[str] = mapped_column(String(20), default="telegram")
@@ -182,11 +183,14 @@ def kur() -> None:
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS pencere_bitis TIMESTAMPTZ"))
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS guven VARCHAR(10)"))
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS senaryo VARCHAR(20)"))
+        b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS kademe VARCHAR(10)"))
         b.execute(text("ALTER TABLE bildirimler DROP CONSTRAINT IF EXISTS tek_bildirim"))
+        # v2 kademeyi içermiyordu: aynı pencere ve güvenle "takip" sonrası "önlem" kaydı reddedilirdi (#4)
+        b.execute(text("ALTER TABLE bildirimler DROP CONSTRAINT IF EXISTS tek_bildirim_v2"))
         b.execute(text("""
             DO $$ BEGIN
-                IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tek_bildirim_v2') THEN
-                    ALTER TABLE bildirimler ADD CONSTRAINT tek_bildirim_v2
-                        UNIQUE NULLS NOT DISTINCT (sera_id, olay, pencere_baslangic, guven, senaryo);
+                IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tek_bildirim_v3') THEN
+                    ALTER TABLE bildirimler ADD CONSTRAINT tek_bildirim_v3
+                        UNIQUE NULLS NOT DISTINCT (sera_id, olay, pencere_baslangic, guven, kademe, senaryo);
                 END IF;
             END $$"""))

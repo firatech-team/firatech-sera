@@ -83,3 +83,13 @@ def test_durum_araligi_gun_ve_tarih_gosterir():
     import bot
     assert bot._aralik("2026-11-12T00:00", "2026-11-12T07:00") == "Per 12.11 00:00–07:00"
     assert bot._aralik("2026-11-11T21:00", "2026-11-12T10:00") == "Çar 11.11 21:00 – Per 12.11 10:00"
+
+
+def test_durum_metni_kademe():
+    metin = bot.durum_metni({"ciftci": "Ayşe", "seralar": [{
+        "ad": "Sera 1", "urun": "domates",
+        "don": {"seviye": "orta", "skor": 0.4, "ilk_pencere": {"baslangic": "2026-11-12T02:00", "bitis": "2026-11-12T06:00",
+                                                               "kademe": "takip"}},
+        "sicak": {"seviye": "yüksek", "skor": 0.9, "ilk_pencere": {"baslangic": "2026-11-12T13:00", "bitis": "2026-11-12T16:00",
+                                                                   "kademe": "onlem"}}}]})
+    assert "Per 12.11 02:00–06:00 · takip edin" in metin and "Per 12.11 13:00–16:00 · önlem alın" in metin
