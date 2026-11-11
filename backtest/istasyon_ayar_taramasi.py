@@ -137,7 +137,7 @@ def main(argv=None) -> int:
          + ", ".join(f"{b[:7]}…{e[:7]}" for b, e, _ in kislar) + ". "
          + (f"\"Yakın\" yanlış alarm: istasyonun eşiğe 1 °C kadar yaklaştığı {gun_adi}. ")
          + "Bugünkü ayar: seviye düşük, temkin 1 °C, en az 1 model, en az 1 saat.", "",
-         f"**Dikkat:** olay sayısı küçükse bir {gun_adi}in yakalanıp yakalanmaması oranı belirgin değiştirir. "
+         f"**Dikkat:** olay sayısı küçükse bir {'günün' if sicak else 'gecenin'} yakalanıp yakalanmaması oranı belirgin değiştirir. "
          "Ayar seçerken yalnızca bu tabloya değil, fiziksel gerekçeye de bakılmalı.", ""]
     for (esik, ad, gun), kayitlar in sonuc.items():
         if not kayitlar:
