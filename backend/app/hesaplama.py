@@ -11,7 +11,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from . import bildirim, db, gunluk, iklim, sensor, skor, veri
@@ -102,8 +102,19 @@ def _sera_listesi(s, sera_idleri: list[int] | None = None) -> list[dict]:
     if sera_idleri:
         q = q.where(db.Sera.id.in_(sera_idleri))
     satirlar = s.execute(q).all()
-    return [dict(id=r[0], ad=r[1], urun=r[2], ilce=r[3], enlem=r[4], boylam=r[5],
+    return [dict(id=r[0], ad=r[1], urun=r[2], ilce=bolge_ilcesi(r[3], r[4], r[5]), enlem=r[4], boylam=r[5],
                  chat_id=r[6], ciftci=r[7]) for r in satirlar]
+
+
+def bolge_ilcesi(ilce: str | None, enlem: float | None, boylam: float | None) -> str | None:
+    """Kayıtta ilçe verilmezse pilot ilçe (Kumluca) yazılıyor. Sera pilot merkezinden konum.yaricap_km'den
+    uzaksa (ör. Telegram'dan Elazığ'dan kaydedilen deneme serası) mesajda ilçe adı geçmez: None döner."""
+    k = AYAR.get("konum", {})
+    if ilce != k.get("ilce") or enlem is None or boylam is None or "enlem" not in k:
+        return ilce
+    dy = (enlem - k["enlem"]) * 111.0
+    dx = (boylam - k["boylam"]) * 111.0 * math.cos(math.radians(k["enlem"]))
+    return ilce if math.hypot(dx, dy) <= float(k.get("yaricap_km", 40)) else None
 
 
 # ---------------------------------------------------------------- bildirim kuralları
@@ -276,6 +287,11 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
             # Dil modeli için bekleme bütçesi ÇALIŞTIRMA başına toplamdır (mesaj başına değil): 8 sera × 2 olay
             # her biri ayrı ayrı beklerse senaryo dakikalar sürer. Bütçe bitince kalan mesajlar şablonla gider.
             llm_son = time.monotonic() + bildirim.llm_bekleme_sn()
+            if senaryo and uyarilacak:
+                # demo her çalıştırmada yeniden gönderilir (prova + sunum): önceki demo kayıtları silinir.
+                # Gerçek uyarı kayıtlarına (senaryo boş) dokunulmaz.
+                s.execute(delete(db.Bildirim).where(db.Bildirim.senaryo == senaryo,
+                                                    db.Bildirim.sera_id.in_({x[0]["id"] for x in uyarilacak})))
             for sera, olay, p, temsili in uyarilacak:
                 bas = datetime.fromisoformat(p["baslangic"]).replace(tzinfo=TZ)
                 bit = datetime.fromisoformat(p["bitis"]).replace(tzinfo=TZ)

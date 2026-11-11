@@ -76,7 +76,8 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
     satirlar = []
     if senaryo and demo_etiketi():
         satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
-    yer = f"{aralik(bas, bit)} arası {bulunma_eki(sera['ilce'])} {urun} seranızda ({sera['ad']})"
+    # pilot bölge dışındaki serada ilçe adı yok (hesaplama.bolge_ilcesi → None)
+    yer = f"{aralik(bas, bit)} arası {bulunma_eki(sera['ilce']) + ' ' if sera.get('ilce') else ''}{urun} seranızda ({sera['ad']})"
     if takip:
         satirlar.append(f"👀 Takip edin: {yer} {olay_adi} ihtimali var (risk skoru {pencere['skor']:.2f}).")
     else:
@@ -212,8 +213,8 @@ def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False
     hazirlik_gecti = bool(simdi and _dt(pencere["hazirlik_saati"]) <= simdi)
     anahtar = (sera["ilce"], urun_adi, olay, pencere["baslangic"], pencere["bitis"], pencere["uc_deger_c"],
                pencere["guven"], sera_ici, hazirlik_gecti)
-    istem = uyari.sera_istemi(sera["ilce"], urun_adi, olay, pencere, sera_ici, hazirlik_gecti)
-    risk = uyari.dogrulama_sozlugu(sera["ilce"], urun_adi, pencere)
+    istem = uyari.sera_istemi(sera.get("ilce") or "belirtilmedi (ilçe adı yazma)", urun_adi, olay, pencere, sera_ici, hazirlik_gecti)
+    risk = uyari.dogrulama_sozlugu(sera.get("ilce") or "", urun_adi, pencere)
     s = _llm_sonucu(anahtar, istem, risk, bekleme)
     if s is None:   # model henüz yazıyor → bekletme, şablonla gönder
         return {"metin": sablon, "kaynak": "sablon", "denemeler": [{"hata": "arka planda üretiliyor"}]}

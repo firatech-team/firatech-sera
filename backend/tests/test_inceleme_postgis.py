@@ -37,18 +37,25 @@ def test_pencere_kaysa_da_ayni_gece_icin_ikinci_mesaj_gitmez(istemci, monkeypatc
         assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []
 
 
-def test_modeller_ayrissa_da_uyari_guven_dusuk_etiketiyle_gider(istemci, monkeypatch):
+def test_tek_modelin_gordugu_don_takip_notu_iki_model_olunca_onlem(istemci, monkeypatch):
+    """#3/#4: uyarı silinmez. Tek modelin sinyali "takip edin" notu (güven düşük) olarak gider; ikinci model de
+    gösterince aynı gece için bir kez "önlem alın" güncellemesi gider."""
     from app import hesaplama, veri
     monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), soguyan=("icon",)))
     o = _don_bildirimleri(istemci.post("/api/hesapla").json())
-    assert len(o) == 8 and {b["guven"] for b in o} == {"düşük"}
-    assert all("güven düşük" in b["mesaj"] for b in o)
+    assert len(o) == 8 and {b["guven"] for b in o} == {"düşük"} and {b["kademe"] for b in o} == {"takip"}
+    assert all(b["mesaj"].startswith("👀 Takip edin") and "güven düşük" in b["mesaj"] for b in o)
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), soguyan=("gfs", "icon")))
+    g = _don_bildirimleri(istemci.post("/api/hesapla").json())
+    assert len(g) == 8 and all(b["kademe"] == "onlem" and "2 hava modeli" in b["mesaj"] for b in g)
+    assert all(b["mesaj"].startswith("🔁 Güncelleme: tahminler netleşti, artık önlem alın.") for b in g)
 
 
 def test_guven_artinca_bir_kez_guncelleme_gider(istemci, monkeypatch):
     from app import hesaplama, veri
-    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), soguyan=("icon",)))
-    assert len(_don_bildirimleri(istemci.post("/api/hesapla").json())) == 8
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), soguyan=("gfs", "icon")))
+    ilk = _don_bildirimleri(istemci.post("/api/hesapla").json())
+    assert len(ilk) == 8
     monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel()))
     g = _don_bildirimleri(istemci.post("/api/hesapla").json())
     assert len(g) == 8 and all(b["guncelleme"] and b["guven"] == "yüksek" for b in g)
@@ -66,6 +73,16 @@ def test_demo_senaryosu_gercek_uyariyi_engellemez(istemci, monkeypatch):
     assert demo and all(b["mesaj"].startswith("🧪 DEMO") for b in demo)
     gercek = _don_bildirimleri(istemci.post("/api/hesapla").json())
     assert len(gercek) == 8 and not any(b["mesaj"].startswith("🧪") for b in gercek)
+
+
+def test_demo_senaryosu_her_calistirmada_yeniden_gonderilir(istemci, monkeypatch):
+    """Sunumda prova + canlı gösterim: senaryo ikinci kez çalışınca da mesaj gitmeli."""
+    from app import hesaplama, veri
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), soguyan=()))
+    ilk = _don_bildirimleri(istemci.post("/api/hesapla?senaryo=don").json())
+    ikinci = _don_bildirimleri(istemci.post("/api/hesapla?senaryo=don").json())
+    assert ilk and len(ikinci) == len(ilk) and not any(b["guncelleme"] for b in ikinci)
+    assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []      # gerçek tahminde don yok
 
 
 def test_don_senaryosu_domates_serasinda_uyari_uretir(istemci, monkeypatch):
