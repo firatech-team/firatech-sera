@@ -27,6 +27,7 @@ urunler:
     sicak_esik_c: 30.0      # üstünde geçici solgunluk; 40 °C üstünde yanık ve bitki kaybı
     kaynak: "Don: T.C. Tarım ve Orman Bakanlığı, Isparta İl Tarım ve Orman Müdürlüğü — Hıyar Yetiştiriciliği: 'soğuklara karşı çok hassastır, sıcaklık sıfırın altına düştüğünde hemen etkilenir.' Sıcak: Alata Bahçe Kültürleri Araştırma Enstitüsü — Örtüaltı Hıyar Yetiştiriciliği (V. Aras, 2022): 30 °C üzerinde geçici solgunluklar, 40 °C üzerinde yanıklar ve bitki kaybı."
     baglanti: "https://arastirma.tarimorman.gov.tr/alata/Belgeler/brosurler/brosur2022/OrtualtiHiyarYetistiriciligi-VeyselARAS.pdf"
+    baglanti_don: "https://isparta.tarimorman.gov.tr/Belgeler/Faydal%C4%B1%20Bilgiler/%E2%80%8BBitkisel%20Yeti%C5%9Ftiricilik/Sebze%20Yeti%C5%9Ftiricili%C4%9Fi/H%C4%B1yar%20Yeti%C5%9Ftiricili%C4%9Fi.pdf"   # don eşiğinin kaynağı (#3)
     uzman_teyidi: null
 
 # Yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir.

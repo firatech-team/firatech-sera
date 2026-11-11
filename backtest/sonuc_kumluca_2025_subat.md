@@ -1,6 +1,6 @@
 # Geriye dönük test — Kumluca, 10 Şubat – 5 Mart 2025 (gerçek veri)
 
-Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce). Gerçekleşen: ERA5. Tahmin düzeltme 2022–2026 verisinden, Şubat–Mart 2025 HARİÇ öğrenildi (`haric: 2025-02-01:2025-03-31`).
+Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce). Gerçekleşen: Open-Meteo arşivi varsayılanı, Kumluca noktasında ECMWF IFS 9 km analizi (ERA5 değil, bkz. #4). Tahmin düzeltme 2022–2026 verisinden, Şubat–Mart 2025 HARİÇ öğrenildi (`haric: 2025-02-01:2025-03-31`).
 
 Uyarı ölçütü canlı sistemle aynı (PR #2): `bildirim.en_dusuk_seviye = "düşük"` — bu seviye ve üstündeki risk penceresi, gözlenen olayla çakışıyorsa isabet.
 
@@ -30,7 +30,7 @@ Uyarı ölçütü canlı sistemle aynı (PR #2): `bildirim.en_dusuk_seviye = "d�
 | orta | 9/10 | 10/10 | 1 / 1 |
 | yüksek | 8/10 | 8/10 | 1 / 1 |
 
-Bu dönemde "düşük" ve "orta" aynı sonucu veriyor; "yüksek" 1–2 don gecesini kaçırıyor, yanlış alarmı azaltmıyor.
+Bu dönemde "düşük" ve "orta" aynı sonucu veriyor; "yüksek" 1–2 soğuk geceyi (< 2 °C) kaçırıyor, yanlış alarmı azaltmıyor.
 
 ## En soğuk gece: 22 Şubat 2025 (eşik 2 °C, düzeltmeli)
 
@@ -74,6 +74,6 @@ Düzeltmeli:
 ## Sınırlar
 
 - Eşik 2 °C temsili bir değerdir; ürün eşikleri (domates −2, biber/salatalık 0 °C) uzman teyidi bekliyor.
-- Gerçekleşen değer ERA5 (yeniden analiz); sera bölgesindeki istasyon/sensör ölçümünü birebir temsil etmez.
+- Gerçekleşen değer ECMWF IFS 9 km analizi; ölçüm değil. Izgara noktası kasabanın kuzeyine (dağ eteği) düşüyor; ERA5 ve ERA5-Land aynı ayda 2 °C altı gece göstermiyor (#4). Sonuçlar doğrulanmış başarı oranı değildir.
 - Tek kış dönemi, 10 olay gecesi: oranlar küçük örneklemdir, istatistiksel genelleme için daha fazla sezon gerekir.
-- 13 ve 22 Şubat 2025 donları henüz bir haber ya da istasyon kaydıyla doğrulanmadı (21–25 Şubat için MGM sahil kesimi zirai don uyarısı vardı).
+- 13 ve 22 Şubat 2025 donları henüz bir haber ya da istasyon kaydıyla doğrulanmadı; bulunabilen MGM zirai don uyarısı (24 Şubat 2025) Akdeniz sahilini kapsamıyor. Antalya istasyonu (WMO 17300) 13 Şubat'ta 6,0 °C ölçtü.

@@ -9,7 +9,7 @@ Kullanım (backend/ klasöründen):
     python -m app.model.duzeltme --veri veri/kumluca.csv --haric 2025-02-01:2025-03-31   # backtest dönemi hariç
 
 Kayıt: MODEL_DIZINI/duzeltme.json. Dosya varsa servis canlı tahmini risk hesabından önce düzeltir.
-Doğruluk referansı ERA5'tir; istasyon ya da sera sensörü verisi geldiğinde aynı araçla yeniden öğrenilmelidir.
+Doğruluk referansı Open-Meteo arşivinin varsayılanıdır (Kumluca'da ECMWF IFS 9 km analizi, #4); istasyon ya da sera sensörü verisi geldiğinde aynı araçla yeniden öğrenilmelidir.
 """
 from __future__ import annotations
 

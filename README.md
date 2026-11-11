@@ -135,7 +135,7 @@ Sera cihazı (Deneyap Kart) sera içi sıcaklık/nem ve toprak nemini dakikada b
 
 ### Veri güncelliği
 
-Tahmin: son 2 gün + önümüzdeki 7 gün, saatlik, 3 model, saat başı yenilenir. Geçmiş veri: servis her Pazartesi 03:17'de eğitim verisini bugüne kadar uzatır (ERA5 ~6 gün geriden gelir), tahmin düzeltmeyi ve modelleri yeniden eğitir; elle `POST /api/veri-guncelle` ya da `GUNCELLE.bat`. Dinamik eşikler her yıl son 10 yıldan yeniden hesaplanır.
+Tahmin: son 2 gün + önümüzdeki 7 gün, saatlik, 3 model, saat başı yenilenir. Geçmiş veri: servis her Pazartesi 03:17'de eğitim verisini bugüne kadar uzatır (arşiv verisi ~6 gün geriden gelir), tahmin düzeltmeyi ve modelleri yeniden eğitir; elle `POST /api/veri-guncelle` ya da `GUNCELLE.bat`. Dinamik eşikler her yıl son 10 yıldan yeniden hesaplanır.
 
 ### Tema
 

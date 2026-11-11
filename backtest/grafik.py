@@ -90,7 +90,7 @@ def grafik_gece_minimumlari(df, tablo, cikti):
         ax.axvspan(gece - pd.Timedelta(hours=10), gece + pd.Timedelta(hours=10), color="#f3d7d3", alpha=.55, lw=0)
     ax.axhline(ESIK, color=SOLUK, lw=1.5, ls=(0, (6, 4)))
     ax.text(g.index[0], ESIK + .25, f"don eşiği {ESIK:g} °C", color=IKINCIL, fontsize=13)
-    seriler = [("gozlem", "Gerçekleşen (ERA5)", MUREKKEP, 2.5), ("ham", "Ham tahmin (1 gün önce)", TURUNCU, 2),
+    seriler = [("gozlem", "Gerçekleşen (ECMWF IFS 9 km analizi)", MUREKKEP, 2.5), ("ham", "Ham tahmin (1 gün önce)", TURUNCU, 2),
                ("duz", "Düzeltilmiş tahmin (1 gün önce)", MAVI, 2)]
     for k, ad, renk, lw in seriler:
         ax.plot(g.index, g[k], color=renk, lw=lw, marker="o", ms=8, mec=YUZEY, mew=2, label=ad)
@@ -102,7 +102,7 @@ def grafik_gece_minimumlari(df, tablo, cikti):
     ax.legend(loc="upper left", ncols=3)
     ax.margins(x=.06)
     alt_yazi(fig, "Kumluca, 10 Şubat – 5 Mart 2025 · tahmin: Open-Meteo Previous Runs (ECMWF+GFS+ICON ortalaması) · "
-                  "gerçekleşen: ERA5 · pembe: don gecesi (< 2 °C) · düzeltme bu dönem hariç öğrenildi")
+                  "gerçekleşen: ECMWF IFS 9 km analizi (ölçüm değil) · pembe: gece < 2 °C · düzeltme bu dönem hariç öğrenildi")
     fig.tight_layout(rect=(0, .03, 1, 1))
     kaydet(fig, cikti / "1_gece_minimumlari.png")
 
@@ -128,7 +128,7 @@ def grafik_yakalama(df, tablo, cikti):
     ax.set_ylim(0, 135)   # %100 çubuğun etiketleri lejantla çakışmasın
     ax.set_yticks(range(0, 101, 20), [f"%{v}" for v in range(0, 101, 20)])
     ax.grid(axis="x", visible=False)
-    ax.set_ylabel("Yakalanan don gecesi")
+    ax.set_ylabel("Yakalanan soğuk gece (< 2 °C)")
     r3 = sonuc[(3, "Düzeltmeli")]
     # Başlık veriden ve temkinli: en iyi çubuğu değil, 1–3 gün aralığındaki EN DÜŞÜK oranı öne çıkarır.
     pod = {ad: [round(100 * (sonuc[(n, ad)]["pod"] or 0)) for n in (1, 2, 3)] for ad in ("Düzeltmesiz", "Düzeltmeli")}
@@ -136,7 +136,7 @@ def grafik_yakalama(df, tablo, cikti):
     def aralik(v):
         return f"%{min(v)}" if min(v) == max(v) else f"%{min(v)}–{max(v)}"
 
-    ax.set_title(f"Düzeltmeyle 1–3 gün önce yakalanan don gecesi: en az %{min(pod['Düzeltmeli'])} "
+    ax.set_title(f"Düzeltmeyle 1–3 gün önce yakalanan 2 °C altı gece: en az %{min(pod['Düzeltmeli'])} "
                  f"(düzeltmesiz {aralik(pod['Düzeltmesiz'])})")
     ax.legend(loc="upper left", ncols=2)
     olay_sayisi = r3["isabet"] + r3["kacirma"]
@@ -156,7 +156,7 @@ def grafik_yakalama(df, tablo, cikti):
     if alarm:
         notlar.append("Yanlış alarm: " + ", ".join(f"{g.day} Şubat" for g in sorted(alarm)) + ".")
     alt_yazi(fig, " ".join(notlar) + f"  Kumluca, Şubat 2025, {sonuc[(1, 'Düzeltmeli')]['gece_sayisi']} gece · olay: "
-                  f"ERA5'te gece < {ESIK:g} °C (temsili eşik) · uyarı: '{r3['uyari_seviyesi']}' ve üstü seviyede "
+                  f"IFS 9 km analizinde gece < {ESIK:g} °C (ölçüm değil, temsili eşik) · uyarı: '{r3['uyari_seviyesi']}' ve üstü seviyede "
                   f"risk penceresi")
     fig.tight_layout(rect=(0, .06, 1, 1))
     kaydet(fig, cikti / "2_yakalama_orani.png")
@@ -190,7 +190,7 @@ def grafik_tek_gece(df, tablo, cikti, gece="2025-02-13"):
                 for s, t in zip(r_ham["satirlar"], r_duz["satirlar"])]
     ax.text(.01, .04, "\n".join(satirlar), transform=ax.transAxes, fontsize=13, color=IKINCIL, va="bottom",
             bbox={"boxstyle": "round,pad=.6", "fc": YUZEY, "ec": IZGARA})
-    alt_yazi(fig, "Kumluca · 1 gün önceki tahmin (ECMWF+GFS+ICON ortalaması) · gerçekleşen: ERA5 · pembe: gözlenen don saatleri")
+    alt_yazi(fig, "Kumluca · 1 gün önceki tahmin (ECMWF+GFS+ICON ortalaması) · gerçekleşen: ECMWF IFS 9 km analizi (ölçüm değil) · pembe: 2 °C altı saatler")
     fig.tight_layout(rect=(0, .03, 1, 1))
     kaydet(fig, cikti / "3_13_subat_gecesi.png")
 
@@ -224,7 +224,7 @@ def grafik_sapma(egitim_csv, cikti):
                  f"düzeltme sonrası {min(duz_gece.values()):.1f}–{max(duz_gece.values()):.1f} °C".replace(".", ","),
                  x=.012, ha="left", fontsize=20, fontweight="bold")
     alt_yazi(fig, f"Kumluca · öğrenme 2022 – {kes:%m.%Y}, değerlendirme {kes:%m.%Y} – {df['zaman'].max():%m.%Y} (görülmemiş veri) · "
-                  "gerçekleşen: ERA5 · Open-Meteo geçmiş tahminleri")
+                  "gerçekleşen: ECMWF IFS 9 km analizi · Open-Meteo geçmiş tahminleri")
     fig.tight_layout(rect=(0, .03, 1, .95))
     kaydet(fig, cikti / "4_gece_sapmasi.png")
 

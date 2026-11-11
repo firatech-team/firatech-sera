@@ -11,7 +11,7 @@ Sisteme yalnızca o gün elinde olacak tahmin verilir. Gerçekleşen sıcaklıkl
 ```bash
 pip install -r backend/requirements.txt
 
-# 1) Veri: olaydan 0–3 gün önceki tahminler (Previous Runs) + ERA5 gözlemi
+# 1) Veri: olaydan 0–3 gün önceki tahminler (Previous Runs) + Open-Meteo arşivi (Kumluca'da ECMWF IFS 9 km analizi)
 python backtest/indir.py --baslangic 2025-01-01 --bitis 2025-03-31 --cikti backtest/veri/kumluca_2025q1.csv
 
 # 2) Tek gece: kaç gün önce "yüksek" uyarı çıkardı?
@@ -43,12 +43,12 @@ python backtest/calistir.py --sentetik --gece 2026-01-15 --donem
 | Veri | Kaynak |
 | --- | --- |
 | Olaydan 1, 2, 3 gün önce yapılmış tahminler | Open-Meteo Previous Runs API (`temperature_2m_previous_day1` vb.) |
-| Gerçekleşen sıcaklık | Open-Meteo Historical Weather (ERA5); mümkünse Kumluca/Finike istasyon ölçümü |
+| Gerçekleşen sıcaklık | Open-Meteo Historical Weather, `models` verilmeden: Kumluca noktasında ECMWF IFS 9 km analizi (ERA5 değil, bkz. #4); mümkünse istasyon ölçümü |
 
 Notlar:
 - Historical Forecast API her saat için en taze tahmini birleştirdiği için sistemi olduğundan iyi gösterir; "kaç saat önce" sorusu için Previous Runs kullanılır.
 - "N gün önce" yaklaşık 24·N saat öncedir (Previous Runs model koşusu saatine göre birkaç saat oynar).
-- ERA5 gece minimumlarını yumuşatır; seçilen gecede don olduğunu bir haber ya da istasyon kaydıyla ayrıca doğrulayın.
+- Model analizi ölçüm değildir: Kumluca'da birkaç km içinde gece minimumu 8 °C'ye kadar değişiyor (#4). Seçilen gecede soğuk olduğunu bir haber ya da istasyon kaydıyla ayrıca doğrulayın.
 - Hangi modelin hangi tarihten beri arşivlendiğini Open-Meteo dokümantasyonundan kontrol edin.
 
 ## Sonuç: Kumluca, Şubat 2025 (gerçek veri)
@@ -66,7 +66,7 @@ Uyarı ölçütü canlı sistemle aynı (`bildirim.en_dusuk_seviye`, PR #2). Bu 
 
 Ham tahminler gece Kumluca'yı belirgin şekilde fazla sıcak gösteriyor (gece ortalama sapma ECMWF +4,1, GFS +2,4, ICON +1,4 °C; Şubat 2025'te ECMWF +6 °C). Model × ay × saat bazlı düzeltme (`backend/app/model/duzeltme.py`, Şubat–Mart 2025 hariç öğrenildi) bu sapmayı +0,7…+1,1 °C'ye indiriyor ve 13 Şubat gecesini (−2,5 °C) düzeltmesiz sistemin 2 gün önce düşük güvenle verdiği uyarı yerine 3 gün önceden yüksek güvenle yakalıyor.
 
-Sınırlılık: Gerçekleşen değer olarak ERA5 kullanıldı; sera bölgesindeki istasyon ya da sensör verisiyle teyit edilmeli. Tek bir kış dönemidir, istatistiksel genelleme için daha fazla sezon gerekir.
+Sınırlılık: Gerçekleşen değer olarak ECMWF IFS 9 km analizi kullanıldı (ERA5 ve ERA5-Land'de aynı ay hiç 2 °C altı gece yok, #4); sera bölgesindeki istasyon ya da sensör verisiyle teyit edilmeli. Tek bir kış dönemidir, istatistiksel genelleme için daha fazla sezon gerekir.
 
 Bu tablo eski uyarı ölçütüyle (yalnızca "yüksek" seviye) hesaplandı; canlı sistem artık her risk penceresini güven etiketiyle bildiriyor. `calistir.py` varsayılan olarak canlı sistemin ölçütünü kullanır (`--uyari-seviyesi` ile değiştirilebilir) ve düzeltme tablosu test dönemini de içeren veriyle öğrenilmişse uyarı yazar. Haftalık güncelleme (`app/model/guncelle.py`) düzeltme tablosunu bütün veriyle yeniden öğrendiği için geriye dönük testte o dosya değil, `duzeltme.py --haric` ile üretilen dosya kullanılmalı. Ayrıntılı sınırlar: [sonuc_kumluca_2025_subat.md](sonuc_kumluca_2025_subat.md).
 
@@ -81,9 +81,9 @@ Bu tablo eski uyarı ölçütüyle (yalnızca "yüksek" seviye) hesaplandı; can
 
 ## Yapılacaklar
 
-- [x] Don dönemi: 21–25 Şubat 2025 MGM sahil kesimi zirai don uyarısı (Serik Kaymakamlığı açıklaması, Yeni Akit); Gazipaşa'da −2 °C (AA, 23.02.2025)
+- [ ] Don dönemi kaynağı: önceki "21–25 Şubat MGM sahil kesimi uyarısı" notu doğrulanamadı; bulunan MGM uyarısı (24.02.2025) Akdeniz sahilini kapsamıyor (#3). Kaynak bulunana kadar dönem "IFS analizinde soğuk geceler" olarak anılır.
 - [x] `indir.py`: tahmin ve gerçekleşen veriyi `veri/` klasörüne indirmek
 - [x] `calistir.py`: risk hesabını her tahmin günü için çalıştırıp ilk uyarı saatini bulmak; dönem için POD/FAR
 - [x] Gerçek veriyle sonuç tablosu
 - [x] Sunum grafikleri (`grafikler/`)
-- [ ] İstasyon verisiyle teyit
+- [ ] İstasyon verisiyle teyit: Antalya (WMO 17300) ile 2022–2025 kışları (#4)

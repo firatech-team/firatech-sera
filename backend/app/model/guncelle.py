@@ -6,7 +6,7 @@ Servis bunu haftada bir kendisi çalıştırır (zamanlayici.py); elle:
 
 Veri: VERI_DIZINI/egitim/kumluca.csv (Docker'da kalıcı birimde). Yoksa imajdaki backend/veri/kumluca.csv
 tohum olarak kopyalanır; o da yoksa 2022-01-01'den itibaren indirilir.
-ERA5 birkaç gün geriden geldiği için son 6 gün indirilmez.
+Arşiv verisi birkaç gün geriden geldiği için son 6 gün indirilmez.
 Not: düzeltme tablosu burada bütün veriyle öğrenilir ('haric' yok); geriye dönük testte bu dosya değil,
 `python -m app.model.duzeltme --haric BAS:BIT` ile üretilen dosya kullanılmalı (backtest/calistir.py uyarır).
 """

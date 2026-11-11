@@ -3,7 +3,7 @@
 Makaledeki yöntem (Demir ve ark., SCA'26): her bölge ve her ay için ekstrem ayrı tanımlanır;
 soğuk için günlük en düşüklerin 1. yüzdeliği, sıcak için günlük en yükseklerin 99. yüzdeliği.
 
-Veri: Open-Meteo geçmiş arşiv API'si (ERA5). Sonuç konuma özel dosyada önbelleğe alınır;
+Veri: Open-Meteo geçmiş arşiv API'si (models verilmeden; Kumluca'da ECMWF IFS 9 km analizi — #4). Sonuç konuma özel dosyada önbelleğe alınır;
 arşive ulaşılamazsa ve önbellek yoksa None döner ve risk skoru yalnızca ürün eşiğiyle hesaplanır
 (çıktıda "dinamik_esik": null olarak görünür; uydurma iklim değeri kullanılmaz).
 """

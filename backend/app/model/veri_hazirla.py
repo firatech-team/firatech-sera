@@ -1,4 +1,4 @@
-"""Eğitim verisi indirme: Open-Meteo geçmiş tahminleri (3 model) + ERA5 gözlemi → tek CSV.
+"""Eğitim verisi indirme: Open-Meteo geçmiş tahminleri (3 model) + arşiv analizi (Kumluca'da ECMWF IFS 9 km, ERA5 değil — #4) → tek CSV.
 
 Kullanım (backend/ klasöründen, internet gerekir):
     python -m app.model.veri_hazirla --enlem 36.37 --boylam 30.29 --baslangic 2022-01-01 --bitis 2026-10-31 \\
@@ -9,7 +9,7 @@ Notlar
 - Historical Forecast API her saat için en taze tahmini birleştirir; bu, uzun ufuktaki hatayı olduğundan
   küçük gösterir. Model ilk sürüm için yeterli; "kaç saat önce" sorusu backtest/ ile Previous Runs üzerinden ölçülür.
 - Modellerin arşivi farklı tarihlerde başlar; eksik model değerleri NaN kalır, özellik adımı ortalamayla doldurur.
-- ERA5 gece minimumlarını yumuşatır; istasyon verisi bulunursa `gozlem` sütunu onunla değiştirilmeli.
+- Arşiv analizi ölçüm değildir, ızgara noktasına göre gece minimumu birkaç °C değişir; istasyon verisi bulunursa `gozlem` sütunu onunla değiştirilmeli.
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Geriye dönük test verisi: Open-Meteo Previous Runs (0–3 gün önceki tahminler) + ERA5 gözlemi.
+"""Geriye dönük test verisi: Open-Meteo Previous Runs (0–3 gün önceki tahminler) + Open-Meteo arşivi (models verilmeden; Kumluca'da ECMWF IFS 9 km analizi döner, ERA5 değil — #4).
 
     python backtest/indir.py --baslangic 2025-01-01 --bitis 2025-03-31 --cikti backtest/veri/kumluca_2025q1.csv
 

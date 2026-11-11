@@ -40,7 +40,7 @@ Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı
 | `model/cnn.py` | PyTorch 1D-CNN; her saat için ileriye 24 saatlik özellik dizisi |
 | `model/duzeltme.py` | Tahmin düzeltme (MOS): model × ay × saat sistematik sapması öğrenilir, canlı tahminden risk hesabı öncesi çıkarılır. ML modeli ham tahminle eğitildiği için olasılık ham tahminden, skor düzeltilmiş tahminden hesaplanır. |
 | `model/cikarim.py` | `MODEL_DIZINI/{olay}.joblib` varsa yükler (dosya değişince yeniden), yoksa `None` |
-| `model/veri_hazirla.py` | Open-Meteo geçmiş tahmin (3 model) + ERA5 → eğitim CSV'si |
+| `model/veri_hazirla.py` | Open-Meteo geçmiş tahmin (3 model) + arşiv analizi (ECMWF IFS 9 km) → eğitim CSV'si |
 
 Ürün eşiği bilerek model özelliği değildir: model bölgesel iklim ekstremini öğrenir, ürün eşiği skor adımında birleşir; böylece yeni ürün eklemek yeniden eğitim gerektirmez.
 

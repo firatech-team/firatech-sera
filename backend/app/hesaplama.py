@@ -68,7 +68,7 @@ def sera_ici_tahmin(saatler: list[datetime], ham: dict, duzeltilmis: dict, kal: 
     Sensör kalibrasyonu varsa: ham dış tahmin + öğrenilmiş (iç − dış) farkı. Fark, okuma anındaki ham canlı
     dış sıcaklığa göre öğrenildiği için ham tahmine eklenir; düzeltilmiş tahmine eklenseydi modelin
     sistematik sapması iki kez çıkarılmış olurdu. Sensör ölçümü sera içini doğrudan gösterdiği için
-    tahmin düzeltmenin (ERA5'e göre) yerini alır.
+    tahmin düzeltmenin (arşiv analizine göre) yerini alır.
     Kalibrasyon yoksa: tahmin düzeltme uygulanmış dış tahmin.
     """
     if not kal:
