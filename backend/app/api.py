@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, text
 
-from . import bildirim, canli, db, hesaplama, sensor, zamanlayici
+from . import bildirim, canli, db, gunluk, hesaplama, sensor, zamanlayici
 from .model import cikarim, duzeltme
 from .ayar import AYAR, URUN_ADLARI, urun_tablosu
 
@@ -386,6 +386,13 @@ def _sera_adi(var: set[str], urun: str) -> str:
     return f"{temel} {n}"
 
 
+def _otomatik_ad_mi(ad: str, urun: str) -> bool:
+    """Ad, _sera_adi'nin bu ürün için vereceği biçimde mi ("Biber serası", "Biber serası 3")?
+    Kurumun panelden verdiği özel adlar (ör. "Sera 1 · Beykonak yolu") otomatik sayılmaz."""
+    temel = f"{URUN_ADLARI.get(urun, urun).capitalize()} serası"
+    return ad == temel or (ad.startswith(temel + " ") and ad[len(temel) + 1:].isdigit())
+
+
 def _sera_ekle(s, ciftci: db.Ciftci, g: SeraGirdi) -> db.Sera:
     if g.poligon is None and (g.enlem is None or g.boylam is None):
         raise HTTPException(422, f"'{g.ad}': enlem/boylam ya da poligon gerekli")
@@ -524,13 +531,15 @@ def telegram_bildirim(b: BildirimAyari, x_bot_anahtari: str | None = Header(None
 @router.delete("/telegram/kayit")
 def telegram_kayit_sil(chat_id: str, x_bot_anahtari: str | None = Header(None)):
     """Bot /sil: çiftçi kaydını ve ona bağlı her şeyi (seralar, risk kayıtları, bildirimler, cihazlar,
-    sensör okumaları) kalıcı olarak siler (KVKK: kişisel veri ad, sohbet kimliği ve sera konumu)."""
+    sensör okumaları) kalıcı olarak siler (KVKK: kişisel veri ad, sohbet kimliği ve sera konumu).
+    Çalışma günlüğündeki bu seralara ait uyarı metinleri de temizlenir."""
     _bot_yetkisi(x_bot_anahtari)
     with db.oturum() as s:
         c = _sohbet_ciftcisi(s, chat_id)
-        sera_sayisi = len(c.seralar)
+        sera_idleri = {x.id for x in c.seralar}
         s.delete(c)          # seralar ORM'de, alt tablolar veritabanında ON DELETE CASCADE
-    return {"silindi": True, "sera_sayisi": sera_sayisi}
+    gunluk.seralari_unut(sera_idleri)
+    return {"silindi": True, "sera_sayisi": len(sera_idleri)}
 
 
 class SeraGuncelle(BaseModel):
@@ -553,12 +562,14 @@ def _sohbet_serasi(s, chat_id: str, sera_id: int) -> db.Sera:
 
 @router.patch("/telegram/seralar/{sera_id}")
 def telegram_sera_guncelle(sera_id: int, g: SeraGuncelle, x_bot_anahtari: str | None = Header(None)):
-    """Bot: seranın ürününü değiştirir; ad ürüne göre yeniden verilir, risk hemen yeniden hesaplanır."""
+    """Bot: seranın ürününü değiştirir, risk hemen yeniden hesaplanır. Ad otomatik verilmişse
+    ("Biber serası") yeni ürüne göre yenilenir; kurumun verdiği özel ad korunur."""
     _bot_yetkisi(x_bot_anahtari)
     with db.oturum() as s:
         sera = _sohbet_serasi(s, g.chat_id, sera_id)
+        if _otomatik_ad_mi(sera.ad, sera.urun):
+            sera.ad = _sera_adi({x.ad for x in sera.ciftci.seralar if x.id != sera.id}, g.urun)
         sera.urun = g.urun
-        sera.ad = _sera_adi({x.ad for x in sera.ciftci.seralar if x.id != sera.id}, g.urun)
         sonuc = {"id": sera.id, "ad": sera.ad, "urun": sera.urun}
     _ilk_hesap([sera_id])
     return sonuc
@@ -566,10 +577,11 @@ def telegram_sera_guncelle(sera_id: int, g: SeraGuncelle, x_bot_anahtari: str | 
 
 @router.delete("/telegram/seralar/{sera_id}")
 def telegram_sera_sil(sera_id: int, chat_id: str, x_bot_anahtari: str | None = Header(None)):
-    """Bot: seranın kaydını ve ona bağlı verileri siler."""
+    """Bot: seranın kaydını, ona bağlı verileri ve günlükteki uyarı metinlerini siler."""
     _bot_yetkisi(x_bot_anahtari)
     with db.oturum() as s:
         sera = _sohbet_serasi(s, chat_id, sera_id)
         ad = sera.ad
         s.delete(sera)
+    gunluk.seralari_unut({sera_id})
     return {"silindi": True, "ad": ad}

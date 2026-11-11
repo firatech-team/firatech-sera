@@ -50,6 +50,8 @@ def istemci(monkeypatch, tmp_path):
                                                          "zaman": "2026-11-10T02:00", "son_24_saat": []})
     monkeypatch.setenv("SENSOR_SIMULASYON", "0")
     monkeypatch.setattr(cikarim, "MODEL_DIZINI", tmp_path)
+    from app import gunluk
+    monkeypatch.setattr(gunluk, "DB", tmp_path / "gunluk.db")
     from fastapi.testclient import TestClient
     from app.main import app
     with TestClient(app) as c:
@@ -229,3 +231,32 @@ def test_bot_durdur_sera_degistir_sil_ve_kayit_sil(istemci):
     assert r.status_code == 200 and r.json()["sera_sayisi"] == 1
     assert istemci.get("/api/telegram/durum", params={"chat_id": "900"}, headers=H).status_code == 404
     assert istemci.delete("/api/telegram/kayit", headers=H, params={"chat_id": "900"}).status_code == 404
+
+
+def test_bot_urun_degisince_ozel_ad_korunur_silinince_gunluk_temizlenir(istemci):
+    """Kurumun verdiği özel ad bot üzerinden ürün değişince kaybolmaz; silinen seraların uyarı metinleri
+    çalışma günlüğünden de çıkar, başka çiftçilerinkine dokunulmaz."""
+    from app import gunluk
+    H = {"X-Bot-Anahtari": "gizli"}
+    yer = {"enlem": 36.36, "boylam": 30.28}
+    istemci.post("/api/register-farmer", headers=H, json={"ad": "Ali", "telegram_chat_id": "901", "seralar": [
+        {"ad": "Sera 1 · Beykonak yolu", "urun": "biber", **yer}, {"ad": "Biber serası", "urun": "biber", **yer}]})
+    istemci.post("/api/register-farmer", headers=H, json={"ad": "Veli", "telegram_chat_id": "902", "seralar": [
+        {"ad": "Veli serası", "urun": "domates", **yer}]})
+    d = istemci.get("/api/telegram/durum", params={"chat_id": "901"}, headers=H).json()
+    ozel, oto = (next(s["id"] for s in d["seralar"] if s["ad"] == a) for a in ("Sera 1 · Beykonak yolu", "Biber serası"))
+    r = istemci.patch(f"/api/telegram/seralar/{ozel}", headers=H, json={"chat_id": "901", "urun": "domates"})
+    assert r.status_code == 200 and r.json() == {"id": ozel, "ad": "Sera 1 · Beykonak yolu", "urun": "domates"}
+    r = istemci.patch(f"/api/telegram/seralar/{oto}", headers=H, json={"chat_id": "901", "urun": "domates"})
+    assert r.json()["ad"] == "Domates serası"
+
+    def gunlukteki(idler):
+        return [b for k in gunluk.son(500) if k["tur"] == "hesaplama"
+                for b in k["kayit"].get("bildirimler", []) if b["sera_id"] in idler]
+
+    veli = {s["id"] for s in istemci.get("/api/telegram/durum", params={"chat_id": "902"}, headers=H).json()["seralar"]}
+    assert gunlukteki({ozel, oto}) and gunlukteki(veli)          # kayıt anındaki ilk hesap uyarı yazdı
+    assert istemci.delete(f"/api/telegram/seralar/{oto}", headers=H, params={"chat_id": "901"}).status_code == 200
+    assert not gunlukteki({oto}) and gunlukteki({ozel})
+    assert istemci.delete("/api/telegram/kayit", headers=H, params={"chat_id": "901"}).status_code == 200
+    assert not gunlukteki({ozel, oto}) and gunlukteki(veli)

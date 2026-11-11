@@ -76,7 +76,7 @@ YARDIM = (
     "/durum — seralarınızın güncel riski\n"
     "/seralar — seralarınızı görün, ürününü değiştirin ya da silin\n"
     "/durdur — uyarıları durdurun (/devam ile yeniden açın)\n"
-    "/sil — kaydınızı ve tüm verilerinizi silin\n"
+    "/sil — kaydınızı ve verilerinizi silin\n"
     "/start KOD — kurumunuzun verdiği kodla kaydınızı bağlayın\n"
     "/iptal — yarım kalan işlemi iptal edin\n\n"
     "Don ya da aşırı sıcak riski yaklaştığında, saat aralığı ve ne yapmanız gerektiğiyle size otomatik mesaj gelir."
@@ -233,8 +233,9 @@ def sera_islemi(chat_id: int, veri: str) -> None:
     elif p[:2] == ["sil", "kayit"]:
         r = api("DELETE", "/api/telegram/kayit", params={"chat_id": str(chat_id)})
         AKIS.pop(chat_id, None)
-        gonder(chat_id, "🗑 Kaydınız ve tüm verileriniz (seralar, konumlar, uyarı geçmişi) silindi. "
-                        "İsterseniz /kayit ile yeniden kaydolabilirsiniz." if r.status_code == 200
+        gonder(chat_id, "🗑 Kaydınız silindi: adınız, seralarınız ve konumları, uyarı geçmişiniz sistemden kaldırıldı. "
+                        "Daha önce gönderilen mesajlar bu sohbette durur; isterseniz sohbeti Telegram'dan silebilirsiniz. "
+                        "Yeniden kaydolmak için /kayit yazın." if r.status_code == 200
                else "Silinecek bir kayıt bulunamadı.", reply_markup=KLAVYE_KALDIR)
     elif p[:2] == ["sil", "vazgec"]:
         gonder(chat_id, "Vazgeçildi, hiçbir şey silinmedi.")
@@ -288,8 +289,8 @@ def isle(mesaj: dict) -> None:
         if not kayitli_mi(chat_id):
             gonder(chat_id, "Silinecek bir kayıt bulunamadı.")
         else:
-            gonder(chat_id, "⚠️ Kaydınız ve tüm verileriniz (adınız, seralarınız ve konumları, uyarı geçmişi) kalıcı olarak "
-                            "silinecek. Emin misiniz?", reply_markup={"inline_keyboard": [[
+            gonder(chat_id, "⚠️ Adınız, seralarınız ve konumları, uyarı geçmişiniz sistemden kalıcı olarak silinecek. "
+                            "Bu sohbetteki eski mesajlar Telegram'da kalır. Emin misiniz?", reply_markup={"inline_keyboard": [[
                                 {"text": "Evet, hepsini sil", "callback_data": "sil:kayit"},
                                 {"text": "Vazgeç", "callback_data": "sil:vazgec"}]]})
     elif komut == "/durum":
