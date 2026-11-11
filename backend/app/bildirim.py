@@ -62,7 +62,7 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
     olay_adi = "don" if olay == "don" else "aşırı sıcak"
     uc = "en düşük" if olay == "don" else "en yüksek"
     satirlar = []
-    if senaryo:
+    if senaryo and demo_etiketi():
         satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
     satirlar.append(
         f"⚠️ {aralik(bas, bit)} arası {bulunma_eki(sera['ilce'])} {urun} "
@@ -80,6 +80,16 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
     if temsili_esik:
         satirlar.append("Not: ürün eşiği uzman teyidi bekliyor.")
     return "\n".join(satirlar)
+
+
+def demo_etiketi() -> bool:
+    """Senaryo mesajlarının başına 'DEMO SENARYOSU' satırı eklensin mi (DEMO_ETIKETI, varsayılan 1).
+
+    0 yapılırsa demo mesajı gerçek uyarıyla aynı görünür (sunum için). Gerçek çiftçiler kayıtlıyken
+    senaryo çalıştırılacaksa açık bırakın: aksi halde sahte bir uyarıyı gerçek sanabilirler. Panel ve
+    veritabanı senaryoyu her durumda işaretler.
+    """
+    return os.getenv("DEMO_ETIKETI", "1").strip().lower() not in ("0", "false", "hayir", "hayır")
 
 
 def token() -> str | None:
@@ -190,7 +200,7 @@ def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False
     if s["kaynak"] != "dil_modeli":
         return {"metin": sablon, "kaynak": "sablon", "denemeler": s["denemeler"]}
     satirlar = []
-    if senaryo:
+    if senaryo and demo_etiketi():
         satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
     satirlar.append(f"⚠️ {sera['ad']} · {'don' if olay == 'don' else 'aşırı sıcak'} riski {pencere['seviye']}")
     satirlar.append(s["mesaj"])

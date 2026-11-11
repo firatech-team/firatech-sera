@@ -37,7 +37,7 @@ temsili_sicak_esik_c: 35.0
 ayarlar:
   temkin_payi_c: 1.0        # dış tahmin ile sera içi fark belirsizliği
   bosluk_toleransi_saat: 1
-  en_kisa_sure_saat: 1
+  en_kisa_sure_saat: 2      # en az 2 saat süren pencere (#4: istasyon testinde yanlış alarmı azalttı)
   hazirlik_suresi_saat: 2
 
 # Risk skoru (0–1) ayarları — bkz. backend/app/skor.py
@@ -54,8 +54,10 @@ skor:
 
 # Telegram bildirimi — bkz. backend/app/hesaplama.py (bildirim_ayari, onceki_bildirim)
 bildirim:
-  en_dusuk_seviye: "düşük"  # bu seviye ve üstündeki her risk penceresi bildirilir; "düşük" = hepsi
-                            # (kural: modeller ayrışsa da uyarı silinmez, "güven: düşük" etiketiyle gider)
+  en_dusuk_seviye: "düşük"  # bu seviye ve üstündeki risk penceresi bildirilir; "düşük" = hepsi
+  en_az_model: 2            # pencerede eşiği aşan en az bu kadar hava modeli olmalı (3 modelden). Tek modelin
+                            # gördüğü zayıf sinyal mesaj olmaz; risk skoru ve haritada yine görünür. #4: Antalya
+                            # istasyon testinde (5 olay) yakalama 4/5 kaldı, 1 gün önce yanlış alarm 12 → ~4.
   tolerans_saat: 3          # örtüşen ya da bu kadar yakın pencereler aynı olay sayılır (tekrar mesaj yok)
 
 veri:

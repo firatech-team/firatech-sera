@@ -255,7 +255,9 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                     if sonuc["seviye"] == "yüksek":
                         ozet["yuksek"] += 1
                     en_dusuk = SEVIYE_SIRASI.get(b_ayar["en_dusuk_seviye"], 0)
-                    adaylar = [p for p in pencereler if SEVIYE_SIRASI.get(p["seviye"], 0) >= en_dusuk]
+                    en_az = min(int(b_ayar.get("en_az_model", 1)), len(sera_modeller) or 1)
+                    adaylar = [p for p in pencereler if SEVIYE_SIRASI.get(p["seviye"], 0) >= en_dusuk
+                               and (p.get("model_sayisi") or 0) >= en_az]
                     if senaryo:
                         # demo: yalnızca senaryonun eklediği olay (en güçlü pencere) gider; gerçek tahmindeki
                         # başka pencereler "DEMO — gerçek tahmin değildir" etiketiyle gönderilmesin

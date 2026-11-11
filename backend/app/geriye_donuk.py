@@ -23,6 +23,11 @@ def canli_uyari_seviyesi() -> str:
     return AYAR.get("bildirim", {}).get("en_dusuk_seviye", "düşük")
 
 
+def canli_en_az_model() -> int:
+    """Canlı bildirimde eşiği aşan en az model sayısı (esikler.yaml → bildirim.en_az_model)."""
+    return int(AYAR.get("bildirim", {}).get("en_az_model", 1))
+
+
 def gece_araligi(gece: str) -> tuple[datetime, datetime]:
     """'2025-01-15' gecesi: 14 Ocak 12:00 – 15 Ocak 12:00 (don gece yarısından sonra olur)."""
     g = datetime.fromisoformat(gece)
@@ -62,7 +67,9 @@ def gece_testi(tablo: pd.DataFrame, gece: str, esik: float, olay: str = "don",
             continue
         modeller = mos.uygula(saatler, modeller, duzeltme)
         sonuc = skor.olay_degerlendir(saatler, modeller, esik, olay, a, dinamik)
-        uyaranlar = [x for x in sonuc["pencereler"] if SEVIYE_SIRASI[x["seviye"]] >= en_dusuk]
+        en_az = min(canli_en_az_model(), len(modeller))
+        uyaranlar = [x for x in sonuc["pencereler"] if SEVIYE_SIRASI[x["seviye"]] >= en_dusuk
+                     and x["model_sayisi"] >= en_az]
         p = max(uyaranlar or sonuc["pencereler"], key=lambda x: x["skor"], default=None)
         isabet = bool(p and gercek and p["baslangic"] < gercek["bitis"] and gercek["baslangic"] < p["bitis"])
         satirlar.append({
