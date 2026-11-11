@@ -28,6 +28,25 @@ def yaz(tur: str, kayit: dict) -> None:
         )
 
 
+def seralari_unut(sera_idleri: set[int]) -> int:
+    """Silinen seraların uyarı metinlerini (sera adı, ilçe, ürün geçer) hesaplama kayıtlarından çıkarır.
+    Bot /sil ve sera silme sonrası çağrılır; değişen kayıt sayısını döndürür."""
+    if not sera_idleri:
+        return 0
+    degisen = 0
+    with _baglan() as con:
+        for kid, kayit in con.execute("SELECT id, kayit FROM calistirmalar WHERE tur = 'hesaplama'").fetchall():
+            k = json.loads(kayit)
+            eski = k.get("bildirimler") or []
+            yeni = [b for b in eski if b.get("sera_id") not in sera_idleri]
+            if len(yeni) != len(eski):
+                k["bildirimler"] = yeni
+                con.execute("UPDATE calistirmalar SET kayit = ? WHERE id = ?",
+                            (json.dumps(k, ensure_ascii=False, default=str), kid))
+                degisen += 1
+    return degisen
+
+
 def son(adet: int = 20) -> list[dict]:
     with _baglan() as con:
         satirlar = con.execute(
