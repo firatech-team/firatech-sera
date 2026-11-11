@@ -46,8 +46,9 @@ KISLAR = [("2022-12-01", "2023-02-28"), ("2023-12-01", "2024-02-29"), ("2024-12-
 
 
 def _get(url: str, **params) -> httpx.Response:
-    """Geçici ağ hatası ya da sunucu yoğunluğunda (429, 5xx) üç kez dener."""
-    for deneme in range(3):
+    """Geçici ağ hatası ya da sunucu yoğunluğunda (429, 5xx) beş kez dener: 15, 30, 60, 120 sn arayla."""
+    bekleme = (15, 30, 60, 120)
+    for deneme in range(len(bekleme) + 1):
         try:
             r = httpx.get(url, params=params or None, timeout=180, follow_redirects=True)
             if r.status_code == 429 or r.status_code >= 500:
@@ -56,10 +57,10 @@ def _get(url: str, **params) -> httpx.Response:
             return r
         except (httpx.TransportError, httpx.HTTPStatusError) as e:
             kalici = isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500 and e.response.status_code != 429
-            if kalici or deneme == 2:
+            if kalici or deneme == len(bekleme):
                 raise
-            print(f"  {url.split('/')[2]}: {e}; {10 * (deneme + 1)} sn sonra tekrar", file=sys.stderr)
-            time.sleep(10 * (deneme + 1))
+            print(f"  {url.split('/')[2]}: {e}; {bekleme[deneme]} sn sonra tekrar", file=sys.stderr)
+            time.sleep(bekleme[deneme])
 
 
 def _isd_sicaklik(tmp) -> float | None:
