@@ -148,3 +148,20 @@ def test_seralar_urun_degistir_ve_sil(monkeypatch):
 def test_durum_uyarilar_kapaliysa_soyler():
     metin = bot.durum_metni({**KAYITLI, "bildirim_acik": False})
     assert "durdurulmuş" in metin
+
+
+def test_web_kodu(monkeypatch):
+    """/web: kodu backend doğrudan sohbete gönderir; bot yalnızca hata durumunda yazar."""
+    giden, istekler = kur(monkeypatch, KAYITLI)
+    sonuc = {"cevap": Cevap(200, {"durum": "gonderildi", "web_hesabi_var": False})}
+    monkeypatch.setattr(bot, "api", lambda y, yol, **kw: istekler.append((y, yol, kw)) or sonuc["cevap"])
+    bot.isle(mesaj("/web"))
+    assert istekler[-1][:2] == ("POST", "/api/telegram/web-kodu") and istekler[-1][2]["json"] == {"chat_id": "42"}
+    assert giden == []
+    for kod, beklenen in [(404, "kayda bağlı değil"), (429, "15 dakika"), (500, "gönderilemedi")]:
+        sonuc["cevap"] = Cevap(kod, {})
+        bot.isle(mesaj("/web"))
+        assert beklenen in giden[-1][0]
+    sonuc["cevap"] = Cevap(200, {"durum": "hata"})
+    bot.isle(mesaj("/web"))
+    assert "gönderilemedi" in giden[-1][0]

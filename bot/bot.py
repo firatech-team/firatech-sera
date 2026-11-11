@@ -76,6 +76,7 @@ YARDIM = (
     "/durum — seralarınızın güncel riski\n"
     "/seralar — seralarınızı görün, ürününü değiştirin ya da silin\n"
     "/durdur — uyarıları durdurun (/devam ile yeniden açın)\n"
+    "/web — web sitesinde şifre oluşturmak ya da yenilemek için kod alın\n"
     "/sil — kaydınızı ve verilerinizi silin\n"
     "/start KOD — kurumunuzun verdiği kodla kaydınızı bağlayın\n"
     "/iptal — yarım kalan işlemi iptal edin\n\n"
@@ -293,6 +294,15 @@ def isle(mesaj: dict) -> None:
                             "Bu sohbetteki eski mesajlar Telegram'da kalır. Emin misiniz?", reply_markup={"inline_keyboard": [[
                                 {"text": "Evet, hepsini sil", "callback_data": "sil:kayit"},
                                 {"text": "Vazgeç", "callback_data": "sil:vazgec"}]]})
+    elif komut == "/web":
+        r = api("POST", "/api/telegram/web-kodu", json={"chat_id": str(chat_id)})
+        if r.status_code == 404:
+            gonder(chat_id, "Bu sohbet bir kayda bağlı değil. Önce /kayit ile kaydolun.")
+        elif r.status_code == 429:
+            gonder(chat_id, "Kısa sürede çok fazla kod istendi. 15 dakika sonra yeniden deneyin.")
+        elif r.status_code != 200 or r.json().get("durum") not in ("gonderildi", "kuru_calisma"):
+            gonder(chat_id, "❌ Kod şu an gönderilemedi, biraz sonra yeniden deneyin.")
+        # 200: kodu backend doğrudan bu sohbete gönderdi; burada ayrıca mesaj atılmaz
     elif komut == "/durum":
         k = kayitli_mi(chat_id)
         gonder(chat_id, durum_metni(k) if k else "Bu sohbet bir kayda bağlı değil. /kayit ile kaydolun.")

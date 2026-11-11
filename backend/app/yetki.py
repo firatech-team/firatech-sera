@@ -1,11 +1,15 @@
 """Panel girişi ve roller (rapor: rol tabanlı erişim).
 
-Kullanıcılar ortam değişkeninden: PANEL_KULLANICILAR="ad:sifre:rol,ad2:sifre2:rol"
-    rol: yonetici (her şey) | izleyici (yalnızca görüntüleme; ör. belediye, kooperatif)
-    sifre düz metin ya da `python -m app.yetki sifre` ile üretilen pbkdf2!... özeti olabilir.
-PANEL_KULLANICILAR boşsa giriş kapalıdır (geliştirme ve testler).
+Kullanıcılar iki yerden gelir:
+  1. Ortam değişkeni: PANEL_KULLANICILAR="ad:sifre:rol,ad2:sifre2:rol"
+     rol: yonetici (her şey) | izleyici (yalnızca görüntüleme; ör. belediye, kooperatif)
+     sifre düz metin ya da `python -m app.yetki sifre` ile üretilen pbkdf2!... özeti olabilir.
+  2. Veritabanı (kullanicilar tablosu, bkz. hesap.py): sitede kaydolan çiftçi ve kurum hesapları, yönetici.
+Giriş zorunlu mu: GIRIS_ZORUNLU=1 ise evet, 0 ise hayır; boşsa PANEL_KULLANICILAR doluysa evet
+(geliştirme ve testlerde ikisi de boş: giriş kapalı, her istek yönetici sayılır).
 
-Oturum: imzalı çerez (HMAC-SHA256, OTURUM_ANAHTARI), HttpOnly, SameSite=Lax, 12 saat.
+Oturum: imzalı çerez (HMAC-SHA256, OTURUM_ANAHTARI), HttpOnly, SameSite=Lax, 12 saat. Veritabanı hesabında
+çerez kullanıcı kimliğini ve şifre özetinden türetilen bir damgayı taşır; şifre değişince eski oturumlar düşer.
 Cihaz (/okumalar, /cihaz/durum, /api/sensor/okuma) ve bot (/api/telegram/*) uçları oturum istemez;
 kendi anahtarlarıyla (CIHAZ_API_ANAHTARI, BOT_API_ANAHTARI) korunur. Botun kayıt uçları
 (POST /api/register-farmer, /api/ciftciler/{id}/seralar) geçerli X-Bot-Anahtari ile oturumsuz geçer.
@@ -17,6 +21,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sys
 import time
@@ -27,11 +32,16 @@ ROLLER = ("yonetici", "izleyici")
 _rastgele_anahtar = secrets.token_bytes(32)
 
 # oturum istemeyen yollar (önek)
-ACIK = ("/giris", "/api/giris", "/api/cikis", "/api/ben", "/api/saglik", "/assets/", "/panel/vendor/",
-        "/panel/style.css", "/panel/giris.js", "/okumalar", "/cihaz/durum", "/api/sensor/okuma", "/api/telegram/",
-        "/favicon")
-# yalnızca yöneticinin yapabileceği okuma dışı istekler bunların dışında kalanlardır
+ACIK = ("/giris", "/kayit", "/sifre", "/api/giris", "/api/cikis", "/api/ben", "/api/saglik",
+        "/api/hesap/kayit", "/api/hesap/telegram-sifre", "/api/hesap/kod-iste", "/assets/", "/panel/vendor/",
+        "/panel/style.css", "/panel/giris.js", "/panel/tasarim.css", "/panel/hesap-sayfasi.js",
+        "/okumalar", "/cihaz/durum", "/api/sensor/okuma", "/api/telegram/", "/favicon")
 OKUMA_YONTEMLERI = ("GET", "HEAD", "OPTIONS")
+# Yönetici dışındaki rollerin (kurum, çiftçi) yazabildiği uçlar. Hepsi kendi içinde kapsam denetler
+# (hesap.sera_erisimi / ciftci_erisimi): kurum yalnızca kendi çiftçilerine, çiftçi yalnızca kendine dokunur.
+KAPSAMLI_YAZMA = (re.compile(r"/api/hesap"), re.compile(r"/api/hesap/sifre"),
+                  re.compile(r"/api/register-farmer"), re.compile(r"/api/ciftciler/\d+/seralar"),
+                  re.compile(r"/api/seralar/\d+"))
 
 
 def kullanicilar() -> dict[str, tuple[str, str]]:
@@ -46,7 +56,10 @@ def kullanicilar() -> dict[str, tuple[str, str]]:
 
 
 def acik_mi() -> bool:
-    """Giriş zorunlu mu (kullanıcı tanımlı mı)?"""
+    """Giriş zorunlu mu? GIRIS_ZORUNLU=1/0 belirleyicidir; boşsa PANEL_KULLANICILAR tanımlıysa zorunlu."""
+    v = os.getenv("GIRIS_ZORUNLU", "").strip()
+    if v in ("0", "1"):
+        return v == "1"
     return bool(kullanicilar())
 
 
@@ -76,8 +89,12 @@ def dogrula(ad: str, sifre: str) -> str | None:
     return k[1]
 
 
-def cerez_uret(ad: str, rol: str) -> str:
-    govde = base64.urlsafe_b64encode(json.dumps({"k": ad, "r": rol, "s": int(time.time()) + SURE_SN}).encode()).decode()
+def cerez_uret(ad: str, rol: str, kullanici_id: int | None = None, damga: str | None = None) -> str:
+    """kullanici_id: veritabanı hesabı (yoksa PANEL_KULLANICILAR'dan); damga: şifre özetinden türetilir."""
+    v = {"k": ad, "r": rol, "s": int(time.time()) + SURE_SN}
+    if kullanici_id is not None:
+        v.update(u=kullanici_id, p=damga)
+    govde = base64.urlsafe_b64encode(json.dumps(v).encode()).decode()
     imza = hmac.new(_anahtar(), govde.encode(), hashlib.sha256).hexdigest()
     return f"{govde}.{imza}"
 
@@ -92,8 +109,12 @@ def cerez_coz(deger: str | None) -> dict | None:
         v = json.loads(base64.urlsafe_b64decode(govde.encode()))
     except Exception:
         return None
+    if v.get("s", 0) < time.time():
+        return None
+    if v.get("u") is not None:
+        return v        # veritabanı hesabı: geçerliliğini ve güncel rolünü hesap.oturum_coz denetler
     k = kullanicilar()
-    if v.get("s", 0) < time.time() or v.get("k") not in k:
+    if v.get("k") not in k:
         return None
     v["r"] = k[v["k"]][1]   # rol çerezden değil, güncel kullanıcı listesinden (rol değişince hemen geçerli)
     return v
@@ -110,16 +131,20 @@ def bot_istegi_mi(yol: str, yontem: str, anahtar: str | None) -> bool:
 
 
 def karar(yol: str, yontem: str, oturum: dict | None, bot_anahtari: str | None = None) -> tuple[int, str] | None:
-    """None: geçer. Aksi halde (durum kodu, neden)."""
+    """None: geçer. Aksi halde (durum kodu, neden). oturum["r"]: yonetici | izleyici | kurum | ciftci.
+    Okuma her oturuma açıktır; ne görüleceğini uçlar kapsama göre süzer. Yazma yöneticiye açıktır;
+    kurum ve çiftçi yalnızca KAPSAMLI_YAZMA uçlarına yazabilir, izleyici hiçbir yere."""
     if not acik_mi() or yol == "/" or yol.startswith(ACIK):
         return None
     if bot_istegi_mi(yol, yontem, bot_anahtari):
         return None
     if oturum is None:
         return 401, "giriş gerekli"
-    if yontem not in OKUMA_YONTEMLERI and oturum["r"] != "yonetici":
-        return 403, "bu işlem için yönetici yetkisi gerekli"
-    return None
+    if yontem in OKUMA_YONTEMLERI or oturum["r"] == "yonetici":
+        return None
+    if oturum["r"] in ("kurum", "ciftci") and any(d.fullmatch(yol) for d in KAPSAMLI_YAZMA):
+        return None
+    return 403, "bu işlem için yönetici yetkisi gerekli"
 
 
 if __name__ == "__main__":

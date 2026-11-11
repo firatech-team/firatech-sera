@@ -6,6 +6,8 @@ Bağlantı DATABASE_URL ortam değişkeninden okunur, ör.
 Tablolar
     kurumlar        kooperatif, belediye vb.
     ciftciler       çiftçi kaydı, Telegram sohbet kimliği, bot eşleştirme kodu
+    kullanicilar    web hesapları (yönetici, kurum, çiftçi) ve şifre özetleri
+    dogrulama_kodlari botun /web komutuyla verilen tek kullanımlık şifre kodları (özet)
     seralar         sera poligonu (alan) + merkez noktası (konum), ürün
     risk_kayitlari  her hesaplamada sera × olay başına skor, pencereler ve saatlik seri
     bildirimler     gönderilen uyarılar (aynı olay için tekrar yok; güven artınca güncelleme)
@@ -141,6 +143,39 @@ class Bildirim(Taban):
     kanal: Mapped[str] = mapped_column(String(20), default="telegram")
     durum: Mapped[str] = mapped_column(String(20))  # gonderildi | sohbet_yok | hata | kuru_calisma
     mesaj: Mapped[str] = mapped_column(Text)
+
+
+class Kullanici(Taban):
+    """Web hesabı. rol: yonetici (her şey) | kurum (kendi kurumunun çiftçileri) | ciftci (kendi seraları).
+    Giriş kimliği telefon (çiftçi) ya da e-posta (kurum, yönetici). Kurum hesabı yönetici onaylayınca açılır.
+    Çiftçi kaydı silinince (bot /sil, hesabım › sil) hesap da veritabanında zincirleme silinir."""
+    __tablename__ = "kullanicilar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ad: Mapped[str] = mapped_column(String(200))
+    telefon: Mapped[str | None] = mapped_column(String(20), unique=True)     # 5xxxxxxxxx (10 hane)
+    eposta: Mapped[str | None] = mapped_column(String(200), unique=True)     # küçük harf
+    sifre_ozet: Mapped[str] = mapped_column(String(200))
+    rol: Mapped[str] = mapped_column(String(20))
+    kurum_id: Mapped[int | None] = mapped_column(ForeignKey("kurumlar.id", ondelete="CASCADE"))
+    ciftci_id: Mapped[int | None] = mapped_column(ForeignKey("ciftciler.id", ondelete="CASCADE"), unique=True)
+    onayli: Mapped[bool] = mapped_column(Boolean, default=True)
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
+    son_giris: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kurum: Mapped[Kurum | None] = relationship()
+    ciftci: Mapped[Ciftci | None] = relationship()
+
+
+class DogrulamaKodu(Taban):
+    """Botun /web komutuyla verilen tek kullanımlık kod: çiftçi sitede şifre oluşturur ya da yeniler.
+    Kodun kendisi saklanmaz, özeti saklanır."""
+    __tablename__ = "dogrulama_kodlari"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ciftci_id: Mapped[int] = mapped_column(ForeignKey("ciftciler.id", ondelete="CASCADE"), index=True)
+    kod_ozet: Mapped[str] = mapped_column(String(64), index=True)
+    son_gecerlilik: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    deneme: Mapped[int] = mapped_column(Integer, default=0)
+    kullanildi: Mapped[bool] = mapped_column(Boolean, default=False)
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
 
 
 def veritabani_adresi() -> str | None:

@@ -8,11 +8,11 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, text
 
-from . import bildirim, canli, db, gunluk, hesaplama, sensor, zamanlayici
+from . import bildirim, canli, db, gunluk, hesap, hesaplama, sensor, zamanlayici
 from .model import cikarim, duzeltme
 from .ayar import AYAR, URUN_ADLARI, urun_tablosu
 
@@ -43,9 +43,12 @@ SON_RISK_SQL = text("""
 """)
 
 
-def _son_riskler(s) -> dict[int, dict[str, dict]]:
+def _son_riskler(s, kapsam: set[int] | None = None) -> dict[int, dict[str, dict]]:
+    """kapsam: görülebilecek sera kimlikleri (None = hepsi)."""
     sonuc: dict[int, dict[str, dict]] = {}
     for r in s.execute(SON_RISK_SQL).mappings():
+        if kapsam is not None and r["sera_id"] not in kapsam:
+            continue
         pencereler = r["pencereler"] or []
         sonuc.setdefault(r["sera_id"], {})[r["olay"]] = {
             "skor": r["en_yuksek_skor"], "seviye": r["seviye"],
@@ -64,16 +67,18 @@ SON_OKUMA_SQL = text("""
 """)
 
 
-def _son_okumalar(s) -> dict[int, dict]:
+def _son_okumalar(s, kapsam: set[int] | None = None) -> dict[int, dict]:
     sonuc = {}
     for r in s.execute(SON_OKUMA_SQL).mappings():
+        if kapsam is not None and r["sera_id"] not in kapsam:
+            continue
         o = db.SensorOkuma(**{k: r[k] for k in ("id", "sera_id", "cihaz_id", "zaman", "ic_sicaklik_c", "ic_nem_yuzde",
                                                   "toprak_nemi_yuzde", "dis_sicaklik_c", "isitici_acik", "pompa_acik", "kaynak")})
         sonuc[r["sera_id"]] = sensor.okuma_sozlugu(o)
     return sonuc
 
 
-def _sera_satirlari(s, ciftci_id: int | None = None):
+def _sera_satirlari(s, ciftci_id: int | None = None, kapsam: set[int] | None = None):
     q = (select(db.Sera.id, db.Sera.ad, db.Sera.urun, db.Sera.ilce, db.Sera.temsili,
                 db.Ciftci.id, db.Ciftci.ad,
                 func.ST_AsGeoJSON(func.coalesce(
@@ -82,6 +87,8 @@ def _sera_satirlari(s, ciftci_id: int | None = None):
          .join(db.Ciftci, db.Sera.ciftci_id == db.Ciftci.id).order_by(db.Sera.id))
     if ciftci_id is not None:
         q = q.where(db.Sera.ciftci_id == ciftci_id)
+    if kapsam is not None:
+        q = q.where(db.Sera.id.in_(kapsam))
     return s.execute(q).all()
 
 
@@ -146,17 +153,23 @@ def veri_guncelle(arka: BackgroundTasks, sadece_veri: bool = False):
 
 
 @router.get("/ozet")
-def ozet():
-    """Panel üst bilgisi: seviye sayıları, son hesaplama, bildirim modu, son bildirimler."""
+def ozet(istek: Request):
+    """Panel üst bilgisi: seviye sayıları, son hesaplama, bildirim modu, son bildirimler (kullanıcının kapsamında)."""
+    o = hesap.istek_oturumu(istek)
     with db.oturum() as s:
-        riskler = _son_riskler(s)
-        sera_sayisi = s.scalar(select(func.count(db.Sera.id)))
-        sensorler = _son_okumalar(s)
-        ciftci_sayisi = s.scalar(select(func.count(db.Ciftci.id)))
-        son_bildirimler = s.execute(
-            select(db.Bildirim.gonderim_zamani, db.Bildirim.olay, db.Bildirim.durum, db.Bildirim.mesaj, db.Sera.ad)
-            .join(db.Sera, db.Bildirim.sera_id == db.Sera.id)
-            .order_by(db.Bildirim.id.desc()).limit(8)).all()
+        kapsam = hesap.sera_kapsami(s, o)
+        ciftciler = hesap.ciftci_kapsami(s, o)
+        riskler = _son_riskler(s, kapsam)
+        sensorler = _son_okumalar(s, kapsam)
+        sq, cq = select(func.count(db.Sera.id)), select(func.count(db.Ciftci.id))
+        bq = (select(db.Bildirim.gonderim_zamani, db.Bildirim.olay, db.Bildirim.durum, db.Bildirim.mesaj, db.Sera.ad,
+                     db.Sera.id, db.Bildirim.kademe)
+              .join(db.Sera, db.Bildirim.sera_id == db.Sera.id).order_by(db.Bildirim.id.desc()).limit(8))
+        if kapsam is not None:
+            sq, bq = sq.where(db.Sera.id.in_(kapsam)), bq.where(db.Sera.id.in_(kapsam))
+            cq = cq.where(db.Ciftci.id.in_(ciftciler))
+        sera_sayisi, ciftci_sayisi = s.scalar(sq), s.scalar(cq)
+        son_bildirimler = s.execute(bq).all()
     sayim = {o: {"yüksek": 0, "orta": 0, "düşük": 0} for o in ("don", "sicak")}
     zamanlar, senaryolar, kaynaklar, temsili, dinamik, model = [], set(), set(), False, False, False
     for olaylar in riskler.values():
@@ -182,20 +195,22 @@ def ozet():
         "simulasyon": any(o["kaynak"] == "simulasyon" for o in sensorler.values()),
         "bildirim_modu": "gercek" if bildirim.token() else "kuru_calisma",
         "son_bildirimler": [
-            {"zaman": _yerel(z), "olay": o, "durum": d, "mesaj": m, "sera": a}
-            for z, o, d, m, a in son_bildirimler
+            {"zaman": _yerel(z), "olay": ol, "durum": d, "mesaj": m, "sera": a, "sera_id": sid, "kademe": kd}
+            for z, ol, d, m, a, sid, kd in son_bildirimler
         ],
     }
 
 
 # ------------------------------------------------------------------ harita
 @router.get("/risk-map")
-def risk_haritasi(olay: Literal["hepsi", "don", "sicak"] = "hepsi"):
-    """GeoJSON FeatureCollection: her sera poligonu + son risk skoru ve seviyesi."""
+def risk_haritasi(istek: Request, olay: Literal["hepsi", "don", "sicak"] = "hepsi"):
+    """GeoJSON FeatureCollection: her sera poligonu + son risk skoru ve seviyesi (kullanıcının kapsamında)."""
+    o = hesap.istek_oturumu(istek)
     with db.oturum() as s:
-        riskler = _son_riskler(s)
-        satirlar = _sera_satirlari(s)
-        sensorler = _son_okumalar(s)
+        kapsam = hesap.sera_kapsami(s, o)
+        riskler = _son_riskler(s, kapsam)
+        satirlar = _sera_satirlari(s, kapsam=kapsam)
+        sensorler = _son_okumalar(s, kapsam)
     ozellikler = []
     for sid, ad, urun, ilce, temsili, cid, cad, geojson, enlem, boylam in satirlar:
         r = riskler.get(sid, {})
@@ -226,11 +241,15 @@ ZAMAN_SQL = text("""
 
 
 @router.get("/zaman-cizelgesi")
-def zaman_cizelgesi(esik: float = Query(0.6, ge=0, le=1)):
+def zaman_cizelgesi(istek: Request, esik: float = Query(0.6, ge=0, le=1)):
     """Bölge zaman çizelgesi: her saat için skoru `esik` üstündeki sera sayısı ve en yüksek skor (don / sıcak)."""
     saatler: dict[str, dict] = {}
+    o = hesap.istek_oturumu(istek)
     with db.oturum() as s:
+        kapsam = hesap.sera_kapsami(s, o)
         for r in s.execute(ZAMAN_SQL).mappings():
+            if kapsam is not None and r["sera_id"] not in kapsam:
+                continue
             for h in r["saatlik"] or []:
                 k = saatler.setdefault(h["saat"], {"saat": h["saat"], "don": 0, "sicak": 0,
                                                    "don_en_yuksek": 0.0, "sicak_en_yuksek": 0.0})
@@ -242,25 +261,28 @@ def zaman_cizelgesi(esik: float = Query(0.6, ge=0, le=1)):
 
 
 @router.get("/seralar/yakin")
-def yakin_seralar(enlem: float, boylam: float, km: float = Query(2.0, gt=0, le=50)):
-    """PostGIS ST_DWithin: verilen noktaya km yarıçapındaki seralar (ör. sensör kalibrasyonu için)."""
+def yakin_seralar(istek: Request, enlem: float, boylam: float, km: float = Query(2.0, gt=0, le=50)):
+    """PostGIS ST_DWithin: verilen noktaya km yarıçapındaki seralar (ör. sensör kalibrasyonu için; kapsamda)."""
     nokta = func.ST_SetSRID(func.ST_MakePoint(boylam, enlem), 4326)
+    o = hesap.istek_oturumu(istek)
     with db.oturum() as s:
-        satirlar = s.execute(
-            select(db.Sera.id, db.Sera.ad, db.Sera.urun,
-                   func.ST_Distance(func.geography(db.Sera.konum), func.geography(nokta)))
-            .where(func.ST_DWithin(func.geography(db.Sera.konum), func.geography(nokta), km * 1000))
-            .order_by(text("4"))).all()
+        kapsam = hesap.sera_kapsami(s, o)
+        q = (select(db.Sera.id, db.Sera.ad, db.Sera.urun,
+                    func.ST_Distance(func.geography(db.Sera.konum), func.geography(nokta)))
+             .where(func.ST_DWithin(func.geography(db.Sera.konum), func.geography(nokta), km * 1000))
+             .order_by(text("4")))
+        if kapsam is not None:
+            q = q.where(db.Sera.id.in_(kapsam))
+        satirlar = s.execute(q).all()
     return [{"id": i, "ad": a, "urun": u, "mesafe_m": round(m)} for i, a, u, m in satirlar]
 
 
 @router.get("/seralar/{sera_id}/risk")
-def sera_riski(sera_id: int):
+def sera_riski(sera_id: int, istek: Request):
     """Seranın son don ve sıcak değerlendirmesi, saatlik sıcaklık ve skor serisi (grafik için)."""
+    o = hesap.istek_oturumu(istek)
     with db.oturum() as s:
-        sera = s.get(db.Sera, sera_id)
-        if not sera:
-            raise HTTPException(404, "Sera bulunamadı")
+        sera = hesap.sera_erisimi(s, o, sera_id)
         cevap = {"id": sera.id, "ad": sera.ad, "urun": sera.urun,
                  "urun_adi": URUN_ADLARI.get(sera.urun, sera.urun), "ilce": sera.ilce, "olaylar": {}}
         for olay in ("don", "sicak"):
@@ -278,12 +300,11 @@ def sera_riski(sera_id: int):
 
 # ------------------------------------------------------------------ sensör ve canlı hava
 @router.get("/seralar/{sera_id}/canli")
-def sera_canli(sera_id: int, saat: int = Query(48, ge=1, le=24 * 14)):
+def sera_canli(sera_id: int, istek: Request, saat: int = Query(48, ge=1, le=24 * 14)):
     """Şu an: canlı dış hava (Open-Meteo current) + son sensör okuması + son `saat` saatin okumaları + kalibrasyon."""
+    o = hesap.istek_oturumu(istek)
     with db.oturum() as s:
-        sera = s.get(db.Sera, sera_id)
-        if not sera:
-            raise HTTPException(404, "Sera bulunamadı")
+        hesap.sera_erisimi(s, o, sera_id)
         konum = sensor.sera_konumu(s, sera_id)
         seri = [sensor.okuma_sozlugu(o) for o in sensor.okumalar(s, sera_id, saat)]
         son = sensor.okuma_sozlugu(sensor.son_okuma(s, sera_id))
@@ -418,8 +439,14 @@ def _ilk_hesap(sera_idleri: list[int]) -> None:
 
 
 @router.post("/register-farmer", status_code=201)
-def ciftci_kaydet(k: CiftciKayit, arka: BackgroundTasks):
-    """Çiftçi ve seralarını kaydeder. Dönen kayit_kodu ile çiftçi Telegram'da /start KOD yazar."""
+def ciftci_kaydet(k: CiftciKayit, arka: BackgroundTasks, istek: Request):
+    """Çiftçi ve seralarını kaydeder. Dönen kayit_kodu ile çiftçi Telegram'da /start KOD yazar.
+    Kurum hesabı yalnızca kendi kurumuna kaydeder; çiftçi hesabı bu ucu kullanamaz (sera ekleme ucunu kullanır)."""
+    o = hesap.istek_oturumu(istek)
+    if o.rol == "ciftci":
+        raise HTTPException(403, "Çiftçi hesabı yeni çiftçi kaydedemez; seranızı \"sera ekle\" ile ekleyin")
+    if o.rol == "kurum":
+        k.kurum_id = o.kurum_id
     with db.oturum() as s:
         if k.kurum_id is not None and not s.get(db.Kurum, k.kurum_id):
             raise HTTPException(404, "Kurum bulunamadı")
@@ -434,16 +461,57 @@ def ciftci_kaydet(k: CiftciKayit, arka: BackgroundTasks):
 
 
 @router.post("/ciftciler/{ciftci_id}/seralar", status_code=201)
-def sera_kaydet(ciftci_id: int, g: SeraGirdi, arka: BackgroundTasks):
+def sera_kaydet(ciftci_id: int, g: SeraGirdi, arka: BackgroundTasks, istek: Request):
+    o = hesap.istek_oturumu(istek)
     with db.oturum() as s:
-        c = s.get(db.Ciftci, ciftci_id)
-        if not c:
-            raise HTTPException(404, "Çiftçi bulunamadı")
+        c = hesap.ciftci_erisimi(s, o, ciftci_id)
         sera = _sera_ekle(s, c, g)
         s.flush()
         sera_id = sera.id
     arka.add_task(_ilk_hesap, [sera_id])
     return {"sera_id": sera_id}
+
+
+class SeraDuzenle(BaseModel):
+    ad: str | None = Field(None, min_length=1, max_length=200)
+    urun: str | None = None
+
+    @field_validator("urun")
+    @classmethod
+    def urun_gecerli(cls, v: str | None) -> str | None:
+        return None if v is None else SeraGirdi.urun_gecerli(v)
+
+
+@router.patch("/seralar/{sera_id}")
+def sera_duzenle(sera_id: int, g: SeraDuzenle, arka: BackgroundTasks, istek: Request):
+    """Site: seranın adını ya da ürününü değiştirir (kapsam içinde). Ürün değişirse risk hemen yeniden hesaplanır;
+    ad verilmemişse ve otomatik addıysa ("Biber serası") yeni ürüne göre yenilenir."""
+    o = hesap.istek_oturumu(istek)
+    with db.oturum() as s:
+        sera = hesap.sera_erisimi(s, o, sera_id)
+        urun_degisti = g.urun is not None and g.urun != sera.urun
+        if g.ad:
+            sera.ad = g.ad.strip()
+        elif urun_degisti and _otomatik_ad_mi(sera.ad, sera.urun):
+            sera.ad = _sera_adi({x.ad for x in sera.ciftci.seralar if x.id != sera.id}, g.urun)
+        if g.urun is not None:
+            sera.urun = g.urun
+        sonuc = {"id": sera.id, "ad": sera.ad, "urun": sera.urun}
+    if urun_degisti:
+        arka.add_task(_ilk_hesap, [sera_id])
+    return sonuc
+
+
+@router.delete("/seralar/{sera_id}")
+def sera_kaldir(sera_id: int, istek: Request):
+    """Site: sera ve bağlı veriler (riskler, uyarılar, cihaz eşlemesi, okumalar) ile günlükteki uyarı metinleri."""
+    o = hesap.istek_oturumu(istek)
+    with db.oturum() as s:
+        sera = hesap.sera_erisimi(s, o, sera_id)
+        ad = sera.ad
+        s.delete(sera)
+    gunluk.seralari_unut({sera_id})
+    return {"silindi": True, "ad": ad}
 
 
 class KurumGirdi(BaseModel):
@@ -489,6 +557,24 @@ def telegram_bagla(b: Baglama, x_bot_anahtari: str | None = Header(None)):
             raise HTTPException(404, "Kayıt kodu bulunamadı")
         c.telegram_chat_id = b.chat_id
         return {"ciftci_id": c.id, "ad": c.ad, "sera_sayisi": len(c.seralar)}
+
+
+class WebKodu(BaseModel):
+    chat_id: str
+
+
+@router.post("/telegram/web-kodu")
+def telegram_web_kodu(g: WebKodu, x_bot_anahtari: str | None = Header(None)):
+    """Bot /web: çiftçiye web sitesi için tek kullanımlık kod üretir ve kodu doğrudan o sohbete gönderir.
+    Kod yanıtta dönmez; böylece sohbet kimliğini bilen biri kodu ele geçiremez."""
+    _bot_yetkisi(x_bot_anahtari)
+    hesap.sinir(f"webkodu:{g.chat_id}", adet=3)
+    with db.oturum() as s:
+        c = _sohbet_ciftcisi(s, g.chat_id)
+        hesap.hata_say(f"webkodu:{g.chat_id}")       # 15 dakikada en çok 3 kod
+        durum = hesap.kod_gonder(s, c)
+        web_hesabi = s.scalars(select(db.Kullanici).where(db.Kullanici.ciftci_id == c.id)).first() is not None
+    return {"durum": durum, "web_hesabi_var": web_hesabi}
 
 
 @router.get("/telegram/durum")

@@ -46,11 +46,13 @@ async def omur(_: FastAPI):
     if db.veritabani_adresi():
         from . import ornek_veri
         from . import zamanlayici as z
+        from . import hesap
         db.kur()
         if os.getenv("ORNEK_VERI", "1") != "0":
             eklenen = ornek_veri.yukle_bossa()
             if eklenen:
                 log.info("Örnek veri yüklendi: %s sera", eklenen)
+        hesap.ilk_kurulum()      # giriş zorunluysa: ilk yönetici ve demo hesapları
         if os.getenv("ZAMANLAYICI_AKTIF", "1") != "0":
             zamanlayici = z
             z.baslat()
@@ -228,8 +230,10 @@ def cihaz_durumu(cihaz_id: str | None = None, x_cihaz_anahtari: str | None = Hea
 
 
 @app.get("/mod")
-def mod_oku():
-    """Genel otomatik mod / elle kapatma durumu ve cihazların anlık ısıtıcı kararı (panel için)."""
+def mod_oku(istek: Request):
+    """Genel otomatik mod / elle kapatma durumu ve cihazların anlık ısıtıcı kararı (panel için; yönetici, izleyici)."""
+    from . import hesap
+    hesap.tum_okuma_gerekli(hesap.istek_oturumu(istek))
     return {"otomatik_mod": DURUM.otomatik_mod, "elle_kapatma": DURUM.elle_kapatma,
             "cihazlar": {c: {"otomatik_mod": d.otomatik_mod, "elle_kapatma": d.elle_kapatma,
                              "isitici_acik": d.isitici_acik,
@@ -257,15 +261,21 @@ def mod_degistir(m: Mod):
 
 
 @app.get("/gunluk")
-def gunluk_oku(adet: int = 20):
+def gunluk_oku(istek: Request, adet: int = 20):
+    """Çalıştırma günlüğü (uyarı metinleri içerir): yalnızca yönetici ve izleyici."""
+    from . import hesap
+    hesap.tum_okuma_gerekli(hesap.istek_oturumu(istek))
     return gunluk.son(adet)
 
 
 # --------------------------------------------------------------- giriş ve roller
 @app.middleware("http")
 async def yetki_kontrolu(istek: Request, sonraki):
-    oturum = yetki.cerez_coz(istek.cookies.get(yetki.CEREZ))
-    k = yetki.karar(istek.url.path, istek.method, oturum, istek.headers.get("x-bot-anahtari"))
+    from . import hesap
+    bot = yetki.bot_istegi_mi(istek.url.path, istek.method, istek.headers.get("x-bot-anahtari"))
+    oturum = hesap.BOT_OTURUMU if bot else hesap.oturum_coz(istek.cookies.get(yetki.CEREZ))
+    k = yetki.karar(istek.url.path, istek.method, oturum.sozluk() if oturum else None,
+                    istek.headers.get("x-bot-anahtari"))
     if k:
         kod, neden = k
         sayfa = istek.method == "GET" and not istek.url.path.startswith("/api/")
@@ -276,11 +286,6 @@ async def yetki_kontrolu(istek: Request, sonraki):
     return await sonraki(istek)
 
 
-class Giris(BaseModel):
-    kullanici: str
-    sifre: str
-
-
 @app.get("/giris", include_in_schema=False)
 def giris_sayfasi():
     if not yetki.acik_mi():
@@ -288,30 +293,9 @@ def giris_sayfasi():
     return FileResponse(FRONTEND / "giris.html")
 
 
-@app.post("/api/giris", tags=["giriş"])
-async def giris(g: Giris, yanit: Response):
-    rol = yetki.dogrula(g.kullanici, g.sifre)
-    if not rol:
-        import asyncio
-        await asyncio.sleep(0.6)          # kaba kuvvet denemelerini yavaşlat
-        raise HTTPException(401, "Kullanıcı adı ya da şifre hatalı")
-    yanit.set_cookie(yetki.CEREZ, yetki.cerez_uret(g.kullanici, rol), max_age=yetki.SURE_SN, httponly=True,
-                     samesite="lax", secure=os.getenv("OTURUM_GUVENLI") == "1")
-    gunluk.yaz("giris", {"kullanici": g.kullanici, "rol": rol})
-    return {"kullanici": g.kullanici, "rol": rol}
+from .hesap import router as hesap_router  # noqa: E402
 
-
-@app.post("/api/cikis", tags=["giriş"])
-def cikis(yanit: Response):
-    yanit.delete_cookie(yetki.CEREZ)
-    return {"tamam": True}
-
-
-@app.get("/api/ben", tags=["giriş"])
-def ben(istek: Request):
-    o = yetki.cerez_coz(istek.cookies.get(yetki.CEREZ))
-    return {"giris_gerekli": yetki.acik_mi(), "kullanici": o["k"] if o else None,
-            "rol": (o["r"] if o else None) if yetki.acik_mi() else "yonetici"}
+app.include_router(hesap_router)
 
 
 # --------------------------------------------------------------- kurum paneli ve REST API
