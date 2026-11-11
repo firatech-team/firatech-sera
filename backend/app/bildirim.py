@@ -41,6 +41,14 @@ def gun_tarih(x) -> str:
     return f"{GUNLER[d.weekday()]} {d:%d.%m}"
 
 
+def aralik(bas, bit) -> str:
+    """'Salı 17.11 02:00–10:00' ya da gün değişiyorsa 'Çarşamba 11.11 21:00 – Perşembe 12.11 10:00'."""
+    bas, bit = _dt(bas), _dt(bit)
+    if bas.date() == bit.date():
+        return f"{gun_tarih(bas)} {bas:%H:%M}–{bit:%H:%M}"
+    return f"{gun_tarih(bas)} {bas:%H:%M} – {gun_tarih(bit)} {bit:%H:%M}"
+
+
 def gun_saat(x) -> str:
     d = _dt(x)
     return f"{gun_tarih(d)} {d:%H:%M}"
@@ -57,7 +65,7 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
     if senaryo:
         satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
     satirlar.append(
-        f"⚠️ {gun_tarih(bas)} {bas:%H:%M}–{bit:%H:%M} arası {bulunma_eki(sera['ilce'])} {urun} "
+        f"⚠️ {aralik(bas, bit)} arası {bulunma_eki(sera['ilce'])} {urun} "
         f"seranızda ({sera['ad']}) {olay_adi} riski {pencere['seviye']} "
         f"(risk skoru {pencere['skor']:.2f})."
     )

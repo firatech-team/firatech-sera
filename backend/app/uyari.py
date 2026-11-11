@@ -74,7 +74,9 @@ def sera_istemi(ilce: str, urun_adi: str, olay: str, p: dict, sera_ici: bool, ha
     bas = datetime.fromisoformat(p["baslangic"])
     return ISTEM_SERA.format(
         ornek=p["uc_deger_c"], olay="don" if olay == "don" else "aşırı sıcak", ilce=ilce, urun=urun_adi,
-        gun=f"{GUNLER[bas.weekday()]} {bas:%d.%m}", bas=p["baslangic"][11:16], bit=p["bitis"][11:16],
+        gun=f"{GUNLER[bas.weekday()]} {bas:%d.%m}", bas=p["baslangic"][11:16],
+        bit=(p["bitis"][11:16] if p["bitis"][:10] == p["baslangic"][:10]
+             else f"{GUNLER[datetime.fromisoformat(p['bitis']).weekday()]} {datetime.fromisoformat(p['bitis']):%d.%m} {p['bitis'][11:16]}"),
         uc_ad="en düşük" if olay == "don" else "en yüksek", yer="sera içi" if sera_ici else "dış",
         uc=p["uc_deger_c"], uc_saat=p["uc_saat"][11:16], guven=p["guven"], onlem=ONLEM[olay],
         hazirlik_kurali="hazırlığa hemen başlaması gerektiğini" if hazirlik_gecti else "en geç hangi saatte hazırlanması gerektiğini",

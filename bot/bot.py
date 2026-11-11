@@ -58,6 +58,17 @@ OLAY = {"don": "❄️ Don", "sicak": "☀️ Aşırı sıcak"}
 SEVIYE_ISARETI = {"yüksek": "🔴", "orta": "🟠", "düşük": "🟢"}
 URUNLER = {"domates": "🍅 Domates", "biber": "🌶️ Biber", "salatalik": "🥒 Salatalık"}
 
+GUNLER = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+
+
+def _aralik(bas: str, bit: str) -> str:
+    """'Per 12.11 00:00–07:00' ya da gün değişiyorsa 'Çar 11.11 21:00 – Per 12.11 10:00'."""
+    from datetime import datetime
+    b, s = datetime.fromisoformat(bas), datetime.fromisoformat(bit)
+    gun = lambda d: f"{GUNLER[d.weekday()]} {d:%d.%m}"
+    return f"{gun(b)} {b:%H:%M}–{s:%H:%M}" if b.date() == s.date() else f"{gun(b)} {b:%H:%M} – {gun(s)} {s:%H:%M}"
+
+
 YARDIM = (
     "Fıratech sera erken uyarı botu\n\n"
     "/kayit — kaydolun (ad, ürün, sera konumu)\n"
@@ -120,7 +131,7 @@ def durum_metni(veri: dict) -> str:
                 satirlar.append(f"  {OLAY[o]}: henüz hesaplanmadı")
                 continue
             p = r.get("ilk_pencere")
-            aralik = f" · {p['baslangic'][8:10]}.{p['baslangic'][5:7]} {p['baslangic'][11:16]}–{p['bitis'][11:16]}" if p else ""
+            aralik = f" · {_aralik(p['baslangic'], p['bitis'])}" if p else ""
             satirlar.append(f"  {OLAY[o]}: {SEVIYE_ISARETI.get(r['seviye'], '')} {r['seviye']} ({r['skor']:.2f}){aralik}")
     return "\n".join(satirlar)
 
