@@ -125,3 +125,14 @@ def test_onlem_en_kisa_sure_ayarlanabilir():
     assert a.onlem_en_kisa_sure_saat == 2
     assert [p["kademe"] for p in skor.olay_degerlendir(SAATLER, tek_saat, 2.0, "don", a)["pencereler"]] == ["takip"]
     assert risk.EN_KISA_SURE == 1
+
+
+def test_sicak_takip_notunda_yukselmiyor_yazar():
+    from datetime import datetime, timedelta
+    from app import bildirim
+    t = datetime(2026, 7, 15, 13)
+    p = {"baslangic": t.isoformat(), "bitis": (t + timedelta(hours=3)).isoformat(), "seviye": "düşük", "skor": 0.3,
+         "uc_deger_c": 34.2, "uc_saat": (t + timedelta(hours=1)).isoformat(), "model_sayisi": 1, "guven": "düşük",
+         "hazirlik_saati": (t - timedelta(hours=2)).isoformat(), "kademe": "takip"}
+    m = bildirim.mesaj_olustur({"ad": "Sera 1", "urun": "domates", "ilce": "Kumluca"}, "sicak", p)
+    assert "yükselmiyor" in m and "düşmüyor" not in m

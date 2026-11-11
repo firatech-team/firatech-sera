@@ -242,6 +242,13 @@ def komutlari_tanit() -> None:
         ])
     except Exception as e:
         log.warning("komutlar tanıtılamadı: %s", e)
+    try:   # "Başlat"a basmadan önce görünen tanıtım ve profil satırı
+        tg("setMyDescription", description=(
+            "Fıratech sera erken uyarı: seranızın konumu ve ürününe göre zirai don ve aşırı sıcak riskini "
+            "saatler önceden haber verir. Başlat'a basın, /kayit ile ad, ürün ve sera konumunu gönderin."))
+        tg("setMyShortDescription", short_description="Sera don ve aşırı sıcak erken uyarısı (Kumluca pilot)")
+    except Exception as e:
+        log.warning("bot tanıtımı yazılamadı: %s", e)
 
 
 def calis() -> None:
