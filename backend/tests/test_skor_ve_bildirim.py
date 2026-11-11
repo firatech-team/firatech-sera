@@ -168,8 +168,11 @@ def test_pilot_bolge_disindaki_serada_yer_adi_konumdan(monkeypatch):
 
 def test_nominatim_adresinden_kisa_yer_adi():
     from app import yer_adi
+    # Nominatim'in gerçek yanıtları (38.69, 39.17 ve 36.36, 30.29)
+    assert yer_adi.adres_adi({"city": "Elâzığ Merkez", "city_district": "Çaydaçıra Mahallesi",
+                              "province": "Elazığ"}) == "Elazığ"
+    assert yer_adi.adres_adi({"town": "Kumluca", "province": "Antalya"}) == "Kumluca"
     assert yer_adi.adres_adi({"county": "Merkez", "province": "Elazığ"}) == "Elazığ"
-    assert yer_adi.adres_adi({"county": "Kumluca", "province": "Antalya"}) == "Kumluca"
     assert yer_adi.adres_adi({"town": "Kovancılar", "province": "Elazığ İli"}) == "Kovancılar"
     assert yer_adi.adres_adi({"state": "Elazığ"}) == "Elazığ"
     assert yer_adi.adres_adi({}) is None

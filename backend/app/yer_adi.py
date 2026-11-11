@@ -17,7 +17,7 @@ from .veri import VERI_DIZINI
 log = logging.getLogger("firatech.yer_adi")
 ADRES = "https://nominatim.openstreetmap.org/reverse"
 BASLIK = {"User-Agent": "firatech-sera/1.0 (+https://github.com/firatech-team/firatech-sera)"}
-ONBELLEK = VERI_DIZINI / "yer_adlari.json"
+ONBELLEK = VERI_DIZINI / "yer_adlari_v2.json"   # v2: mahalle adı yerine ilçe/il (v1 yanlış seviyedeydi)
 _bellek: dict[str, str | None] | None = None
 
 
@@ -36,15 +36,17 @@ def _oku() -> dict:
 
 
 def adres_adi(adres: dict) -> str | None:
-    """Nominatim adresinden kısa yer adı: ilçe merkez değilse ilçe ("Kumluca"), merkezse il ("Elazığ")."""
-    il = adres.get("province") or adres.get("state") or adres.get("city")
-    ilce = adres.get("county") or adres.get("town") or adres.get("city_district")
+    """Nominatim adresinden kısa yer adı. Türkiye'de il 'province', ilçe 'county' / 'town' / 'city'
+    ("Kumluca", "Elâzığ Merkez"), mahalle 'city_district' / 'suburb' (kullanılmaz).
+    İlçe merkez değilse ilçe adı ("Kumluca"), merkez ise il adı ("Elazığ")."""
+    il = adres.get("province") or adres.get("state")
+    ilce = adres.get("county") or adres.get("town") or adres.get("city")
     for ek in (" İlçesi", " ilçesi", " İli", " ili"):
         il = il[: -len(ek)] if il and il.endswith(ek) else il
         ilce = ilce[: -len(ek)] if ilce and ilce.endswith(ek) else ilce
-    if ilce and "merkez" not in ilce.lower() and ilce != il:
+    if ilce and "merkez" not in ilce.lower() and "mahalle" not in ilce.lower() and ilce != il:
         return ilce
-    return il or ilce
+    return il or (ilce if ilce and "mahalle" not in ilce.lower() else None)
 
 
 def bul(enlem: float, boylam: float) -> str | None:
