@@ -11,8 +11,8 @@ function Yaz($m) { $s = "[{0}] {1}" -f (Get-Date -Format "HH:mm:ss"), $m; Write-
 Set-Location $Kok
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-Yaz "1/3 servis ayakta mı"
-& docker compose up -d 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
+Yaz "1/3 servis güncel kodla ayağa kaldırılıyor"
+& docker compose up -d --build 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 Yaz "2/3 test dosyaları container'a kopyalanıyor"
 & docker compose cp "backtest/." "backend:/tmp/backtest" 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 Yaz "3/3 ayarlar taranıyor (ilk seferde veri indirilir, birkaç dakika sürer)"

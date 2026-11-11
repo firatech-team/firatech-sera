@@ -11,8 +11,8 @@ Set-Location $Kok
 # Türkçe karakterler bozulmasın: docker'a giden ve gelen metin UTF-8
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-Yaz "1/2 servis ayakta mı"
-& docker compose up -d 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
+Yaz "1/2 servis güncel kodla ayağa kaldırılıyor"
+& docker compose up -d --build 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 Yaz "2/2 Antalya istasyonu (WMO 17300) ile 3 kış test ediliyor (birkaç dakika sürer)"
 $Rapor = Join-Path $Kok "backtest\sonuc_antalya_istasyon.md"
 # stderr'i log dosyasına doğrudan (2>>) yönlendirmek Windows PowerShell 5.1'de UTF-16 yazıp log'u bozuyordu.
