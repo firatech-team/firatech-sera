@@ -211,6 +211,24 @@ def _ip(istek: Request) -> str:
     return istek.client.host if istek.client else "?"
 
 
+def _kimlik_anahtari(kimlik: str) -> str:
+    return telefon_normal(kimlik) or eposta_normal(kimlik) or (kimlik or "").strip().lower()[:200]
+
+
+def sinirlar(tur: str, istek: Request, kimlik: str, adet: int = 10, genel: int = 100) -> list[str]:
+    """Deneme sınırı anahtarları: IP + kimlik başına `adet`, tür başına toplam `genel` (15 dakikada).
+    Docker'da bütün istemciler aynı IP'den görünebilir; yalnızca IP'ye bağlı sınır herkesi birden kilitlerdi."""
+    a = [f"{tur}:{_ip(istek)}:{_kimlik_anahtari(kimlik)}", f"{tur}:genel"]
+    sinir(a[0], adet)
+    sinir(a[1], genel)
+    return a
+
+
+def hatalari_say(anahtarlar: list[str]) -> None:
+    for a in anahtarlar:
+        hata_say(a)
+
+
 # ------------------------------------------------------------------ Telegram kodu
 def _kod_ozet(kod: str) -> str:
     return hmac.new(yetki._anahtar(), f"web-kodu:{kod}".encode(), hashlib.sha256).hexdigest()
@@ -369,8 +387,7 @@ async def giris(g: GirisGirdi, istek: Request, yanit: Response):
     """kullanici: telefon, e-posta ya da PANEL_KULLANICILAR adı."""
     import asyncio
     from . import gunluk
-    anahtar = f"giris:{_ip(istek)}"
-    sinir(anahtar)
+    anahtarlar = sinirlar("giris", istek, g.kullanici, genel=300)
     rol = yetki.dogrula(g.kullanici, g.sifre)
     if rol:
         yanit.set_cookie(yetki.CEREZ, yetki.cerez_uret(g.kullanici, rol), max_age=yetki.SURE_SN, httponly=True,
@@ -388,7 +405,7 @@ async def giris(g: GirisGirdi, istek: Request, yanit: Response):
                 gunluk.yaz("giris", {"kullanici_id": k.id, "rol": k.rol})
                 return {"kullanici": telefon_goster(k.telefon) or k.eposta, "ad": k.ad, "rol": k.rol,
                         "yonlendir": _yonlendir(k.rol)}
-    hata_say(anahtar)
+    hatalari_say(anahtarlar)
     await asyncio.sleep(0.6)                 # kaba kuvvet denemelerini yavaşlat
     raise HTTPException(401, "Telefon/e-posta ya da şifre hatalı")
 
@@ -441,11 +458,10 @@ def kayit(g: KayitGirdi, istek: Request, yanit: Response):
             if s.scalars(select(db.Kullanici).where(db.Kullanici.telefon == tel)).first():
                 raise HTTPException(409, "Bu telefonla zaten bir hesap var. Giriş yapın ya da şifrenizi yenileyin.")
             if g.kayit_kodu:
-                anahtar = f"kayitkodu:{_ip(istek)}"
-                sinir(anahtar)
+                anahtarlar = sinirlar("kayitkodu", istek, tel)
                 c = s.scalars(select(db.Ciftci).where(db.Ciftci.kayit_kodu == g.kayit_kodu.strip().upper())).first()
                 if not c or s.scalars(select(db.Kullanici).where(db.Kullanici.ciftci_id == c.id)).first():
-                    hata_say(anahtar)
+                    hatalari_say(anahtarlar)
                     raise HTTPException(404, "Kayıt kodu geçersiz ya da bu kodla zaten hesap açılmış")
                 c.telefon = c.telefon or tel
             else:
@@ -482,8 +498,7 @@ def kod_iste(g: KodIste, istek: Request):
     """Şifremi unuttum: telefonu kayıtlı ve Telegram'ı bağlı çiftçiye kod gönderir. Yanıt her durumda aynıdır
     (hangi numaranın kayıtlı olduğu anlaşılmasın)."""
     _db_gerekli()
-    sinir(f"kodiste:{_ip(istek)}", adet=5)
-    hata_say(f"kodiste:{_ip(istek)}")           # her istek sayılır: 15 dakikada en çok 5
+    hatalari_say(sinirlar("kodiste", istek, g.telefon, adet=3, genel=60))   # her istek sayılır
     tel = telefon_normal(g.telefon)
     if tel:
         with db.oturum() as s:
@@ -506,8 +521,7 @@ class TelegramSifre(BaseModel):
 def telegram_sifre(g: TelegramSifre, istek: Request, yanit: Response):
     """Telegram'a gelen kodla web hesabı açar (yoksa) ya da şifreyi yeniler; oturum başlar."""
     _db_gerekli()
-    anahtar = f"kod:{_ip(istek)}"
-    sinir(anahtar)
+    anahtarlar = sinirlar("kod", istek, g.telefon)
     _sifre_kontrol(g.sifre)
     tel = telefon_normal(g.telefon)
     if not tel:
@@ -515,7 +529,7 @@ def telegram_sifre(g: TelegramSifre, istek: Request, yanit: Response):
     with db.oturum() as s:
         c = kod_kullan(s, g.kod)
         if not c:
-            hata_say(anahtar)
+            hatalari_say(anahtarlar)
             raise HTTPException(400, "Kod hatalı ya da süresi dolmuş. Bota /web yazarak yeni kod alın.")
         k = s.scalars(select(db.Kullanici).where(db.Kullanici.ciftci_id == c.id)).first()
         baska = s.scalars(select(db.Kullanici).where(db.Kullanici.telefon == tel)).first()

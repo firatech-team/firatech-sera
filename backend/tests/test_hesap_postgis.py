@@ -84,7 +84,9 @@ def test_giris_zorunlu_ve_hatali_giris_siniri(istemci):
     assert istemci.get("/panel/").status_code == 307
     for _ in range(10):
         assert gir(istemci, "0532 000 00 00", "yanlis-sifre").status_code == 401
-    assert gir(istemci, "yonetici@firatech.local", "yonetici-sifre").status_code == 429   # 15 dk kilit
+    assert gir(istemci, "532 000 00 00", "yanlis-sifre").status_code == 429        # aynı numara: 15 dk kilit
+    # Docker'da herkes aynı IP'den görünür: başka bir hesabın girişi kilitlenmez
+    assert gir(istemci, "yonetici@firatech.local", "yonetici-sifre").status_code == 200
 
 
 def test_ciftci_kaydi_kendi_verisi_ve_yetki_sinirlari(istemci):
