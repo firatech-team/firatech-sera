@@ -66,7 +66,7 @@ const api = async (yol, secenek) => {
   return r.json();
 };
 const saat = (iso) => iso ? iso.slice(11, 16) : "";
-const gunSaat = (iso) => { const d = new Date(iso); return `${GUN[d.getDay()]} ${saat(iso)}`; };
+const gunSaat = (iso) => { const d = new Date(iso); return `${GUN[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")} ${saat(iso)}`; };
 const skorYazi = (s) => (s ?? 0).toFixed(2);
 const kacis = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 

@@ -35,9 +35,15 @@ def bulunma_eki(ad: str) -> str:
     return f"{ad}'{'t' if sert else 'd'}{'a' if kalin else 'e'}ki"
 
 
+def gun_tarih(x) -> str:
+    """'Salı 17.11': gün adı tek başına bir hafta sonrasıyla karışıyor (7 günlük tahmin), tarih eklenir."""
+    d = _dt(x)
+    return f"{GUNLER[d.weekday()]} {d:%d.%m}"
+
+
 def gun_saat(x) -> str:
     d = _dt(x)
-    return f"{GUNLER[d.weekday()]} {d:%H:%M}"
+    return f"{gun_tarih(d)} {d:%H:%M}"
 
 
 def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False,
@@ -51,7 +57,7 @@ def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = Fal
     if senaryo:
         satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
     satirlar.append(
-        f"⚠️ {GUNLER[bas.weekday()]} {bas:%H:%M}–{bit:%H:%M} arası {bulunma_eki(sera['ilce'])} {urun} "
+        f"⚠️ {gun_tarih(bas)} {bas:%H:%M}–{bit:%H:%M} arası {bulunma_eki(sera['ilce'])} {urun} "
         f"seranızda ({sera['ad']}) {olay_adi} riski {pencere['seviye']} "
         f"(risk skoru {pencere['skor']:.2f})."
     )
