@@ -96,6 +96,7 @@ def durum_metni(veri: dict) -> str:
                 continue
             p = r.get("ilk_pencere")
             aralik = f" · {p['baslangic'][8:10]}.{p['baslangic'][5:7]} {p['baslangic'][11:16]}–{p['bitis'][11:16]}" if p else ""
+            aralik += {"onlem": " · önlem alın", "takip": " · takip edin"}.get((p or {}).get("kademe"), "")
             satirlar.append(f"  {OLAY[o]}: {SEVIYE_ISARETI.get(r['seviye'], '')} {r['seviye']} ({r['skor']:.2f}){aralik}")
     return "\n".join(satirlar)
 

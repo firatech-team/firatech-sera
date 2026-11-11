@@ -103,23 +103,54 @@ def test_cihaz_anahtari_durum_ucunda_da_istenir(istemci, monkeypatch):
     assert istemci.get("/cihaz/durum?cihaz_id=x", headers={"X-Cihaz-Anahtari": "k1"}).status_code == 200
 
 
-def test_eski_bildirim_tablosu_gocu(istemci):
-    """Eski sürümün tablosu (tek_bildirim kısıtı, yeni sütunlar yok) kur() ile yeni şemaya geçer."""
+def _kisitlar_sutunlar():
     from sqlalchemy import text
 
     from app import db
-    with db.motor().begin() as b:
-        b.execute(text("ALTER TABLE bildirimler DROP CONSTRAINT IF EXISTS tek_bildirim_v2"))
-        b.execute(text("ALTER TABLE bildirimler DROP COLUMN pencere_bitis, DROP COLUMN guven, DROP COLUMN senaryo"))
-        b.execute(text("ALTER TABLE bildirimler ADD CONSTRAINT tek_bildirim UNIQUE (sera_id, olay, pencere_baslangic)"))
-    db.kur()
-    db.kur()   # iki kez çalışması sorun çıkarmaz
     with db.motor().begin() as b:
         kisitlar = {r[0] for r in b.execute(text(
             "SELECT conname FROM pg_constraint WHERE conrelid = 'bildirimler'::regclass AND contype = 'u'"))}
         sutunlar = {r[0] for r in b.execute(text(
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'bildirimler'"))}
-    assert kisitlar == {"tek_bildirim_v2"} and {"pencere_bitis", "guven", "senaryo"} <= sutunlar
+    return kisitlar, sutunlar
+
+
+def test_eski_bildirim_tablosu_gocu(istemci):
+    """En eski sürümün tablosu (tek_bildirim kısıtı, yeni sütunlar yok) kur() ile yeni şemaya geçer."""
+    from sqlalchemy import text
+
+    from app import db
+    with db.motor().begin() as b:
+        b.execute(text("ALTER TABLE bildirimler DROP CONSTRAINT IF EXISTS tek_bildirim_v3"))
+        b.execute(text("ALTER TABLE bildirimler DROP COLUMN pencere_bitis, DROP COLUMN guven, DROP COLUMN senaryo, "
+                       "DROP COLUMN kademe"))
+        b.execute(text("ALTER TABLE bildirimler ADD CONSTRAINT tek_bildirim UNIQUE (sera_id, olay, pencere_baslangic)"))
+    db.kur()
+    db.kur()   # iki kez çalışması sorun çıkarmaz
+    kisitlar, sutunlar = _kisitlar_sutunlar()
+    assert kisitlar == {"tek_bildirim_v3"} and {"pencere_bitis", "guven", "senaryo", "kademe"} <= sutunlar
+
+
+def test_kademesiz_v2_tablosu_gocu(istemci):
+    """Kademe sütunu öncesi (v2 kısıtı) tablo v3'e geçer; aynı pencere ve güvenle takip ve önlem kaydı birlikte durabilir."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import text
+
+    from app import db
+    with db.motor().begin() as b:
+        b.execute(text("ALTER TABLE bildirimler DROP CONSTRAINT IF EXISTS tek_bildirim_v3"))
+        b.execute(text("ALTER TABLE bildirimler DROP COLUMN kademe"))
+        b.execute(text("ALTER TABLE bildirimler ADD CONSTRAINT tek_bildirim_v2 "
+                       "UNIQUE NULLS NOT DISTINCT (sera_id, olay, pencere_baslangic, guven, senaryo)"))
+    db.kur()
+    kisitlar, sutunlar = _kisitlar_sutunlar()
+    assert kisitlar == {"tek_bildirim_v3"} and "kademe" in sutunlar
+    bas = datetime(2026, 1, 15, 2, tzinfo=timezone.utc)
+    with db.oturum() as s:
+        for kademe in ("takip", "onlem"):
+            s.add(db.Bildirim(sera_id=1, olay="don", pencere_baslangic=bas, guven="orta", kademe=kademe,
+                              durum="kuru_calisma", mesaj=kademe))
 
 
 def test_panel_girisi_acikken_bot_kayit_yapabilir(istemci, monkeypatch):
@@ -146,3 +177,51 @@ def test_eski_surumun_guvensiz_kaydi_gereksiz_guncelleme_uretmez(istemci, monkey
         s.execute(update(db.Bildirim).values(guven=None, pencere_bitis=None))
     monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), 1))
     assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []
+
+
+def _iki_model(simdi, sicaklik):
+    """Yarın gece 02:00–06:00 ecmwf ve gfs `sicaklik`ta, icon ılık: güven orta, kademe sıcaklığa bağlı."""
+    t = _tahmin(simdi, soguyan=("ecmwf", "gfs"))
+    t["modeller"] = {m: [sicaklik if v == -4.0 else v for v in d] for m, d in t["modeller"].items()}
+    return t
+
+
+def _domates_seralari():
+    from sqlalchemy import select
+
+    from app import db
+    with db.oturum() as s:
+        return {i for i, in s.execute(select(db.Sera.id).where(db.Sera.urun == "domates"))}
+
+
+def test_takipten_onleme_gecince_bir_kez_guncelleme_gider(istemci, monkeypatch):
+    """Domates eşiği −2 °C: −1,2 °C temkin 1 °C ile riskli (takip), 0,5 °C ile değil; −1,8 °C iki modelde → önlem.
+    Güven iki adımda da 'orta'; yalnızca kademe yükselir. Eşiği 0 °C olan biber/hıyar iki adımda da önlemdedir."""
+    from app import hesaplama, veri
+    domates = _domates_seralari()
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _iki_model(hesaplama.simdi_yerel(), -1.2))
+    ilk = _don_bildirimleri(istemci.post("/api/hesapla").json())
+    assert len(ilk) == 8 and {b["guven"] for b in ilk} == {"orta"}
+    assert {b["sera_id"] for b in ilk if b["kademe"] == "takip"} == domates
+    assert all(b["mesaj"].startswith("👀 Takip edin") for b in ilk if b["kademe"] == "takip")
+    assert all("Önlem alın" in b["mesaj"] for b in ilk if b["kademe"] == "onlem")
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _iki_model(hesaplama.simdi_yerel(), -1.8))
+    g = _don_bildirimleri(istemci.post("/api/hesapla").json())
+    assert {b["sera_id"] for b in g} == domates
+    assert all(b["guncelleme"] and b["kademe"] == "onlem" and b["guven"] == "orta" for b in g)
+    assert all(b["mesaj"].startswith("🔁 Güncelleme: tahminler netleşti, artık önlem alın.") for b in g)
+    assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []
+
+
+def test_onlemden_takibe_inince_ve_eski_kayitta_mesaj_gitmez(istemci, monkeypatch):
+    from sqlalchemy import update
+
+    from app import db, hesaplama, veri
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel()))
+    ilk = _don_bildirimleri(istemci.post("/api/hesapla").json())
+    assert len(ilk) == 8 and {b["kademe"] for b in ilk} == {"onlem"}
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), soguyan=("icon",)))
+    assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []        # önlem → takip: mesaj yok
+    with db.oturum() as s:                                                    # önceki sürümün kaydı: kademe boş
+        s.execute(update(db.Bildirim).values(kademe=None))
+    assert _don_bildirimleri(istemci.post("/api/hesapla").json()) == []        # boş kademe önlem sayılır

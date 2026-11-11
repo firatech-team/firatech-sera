@@ -57,6 +57,11 @@ bildirim:
   en_dusuk_seviye: "düşük"  # bu seviye ve üstündeki her risk penceresi bildirilir; "düşük" = hepsi
                             # (kural: modeller ayrışsa da uyarı silinmez, "güven: düşük" etiketiyle gider)
   tolerans_saat: 3          # örtüşen ya da bu kadar yakın pencereler aynı olay sayılır (tekrar mesaj yok)
+  onlem:                    # iki kademeli mesaj (#4): her pencere bildirilir, ama yalnızca bu koşulu sağlayan
+                            # pencere "önlem alın" uyarısıdır; diğerleri "takip edin" notu olarak gider
+    temkin_payi_c: 0.5      # eşik bu kadar yukarı çekilerek ...
+    en_az_model: 2          # ... en az bu kadar model eşiği aşmalı (veri olan model daha azsa hepsi)
+                            # Kaynak: Antalya istasyon ölçümüyle tarama, backtest/istasyon_ayar_taramasi.py
 
 veri:
   tahmin_gun: 7             # Open-Meteo tahmin ufku (ICON ~7,5 gün, ECMWF/GFS daha uzun)

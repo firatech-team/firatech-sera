@@ -34,6 +34,7 @@ function simdiIndeksi(saatler) {
   return k;
 }
 const SINIF = { "yüksek": "yuksek", "orta": "orta", "düşük": "dusuk" };
+const KADEME = { onlem: "⚠️ Önlem alın (en az 2 model eşiği aşıyor)", takip: "👀 Takip edin (henüz netleşmedi)" };
 const OLAY_ADI = { don: "Don", sicak: "Aşırı sıcak" };
 const GUN = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
 
@@ -177,7 +178,7 @@ async function seraSec(id, ucus = false) {
     ? pencereler.map((p) => `<div class="pencere ${SINIF[p.seviye]}">
         <b>${OLAY_ADI[p.olay]} · ${gunSaat(p.baslangic)}–${saat(p.bitis)}</b>
         Skor ${skorYazi(p.skor)} (${p.seviye}) · ${p.olay === "don" ? "en düşük" : "en yüksek"} ${p.uc_deger_c}°C (${saat(p.uc_saat)})<br>
-        ${p.model_sayisi} model, güven ${p.guven} · hazırlık ${gunSaat(p.hazirlik_saati)}</div>`).join("")
+        ${p.model_sayisi} model, güven ${p.guven} · hazırlık ${gunSaat(p.hazirlik_saati)}${KADEME[p.kademe] ? "<br>" + KADEME[p.kademe] : ""}</div>`).join("")
     : `<p class="bos">Tahmin ufkunda eşik aşımı yok.</p>`;
 
   grafikCiz(d, olaylar, cv);

@@ -150,10 +150,12 @@ def main(argv=None) -> int:
         for esik in g.esik:
             for ad, tab in dz.items():
                 for n in (1, 2, 3):
-                    d = gd.donem_testi(tablo, esik, "don", gun_once=n, duzeltme=tab)
-                    k = sonuc.setdefault((esik, ad, n), {"isabet": 0, "kacirma": 0, "yanlis_alarm": 0, "dogru_sessizlik": 0})
-                    for x in k:
-                        k[x] += d[x]
+                    for kademe in (None, "onlem"):   # None: her bildirim (takip + önlem); "onlem": yalnız "önlem alın"
+                        d = gd.donem_testi(tablo, esik, "don", gun_once=n, duzeltme=tab, kademe=kademe)
+                        k = sonuc.setdefault((esik, ad, n, kademe),
+                                             {"isabet": 0, "kacirma": 0, "yanlis_alarm": 0, "dogru_sessizlik": 0})
+                        for x in k:
+                            k[x] += d[x]
 
     satir = [f"# Geriye dönük test — {i['ad']} istasyonu (WMO {i['wmo']}), ölçümle", "",
              "Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce), istasyon konumunda. "
@@ -164,12 +166,14 @@ def main(argv=None) -> int:
     satir += ["", "## Arşiv analizi − istasyon (gece minimumu, °C)", "", "| Kış | Ortalama fark | Ortalama mutlak fark |", "|---|---|---|"]
     satir += [f"| {b[:7]} | {m:+.2f} | {mm:.2f} |" for b, m, mm in analiz_fark]
     adlar = {"ham": "Ham tahmin", "dz_analiz": "Düzeltme (analize göre, canlıdaki)", "dz_istasyon": "Düzeltme (istasyona göre)"}
-    for esik in g.esik:
-        satir += ["", f"## Eşik {esik:g} °C — 3 kış toplamı", "",
+    basliklar = {None: "her bildirim (takip notu + önlem uyarısı)",
+                 "onlem": "yalnız \"önlem alın\" uyarısı (en az 2 model, 0,5 °C temkin)"}
+    for esik, kademe in [(e, k) for e in g.esik for k in (None, "onlem")]:
+        satir += ["", f"## Eşik {esik:g} °C — {basliklar[kademe]} — 3 kış toplamı", "",
                   "| Durum | Gün önce | Olay gecesi | İsabet | Kaçırma | Yanlış alarm | POD | FAR |", "|---|---|---|---|---|---|---|---|"]
         for ad in adlar:
             for n in (1, 2, 3):
-                k = sonuc[(esik, ad, n)]
+                k = sonuc[(esik, ad, n, kademe)]
                 olay = k["isabet"] + k["kacirma"]
                 uyari = k["isabet"] + k["yanlis_alarm"]
                 pod = f"{k['isabet'] / olay:.2f}" if olay else "—"

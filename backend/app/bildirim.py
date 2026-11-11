@@ -1,4 +1,8 @@
-"""Bildirim adımı: yüksek riskli pencereler için çiftçiye Telegram mesajı.
+"""Bildirim adımı: risk pencereleri için çiftçiye Telegram mesajı, iki kademeli (#4).
+
+  önlem ("⚠️ ... Önlem alın: ...") : en az iki model eşiği dar payla aşıyor (skor.olay_degerlendir → kademe)
+  takip ("👀 Takip edin: ...")     : risk var ama henüz netleşmedi; önlem istenmez, gece tahminleri izlenir.
+                                     Netleşirse aynı gece için "önlem alın" güncellemesi gider (hesaplama).
 
 Mesajdaki her saat ve sıcaklık doğrudan risk çıktısından gelir (dil modeli yok, uydurma sayı yok).
 TELEGRAM_BOT_TOKEN tanımlı değilse ya da "DUMMY" ile başlıyorsa mesaj gönderilmez, "kuru_calisma"
@@ -18,8 +22,12 @@ log = logging.getLogger("firatech.bildirim")
 
 GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 AKSIYONLAR = {
-    "don": "Isıtmayı {hazirlik} hazır tutun; örtü ve kapıları kontrol edin.",
-    "sicak": "Havalandırma ve gölgelemeyi {hazirlik} açın; sulamayı sabah erken yapın.",
+    "don": "Önlem alın: ısıtmayı {hazirlik} hazır tutun; örtü ve kapıları kontrol edin.",
+    "sicak": "Önlem alın: havalandırma ve gölgelemeyi {hazirlik} açın; sulamayı sabah erken yapın.",
+}
+TAKIP = {
+    "don": "Şimdilik önlem gerekmiyor; ısıtmanın çalıştığını kontrol edin. Tahminler netleşirse \"önlem alın\" uyarısı gelecek.",
+    "sicak": "Şimdilik önlem gerekmiyor; havalandırmanın çalıştığını kontrol edin. Tahminler netleşirse \"önlem alın\" uyarısı gelecek.",
 }
 
 
@@ -42,27 +50,38 @@ def gun_saat(x) -> str:
 
 def mesaj_olustur(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False,
                   senaryo: str | None = None, simdi: datetime | None = None, sera_ici: bool = False) -> str:
-    """Ör.: Perşembe 02:00–06:00 arası Kumluca'daki domates seranızda (Sera 3) don riski yüksek ..."""
+    """Ör.: Perşembe 02:00–06:00 arası Kumluca'daki domates seranızda (Sera 3) don riski yüksek ...
+
+    pencere["kademe"] == "takip" ise "Takip edin" notu; yoksa (önlem ya da eski kayıt) önlem uyarısı.
+    """
     bas, bit = _dt(pencere["baslangic"]), _dt(pencere["bitis"])
     urun = URUN_ADLARI.get(sera["urun"], sera["urun"])
     olay_adi = "don" if olay == "don" else "aşırı sıcak"
     uc = "en düşük" if olay == "don" else "en yüksek"
+    takip = pencere.get("kademe") == "takip"
     satirlar = []
     if senaryo:
         satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
+    yer = f"{GUNLER[bas.weekday()]} {bas:%H:%M}–{bit:%H:%M} arası {bulunma_eki(sera['ilce'])} {urun} seranızda ({sera['ad']})"
+    if takip:
+        satirlar.append(f"👀 Takip edin: {yer} {olay_adi} ihtimali var (risk skoru {pencere['skor']:.2f}).")
+    else:
+        satirlar.append(f"⚠️ {yer} {olay_adi} riski {pencere['seviye']} (risk skoru {pencere['skor']:.2f}).")
     satirlar.append(
-        f"⚠️ {GUNLER[bas.weekday()]} {bas:%H:%M}–{bit:%H:%M} arası {bulunma_eki(sera['ilce'])} {urun} "
-        f"seranızda ({sera['ad']}) {olay_adi} riski {pencere['seviye']} "
-        f"(risk skoru {pencere['skor']:.2f})."
-    )
-    satirlar.append(
+        f"Beklenen {uc} {'sera içi' if sera_ici else 'dış'} sıcaklık {pencere['uc_deger_c']}°C ({_dt(pencere['uc_saat']):%H:%M}"
+        f"{', sensörle kalibre' if sera_ici else ''}); "
+        f"{pencere['model_sayisi']} hava modeli eşiğe yaklaşıyor, güven {pencere['guven']}."
+        if takip else
         f"Beklenen {uc} {'sera içi' if sera_ici else 'dış'} sıcaklık {pencere['uc_deger_c']}°C ({_dt(pencere['uc_saat']):%H:%M}"
         f"{', sensörle kalibre' if sera_ici else ''}); "
         f"{pencere['model_sayisi']} hava modeli eşiği aşıyor, güven {pencere['guven']}."
     )
-    hazirlik = _dt(pencere["hazirlik_saati"])
-    zaman = "hemen" if simdi and hazirlik <= simdi else f"{gun_saat(hazirlik)} itibarıyla"
-    satirlar.append(AKSIYONLAR[olay].format(hazirlik=zaman))
+    if takip:
+        satirlar.append(TAKIP[olay])
+    else:
+        hazirlik = _dt(pencere["hazirlik_saati"])
+        zaman = "hemen" if simdi and hazirlik <= simdi else f"{gun_saat(hazirlik)} itibarıyla"
+        satirlar.append(AKSIYONLAR[olay].format(hazirlik=zaman))
     if temsili_esik:
         satirlar.append("Not: ürün eşiği uzman teyidi bekliyor.")
     return "\n".join(satirlar)
@@ -162,7 +181,7 @@ def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False
     """
     from . import uyari
     sablon = mesaj_olustur(sera, olay, pencere, temsili_esik, senaryo, simdi, sera_ici)
-    if not uyari.llm_etkin():
+    if not uyari.llm_etkin() or pencere.get("kademe") == "takip":   # takip notu kısa ve sabit: dil modeli yok
         return {"metin": sablon, "kaynak": "sablon", "denemeler": []}
     urun_adi = URUN_ADLARI.get(sera["urun"], sera["urun"])
     hazirlik_gecti = bool(simdi and _dt(pencere["hazirlik_saati"]) <= simdi)
@@ -178,7 +197,7 @@ def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False
     satirlar = []
     if senaryo:
         satirlar.append("🧪 DEMO SENARYOSU — gerçek tahmin değildir.")
-    satirlar.append(f"⚠️ {sera['ad']} · {'don' if olay == 'don' else 'aşırı sıcak'} riski {pencere['seviye']}")
+    satirlar.append(f"⚠️ Önlem alın · {sera['ad']} · {'don' if olay == 'don' else 'aşırı sıcak'} riski {pencere['seviye']}")
     satirlar.append(s["mesaj"])
     satirlar.append(f"(risk skoru {pencere['skor']:.2f} · {pencere['model_sayisi']} hava modeli"
                     f"{' · sensörle kalibre' if sera_ici else ''})")

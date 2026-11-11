@@ -31,6 +31,8 @@ class SkorAyari:
     model_agirligi: float = 0.25
     seviye_yuksek: float = 0.6
     seviye_orta: float = 0.3
+    onlem_temkin_payi_c: float = 0.5   # "önlem alın" kademesi: daha dar temkin payı ...
+    onlem_en_az_model: int = 2         # ... ve en az bu kadar model (#4)
 
     @classmethod
     def yamldan(cls, ayar: dict) -> "SkorAyari":
@@ -43,6 +45,8 @@ class SkorAyari:
             model_agirligi=s.get("model_agirligi", 0.25),
             seviye_yuksek=s.get("seviye_yuksek", 0.6),
             seviye_orta=s.get("seviye_orta", 0.3),
+            onlem_temkin_payi_c=ayar.get("bildirim", {}).get("onlem", {}).get("temkin_payi_c", 0.5),
+            onlem_en_az_model=ayar.get("bildirim", {}).get("onlem", {}).get("en_az_model", 2),
         )
 
 
@@ -112,6 +116,7 @@ def olay_degerlendir(saatler: list[datetime], modeller: dict[str, list], esik: f
     risk.TEMKIN_PAYI = a.temkin_payi_c
     saatlik = saatlik_skorlar(saatler, modeller, esik, yon, a, dinamik, olasiliklar)
     skor_haritasi = {h["saat"]: h["skor"] for h in saatlik}
+    onlem = risk.onlem_pencereleri(saatler, modeller, esik, yon, a.onlem_temkin_payi_c, a.onlem_en_az_model)
     pencereler = []
     for p in risk.risk_pencereleri(saatler, modeller, esik, yon):
         if simdi and p.bitis <= simdi:
@@ -123,6 +128,8 @@ def olay_degerlendir(saatler: list[datetime], modeller: dict[str, list], esik: f
             "model_sayisi": p.model_sayisi, "guven": p.guven,
             "hazirlik_saati": p.hazirlik_saati,
             "skor": round(p_skor, 3), "seviye": seviye(p_skor, a),
+            # önlem: en az iki model eşiği dar payla aşıyor → "önlem alın"; takip: risk var ama henüz netleşmedi
+            "kademe": "onlem" if any(b < p.bitis and p.baslangic < e for b, e in onlem) else "takip",
         })
     gelecek = [h["skor"] for h in saatlik if simdi is None or h["saat"] >= simdi.replace(minute=0, second=0, microsecond=0)]
     en_yuksek = max(gelecek, default=0.0)

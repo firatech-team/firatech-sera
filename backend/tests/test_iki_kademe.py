@@ -1,0 +1,83 @@
+"""İki kademeli uyarı (#4): önlem / takip ayrımı, mesaj metni ve geriye dönük testle tutarlılık."""
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from app import bildirim, geriye_donuk as gd, risk, skor
+
+SAATLER = [datetime(2026, 1, 14, 18) + timedelta(hours=i) for i in range(16)]
+
+
+def _seri(gece_degeri, ilik=10.0):
+    """22:00–03:00 arası gece_degeri, diğer saatler ılık."""
+    return [gece_degeri if 4 <= i < 10 else ilik for i in range(len(SAATLER))]
+
+
+def test_onlem_icin_iki_model_dar_payla_esigi_asmali():
+    esik = 2.0
+    tek = {"ecmwf": _seri(10), "gfs": _seri(2.3), "icon": _seri(10)}            # yalnız temkin 1 °C ile riskli
+    assert risk.risk_pencereleri(SAATLER, tek, esik, temkin=1.0)
+    assert risk.onlem_pencereleri(SAATLER, tek, esik) == []
+    iki_genis = {"ecmwf": _seri(2.8), "gfs": _seri(2.8), "icon": _seri(10)}     # 2 model, ama 2,5 °C'nin üstünde
+    assert risk.onlem_pencereleri(SAATLER, iki_genis, esik) == []
+    iki_dar = {"ecmwf": _seri(2.4), "gfs": _seri(2.2), "icon": _seri(10)}       # 2 model 2,5 °C'nin altında
+    assert len(risk.onlem_pencereleri(SAATLER, iki_dar, esik)) == 1
+    tek_veri = {"ecmwf": [None] * 16, "gfs": _seri(2.2), "icon": [None] * 16}   # verisi olan tek model yeter
+    assert len(risk.onlem_pencereleri(SAATLER, tek_veri, esik)) == 1
+    assert risk.TEMKIN_PAYI == 1.0                                                # modül ayarı değişmez
+
+
+def test_olay_degerlendir_pencereye_kademe_yazar_ve_sicakta_da_calisir():
+    a = skor.SkorAyari()
+    takip = skor.olay_degerlendir(SAATLER, {"ecmwf": _seri(10), "gfs": _seri(2.3), "icon": _seri(10)}, 2.0, "don", a)
+    onlem = skor.olay_degerlendir(SAATLER, {"ecmwf": _seri(1.0), "gfs": _seri(1.5), "icon": _seri(10)}, 2.0, "don", a)
+    assert [p["kademe"] for p in takip["pencereler"]] == ["takip"]
+    assert [p["kademe"] for p in onlem["pencereler"]] == ["onlem"]
+    sicak = skor.olay_degerlendir(SAATLER, {m: _seri(37.0, 20.0) for m in ("ecmwf", "gfs", "icon")}, 35.0, "sicak", a)
+    assert [p["kademe"] for p in sicak["pencereler"]] == ["onlem"]
+
+
+def test_yaml_ayari_okunur():
+    a = skor.SkorAyari.yamldan({"ayarlar": {"temkin_payi_c": 1.0},
+                                "bildirim": {"onlem": {"temkin_payi_c": 0.3, "en_az_model": 3}}})
+    assert (a.onlem_temkin_payi_c, a.onlem_en_az_model) == (0.3, 3)
+    assert (skor.SkorAyari.yamldan({"ayarlar": {"temkin_payi_c": 1.0}}).onlem_en_az_model) == 2
+
+
+PENCERE = {"baslangic": "2026-01-15T02:00", "bitis": "2026-01-15T06:00", "uc_deger_c": 1.2,
+           "uc_saat": "2026-01-15T04:00", "model_sayisi": 1, "guven": "düşük", "skor": 0.31, "seviye": "orta",
+           "hazirlik_saati": "2026-01-15T00:00", "kademe": "takip"}
+SERA = {"ad": "Sera 3", "urun": "domates", "ilce": "Kumluca"}
+
+
+def test_takip_mesaji_onlem_istemez_onlem_mesaji_ister():
+    t = bildirim.mesaj_olustur(SERA, "don", PENCERE)
+    assert t.startswith("👀 Takip edin:") and "önlem gerekmiyor" in t and "Önlem alın:" not in t
+    assert "02:00–06:00" in t and "1.2°C" in t and "güven düşük" in t
+    o = bildirim.mesaj_olustur(SERA, "don", {**PENCERE, "kademe": "onlem", "model_sayisi": 3, "guven": "yüksek"})
+    assert o.startswith("⚠️ ") and "Önlem alın: ısıtmayı" in o and "Takip" not in o
+    eski = {k: v for k, v in PENCERE.items() if k != "kademe"}                   # kademesiz eski pencere → önlem
+    assert "Önlem alın:" in bildirim.mesaj_olustur(SERA, "don", eski)
+
+
+def test_takip_notu_icin_dil_modeli_cagrilmaz(monkeypatch):
+    from app import uyari
+    monkeypatch.setenv("LLM_SAGLAYICI", "ollama")
+    cagri = []
+    monkeypatch.setattr(uyari, "llm_cagir", lambda istem: cagri.append(istem) or "")
+    u = bildirim.uyari_metni(SERA, "don", PENCERE, bekleme=0)
+    assert u["kaynak"] == "sablon" and u["metin"].startswith("👀 Takip edin") and cagri == []
+
+
+def test_geriye_donuk_onlem_kademesi_tarama_kuraliyla_ayni():
+    """donem_testi(kademe="onlem") ile istasyon taramasındaki 'düşük · 0,5 °C · 2 model · 1 sa' aynı sayıyı verir."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backtest"))
+    import istasyon_ayar_taramasi as tar
+    from tests.test_istasyon_ayar_taramasi import _kis
+    t = _kis(gun=12, don_geceleri=("2024-12-04", "2024-12-09"), yalanci_geceler=("2024-12-06", "2024-12-07"))
+    for gun in (1, 3):
+        d = gd.donem_testi(t, 2.0, "don", gun_once=gun, kademe="onlem")
+        k = tar.say(tar.gece_kayitlari(t, gun, None, 2.0), ("düşük", 0.5, 2, 1), 2.0)
+        assert (d["isabet"], d["kacirma"], d["yanlis_alarm"]) == (k["isabet"], k["kacirma"], k["yanlis"])
+        tum = gd.donem_testi(t, 2.0, "don", gun_once=gun)                          # takip + önlem
+        assert (tum["isabet"], tum["yanlis_alarm"]) == (2, 2) and (d["isabet"], d["yanlis_alarm"]) == (2, 0)

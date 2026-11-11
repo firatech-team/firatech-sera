@@ -41,8 +41,9 @@ def gozlenen_pencere(df: pd.DataFrame, esik: float, olay: str = "don") -> dict |
 
 def gece_testi(tablo: pd.DataFrame, gece: str, esik: float, olay: str = "don",
                a: skor.SkorAyari | None = None, dinamik: dict | None = None, gunler=(3, 2, 1, 0),
-               duzeltme: dict | None = None, uyari_seviyesi: str | None = None) -> dict:
-    """uyari_seviyesi: bu seviye ve üstündeki bir risk penceresi "uyarı" sayılır (varsayılan: canlı sistemle aynı)."""
+               duzeltme: dict | None = None, uyari_seviyesi: str | None = None, kademe: str | None = None) -> dict:
+    """uyari_seviyesi: bu seviye ve üstündeki bir risk penceresi "uyarı" sayılır (varsayılan: canlı sistemle aynı).
+    kademe: None → her bildirilen pencere (takip + önlem) uyarı sayılır; "onlem" → yalnızca "önlem alın" uyarıları."""
     a = a or skor.SkorAyari()
     uyari_seviyesi = uyari_seviyesi or canli_uyari_seviyesi()
     en_dusuk = SEVIYE_SIRASI[uyari_seviyesi]
@@ -62,7 +63,8 @@ def gece_testi(tablo: pd.DataFrame, gece: str, esik: float, olay: str = "don",
             continue
         modeller = mos.uygula(saatler, modeller, duzeltme)
         sonuc = skor.olay_degerlendir(saatler, modeller, esik, olay, a, dinamik)
-        uyaranlar = [x for x in sonuc["pencereler"] if SEVIYE_SIRASI[x["seviye"]] >= en_dusuk]
+        uyaranlar = [x for x in sonuc["pencereler"] if SEVIYE_SIRASI[x["seviye"]] >= en_dusuk
+                     and (kademe is None or x.get("kademe") == kademe)]
         p = max(uyaranlar or sonuc["pencereler"], key=lambda x: x["skor"], default=None)
         isabet = bool(p and gercek and p["baslangic"] < gercek["bitis"] and gercek["baslangic"] < p["bitis"])
         satirlar.append({
@@ -73,6 +75,7 @@ def gece_testi(tablo: pd.DataFrame, gece: str, esik: float, olay: str = "don",
             "pencere": None if p is None else f"{p['baslangic']:%d.%m %H:%M}–{p['bitis']:%H:%M}",
             "tahmin_uc_c": None if p is None else p["uc_deger_c"],
             "guven": None if p is None else p["guven"],
+            "kademe": None if p is None else p.get("kademe"),
             "uyarir": bool(uyaranlar),
             "zaman_isabeti": isabet,
         })
@@ -95,7 +98,7 @@ def ne_zaman(gun_once: int) -> str:
 
 def donem_testi(tablo: pd.DataFrame, esik: float, olay: str = "don", gun_once: int = 1,
                 a: skor.SkorAyari | None = None, dinamik: dict | None = None, duzeltme: dict | None = None,
-                uyari_seviyesi: str | None = None) -> dict:
+                uyari_seviyesi: str | None = None, kademe: str | None = None) -> dict:
     """Bir dönemdeki her gece için uyarı/olay tablosu: isabet, kaçırma, yanlış alarm, POD, FAR."""
     geceler = sorted({(z + timedelta(hours=12)).date() for z in tablo["zaman"]})[1:-1]
     sayac = {"isabet": 0, "kacirma": 0, "yanlis_alarm": 0, "dogru_sessizlik": 0}
@@ -103,7 +106,7 @@ def donem_testi(tablo: pd.DataFrame, esik: float, olay: str = "don", gun_once: i
     for g in geceler:
         try:
             r = gece_testi(tablo, g.isoformat(), esik, olay, a, dinamik, gunler=(gun_once,), duzeltme=duzeltme,
-                           uyari_seviyesi=uyari_seviyesi)
+                           uyari_seviyesi=uyari_seviyesi, kademe=kademe)
         except ValueError:
             continue
         if not r["satirlar"]:

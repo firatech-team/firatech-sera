@@ -27,7 +27,7 @@ Risk penceresi tanımı: "02:00–06:00" demek 02, 03, 04 ve 05 saatleri riskli,
 
 | Model | Eğitilmiş modelin "sonraki 24 saatte olay" olasılığı (`backend/app/model/`); model yoksa bu terim düşer |
 
-`skor = (0.7·ürün + 0.3·iklim + 0.25·model) / Σağırlık · (0.5 + 0.5·uyum)`. Eksik terimler düşer, ağırlıklar yeniden normalize edilir. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek, ≥ 0,3 orta, altı düşük (harita renkleri). Telegram'a seviyeden bağımsız olarak her risk penceresi güven etiketiyle gider (`config/esikler.yaml → bildirim.en_dusuk_seviye`). Ağırlıklar `config/esikler.yaml → skor`.
+`skor = (0.7·ürün + 0.3·iklim + 0.25·model) / Σağırlık · (0.5 + 0.5·uyum)`. Eksik terimler düşer, ağırlıklar yeniden normalize edilir. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek, ≥ 0,3 orta, altı düşük (harita renkleri). Telegram'a seviyeden bağımsız olarak her risk penceresi güven etiketiyle gider (`config/esikler.yaml → bildirim.en_dusuk_seviye`). Mesaj iki kademelidir: pencerede en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, aşmıyorsa "takip edin" notu gider; takipten önleme geçişte güncelleme gönderilir (`bildirim.onlem`). Kural Antalya istasyon ölçümüyle yapılan taramadan seçildi (`backtest/istasyon_ayar_taramasi.py`, #4). Ağırlıklar `config/esikler.yaml → skor`.
 
 Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı 0 olsa bile skor ≥ 0,74 kalır; model tek başına bir eşik aşımını sessize alamaz, yalnızca sınırdaki durumları yukarı ya da aşağı iter.
 
