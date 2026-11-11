@@ -375,13 +375,9 @@ class CiftciKayit(BaseModel):
     seralar: list[SeraGirdi] = Field(default_factory=list)
 
 
-def _sera_adi(s, ciftci_id: int | None, urun: str, haric: int | None = None) -> str:
+def _sera_adi(var: set[str], urun: str) -> str:
     """Çiftçinin seraları arasında benzersiz ad: "Biber serası", sonra "Biber serası 2", "Biber serası 3"."""
     temel = f"{URUN_ADLARI.get(urun, urun).capitalize()} serası"
-    q = select(db.Sera.ad).where(db.Sera.ciftci_id == ciftci_id) if ciftci_id else None
-    if q is not None and haric is not None:
-        q = q.where(db.Sera.id != haric)
-    var = set(s.scalars(q).all()) if q is not None else set()
     if temel not in var:
         return temel
     n = 2
@@ -397,8 +393,9 @@ def _sera_ekle(s, ciftci: db.Ciftci, g: SeraGirdi) -> db.Sera:
     konum = (func.ST_SetSRID(func.ST_MakePoint(g.boylam, g.enlem), 4326)
              if g.enlem is not None and g.boylam is not None else func.ST_Centroid(alan))
     ad = g.ad
-    if ciftci.id and ad.endswith(" serası") and ad in set(s.scalars(select(db.Sera.ad).where(db.Sera.ciftci_id == ciftci.id))):
-        ad = _sera_adi(s, ciftci.id, g.urun)      # bottan gelen otomatik ad ikinci kez kullanılmasın
+    var = {x.ad for x in ciftci.seralar}         # kayıtlı + aynı istekte eklenenler
+    if ad.endswith(" serası") and ad in var:
+        ad = _sera_adi(var, g.urun)               # bottan gelen otomatik ad ikinci kez kullanılmasın
     sera = db.Sera(ad=ad, urun=g.urun, ilce=g.ilce, ciftci=ciftci, alan=alan, konum=konum)
     s.add(sera)
     return sera
@@ -561,7 +558,7 @@ def telegram_sera_guncelle(sera_id: int, g: SeraGuncelle, x_bot_anahtari: str | 
     with db.oturum() as s:
         sera = _sohbet_serasi(s, g.chat_id, sera_id)
         sera.urun = g.urun
-        sera.ad = _sera_adi(s, sera.ciftci_id, g.urun, haric=sera.id)
+        sera.ad = _sera_adi({x.ad for x in sera.ciftci.seralar if x.id != sera.id}, g.urun)
         sonuc = {"id": sera.id, "ad": sera.ad, "urun": sera.urun}
     _ilk_hesap([sera_id])
     return sonuc
