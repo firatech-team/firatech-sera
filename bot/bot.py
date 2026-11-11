@@ -23,6 +23,31 @@ import time
 
 import httpx
 
+
+def _ek_sertifikalar() -> None:
+    """HTTPS'i araya giren yazılım (antivirüs, proxy) varsa bilgisayarın kök sertifikalarını certifi'ye ekler.
+
+    Ayrıntı: backend/app/sertifika.py. kurulum/sertifika/*.pem yoksa hiçbir şey değişmez.
+    """
+    import tempfile
+    from pathlib import Path
+    if os.getenv("SSL_CERT_FILE"):
+        return
+    d = Path(os.getenv("EK_SERTIFIKA_DIZINI", "/app/sertifika"))
+    try:
+        ek = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in sorted(d.glob("*.pem"))) if d.is_dir() else ""
+        if "BEGIN CERTIFICATE" not in ek:
+            return
+        import certifi
+        hedef = Path(tempfile.gettempdir()) / "firatech_ca.pem"
+        hedef.write_text(Path(certifi.where()).read_text(encoding="utf-8") + "\n" + ek, encoding="utf-8")
+        os.environ["SSL_CERT_FILE"] = str(hedef)
+    except OSError:
+        pass
+
+
+_ek_sertifikalar()
+
 logging.basicConfig(level=os.getenv("LOG_SEVIYESI", "INFO"), format="%(asctime)s bot %(levelname)s %(message)s")
 log = logging.getLogger("firatech.bot")
 

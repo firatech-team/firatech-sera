@@ -12,7 +12,8 @@ Set-Location $Kok
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Yaz "1/3 servis ayakta mı"
-& docker compose up -d 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
+. (Join-Path $PSScriptRoot "sertifika.ps1")   # HTTPS araya giren yazılım varsa container için kök sertifikalar
+& docker compose up -d --build 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 Yaz "2/3 test dosyaları container'a kopyalanıyor"
 & docker compose cp "backtest/." "backend:/tmp/backtest" 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8
 Yaz "3/3 ayarlar taranıyor (ilk seferde veri indirilir, birkaç dakika sürer)"

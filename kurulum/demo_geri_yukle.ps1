@@ -7,6 +7,7 @@ function Yaz($m) { Write-Host ("[{0}] {1}" -f (Get-Date -Format "HH:mm:ss"), $m)
 if (-not (Test-Path (Join-Path $Yedek "firatech.dump"))) { Yaz "Yedek yok: önce DEMO_YEDEKLE.bat"; exit 1 }
 Yaz ("Yedek zamanı: {0}" -f (Get-Content (Join-Path $Yedek "zaman.txt")))
 Yaz "1/3 servisler başlatılıyor"
+. (Join-Path $PSScriptRoot "sertifika.ps1")   # HTTPS araya giren yazılım varsa container için kök sertifikalar
 docker compose up -d db
 Start-Sleep 5
 docker compose stop backend bot

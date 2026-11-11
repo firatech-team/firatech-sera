@@ -30,6 +30,7 @@ try { docker info --format "{{.ServerVersion}}" 2>&1 | Tee-Object -Append $Log |
 if ($dockerVar) {
     Durum "docker" "var"
     if (-not (Test-Path ".env")) { Copy-Item ".env.example" ".env" }
+    . (Join-Path $PSScriptRoot "sertifika.ps1")   # HTTPS araya giren yazılım varsa container için kök sertifikalar
     Yaz "docker compose up -d --build (ilk seferde birkaç dakika sürer)"
     docker compose up -d --build 2>&1 | Tee-Object -Append $Log | Out-Null
     Durum "compose_up" $LASTEXITCODE
