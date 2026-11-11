@@ -45,27 +45,9 @@ SIMDIKI = ("düşük", 1.0, 1, 1)          # canlı sistemin bugünkü ayarı
 EN_AZ_KAPSAMA = 0.8                      # gecenin en az %80'inde istasyon ölçümü olmalı
 
 
-def veri_hazirla(onbellek: Path | None) -> tuple[list[tuple[str, str, pd.DataFrame]], pd.DataFrame]:
-    """([(başlangıç, bitiş, Previous Runs + istasyon tablosu)], düzeltme eğitim tablosu). Önbellek varsa oradan."""
-    if onbellek and onbellek.exists():
-        d = pd.read_pickle(onbellek)
-        return d["kislar"], d["egit"]
-    i = it.ISTASYON
-    print(f"İstasyon {i['ad']} ({i['wmo']}) verisi indiriliyor…", file=sys.stderr)
-    ist = it.istasyon_indir(i["wmo"], "2022-01-01", it.KISLAR[-1][1])
-    print("Düzeltme eğitim verisi indiriliyor…", file=sys.stderr)
-    egit = it.egitim_indir(i["enlem"], i["boylam"], "2022-01-01", it.KISLAR[-1][1])
-    egit["istasyon"] = egit["zaman"].map(ist)
-    kislar = []
-    for bas, bit in it.KISLAR:
-        print(f"Kış {bas} – {bit}…", file=sys.stderr)
-        t = it.onceki_indir(i["enlem"], i["boylam"], bas, bit)
-        t["gozlem"] = t["zaman"].map(ist)
-        kislar.append((bas, bit, t))
-    if onbellek:
-        onbellek.parent.mkdir(parents=True, exist_ok=True)
-        pd.to_pickle({"kislar": kislar, "egit": egit}, onbellek)
-    return kislar, egit
+def veri_hazirla(onbellek: Path | None):
+    """istasyon_testi.py ile aynı veri ve aynı önbellek dosyası."""
+    return it.veri_hazirla(onbellek)
 
 
 def gece_kayitlari(tablo: pd.DataFrame, gun: int, duzeltme: dict | None, esik: float) -> list[dict]:
@@ -120,7 +102,7 @@ def oran(a: int, b: int) -> str:
 def main(argv=None) -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--esik", type=float, default=2.0)
-    a.add_argument("--onbellek", default="/veri/istasyon_testi_onbellek.pkl")
+    a.add_argument("--onbellek", default=it.ONBELLEK)
     a.add_argument("--rapor", default="-")
     g = a.parse_args(argv)
     onbellek = Path(g.onbellek) if g.onbellek else None

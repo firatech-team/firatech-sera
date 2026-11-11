@@ -10,7 +10,7 @@ her kış gecesi için çalıştırılır. Üç durum karşılaştırılır:
 
 Düzeltme her kış için o kış HARİÇ tutularak öğrenilir (sızıntı yok). Olay: istasyonda gece < eşik.
 
-    python backtest/istasyon_testi.py --rapor backtest/sonuc_antalya_istasyon.md
+    python backtest/istasyon_testi.py --rapor backtest/sonuc_antalya_istasyon.md [--onbellek dosya.pkl] [--yeniden-indir]
     # container içinden (internet orada): Get-Content backtest\\istasyon_testi.py -Raw | docker compose exec -T backend python - --rapor -
 """
 from __future__ import annotations
@@ -44,8 +44,9 @@ KISLAR = [("2022-12-01", "2023-02-28"), ("2023-12-01", "2024-02-29"), ("2024-12-
 
 
 def _get(url: str, **params) -> httpx.Response:
-    """Geçici ağ hatası ya da sunucu yoğunluğunda (429, 5xx) üç kez dener."""
-    for deneme in range(3):
+    """Geçici ağ hatası ya da sunucu yoğunluğunda (429, 5xx) dört kez dener (15, 30, 60 sn arayla)."""
+    beklemeler = (15, 30, 60)
+    for deneme in range(len(beklemeler) + 1):
         try:
             r = httpx.get(url, params=params or None, timeout=180, follow_redirects=True)
             if r.status_code == 429 or r.status_code >= 500:
@@ -54,10 +55,10 @@ def _get(url: str, **params) -> httpx.Response:
             return r
         except (httpx.TransportError, httpx.HTTPStatusError) as e:
             kalici = isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500 and e.response.status_code != 429
-            if kalici or deneme == 2:
+            if kalici or deneme == len(beklemeler):
                 raise
-            print(f"  {url.split('/')[2]}: {e}; {10 * (deneme + 1)} sn sonra tekrar", file=sys.stderr)
-            time.sleep(10 * (deneme + 1))
+            print(f"  {url.split('/')[2]}: {e}; {beklemeler[deneme]} sn sonra tekrar", file=sys.stderr)
+            time.sleep(beklemeler[deneme])
 
 
 def istasyon_indir(wmo: str, bas: str, bit: str) -> pd.Series:
@@ -119,23 +120,55 @@ def gece_min(s: pd.Series) -> pd.Series:
     return g.groupby((g.index + pd.Timedelta(hours=12)).date).min()
 
 
-def main(argv=None) -> int:
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("--esik", type=float, nargs="+", default=[2.0, 0.0])
-    a.add_argument("--rapor", default="-", help="Markdown çıktı dosyası; '-' ekrana")
-    g = a.parse_args(argv)
+ONBELLEK = "/veri/istasyon_testi_onbellek.pkl"   # container'ın kalıcı /veri klasörü; ISTASYON_AYAR.bat da kullanır
+
+
+def veri_hazirla(onbellek: Path | None) -> tuple[list[tuple[str, str, pd.DataFrame]], pd.DataFrame]:
+    """([(kış başı, kış sonu, Previous Runs + istasyon)], düzeltme eğitim tablosu: 3 model + analiz + istasyon).
+
+    Önbellek varsa ve aynı kışları içeriyorsa oradan okunur (internet gerekmez); yoksa indirilip yazılır.
+    """
+    if onbellek and onbellek.exists():
+        d = pd.read_pickle(onbellek)
+        if [(b, e) for b, e, _ in d["kislar"]] == list(KISLAR):
+            print(f"Veri önbellekten: {onbellek}", file=sys.stderr)
+            return d["kislar"], d["egit"]
     i = ISTASYON
     print(f"İstasyon {i['ad']} ({i['wmo']}) verisi indiriliyor…", file=sys.stderr)
     ist = istasyon_indir(i["wmo"], "2022-01-01", KISLAR[-1][1])
     print("Düzeltme eğitim verisi indiriliyor…", file=sys.stderr)
     egit = egitim_indir(i["enlem"], i["boylam"], "2022-01-01", KISLAR[-1][1])
     egit["istasyon"] = egit["zaman"].map(ist)
-
-    sonuc, kapsama, analiz_fark = {}, [], []
+    kislar = []
     for bas, bit in KISLAR:
         print(f"Kış {bas} – {bit}…", file=sys.stderr)
-        tablo = onceki_indir(i["enlem"], i["boylam"], bas, bit)
-        tablo["gozlem"] = tablo["zaman"].map(ist)
+        t = onceki_indir(i["enlem"], i["boylam"], bas, bit)
+        t["gozlem"] = t["zaman"].map(ist)
+        kislar.append((bas, bit, t))
+    if onbellek:
+        try:
+            onbellek.parent.mkdir(parents=True, exist_ok=True)
+            pd.to_pickle({"kislar": kislar, "egit": egit}, onbellek)
+        except OSError as e:   # yazılamazsa test yine sürer
+            print(f"önbellek yazılamadı: {e}", file=sys.stderr)
+    return kislar, egit
+
+
+def main(argv=None) -> int:
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("--esik", type=float, nargs="+", default=[2.0, 0.0])
+    a.add_argument("--rapor", default="-", help="Markdown çıktı dosyası; '-' ekrana")
+    a.add_argument("--onbellek", default=ONBELLEK, help="indirilen veri için önbellek; '' verilirse her seferinde indirilir")
+    a.add_argument("--yeniden-indir", action="store_true", help="önbelleği yok sayıp veriyi yeniden indir")
+    g = a.parse_args(argv)
+    i = ISTASYON
+    onbellek = Path(g.onbellek) if g.onbellek else None
+    if g.yeniden_indir and onbellek and onbellek.exists():
+        onbellek.unlink()
+    kislar, egit = veri_hazirla(onbellek)
+
+    sonuc, kapsama, analiz_fark = {}, [], []
+    for bas, bit, tablo in kislar:
         kapsama.append((bas, bit, int(tablo["gozlem"].notna().sum()), len(tablo),
                         {n: int(tablo[f"ecmwf_d{n}"].notna().sum()) for n in (1, 2, 3)}))
         haric = (egit["zaman"] >= pd.Timestamp(bas) - pd.Timedelta(days=15)) & \
