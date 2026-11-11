@@ -112,7 +112,7 @@ Algoritmalar: lojistik regresyon (scikit-learn), LightGBM (fiziksel tekdüzelik 
 
 1D-CNN hiçbir olayda en iyi değil: donda lojistik açık ara önde, sıcakta LightGBM ile farkı 0.004 (gürültü düzeyinde). Bu yüzden servis imajı PyTorch'suz kalır (imaj küçük, açılış hızlı); CNN kodu araştırma için durur (`CNN_DENE.bat`).
 
-### Ürün eşikleri (resmi kaynak)
+### Ürün eşikleri (resmi kaynak, uzman onaylı)
 
 | Ürün | Don | Aşırı sıcak | Kaynak (T.C. Tarım ve Orman Bakanlığı) |
 | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ Algoritmalar: lojistik regresyon (scikit-learn), LightGBM (fiziksel tekdüzelik 
 | Biber | 0 °C (çok kısa süre atlatılır; −2/−3 °C'de tamamen zararlanır) | 35 °C (büyüme çok yavaşlar) | Alata BKAE, Biber Yetiştiriciliği (2022) |
 | Salatalık | 0 °C (sıfırın altında hemen etkilenir) | 30 °C (geçici solgunluk; 40 °C'de yanık) | Isparta İl Tarım ve Orman Müdürlüğü; Alata BKAE, Örtüaltı Hıyar Yetiştiriciliği (2022) |
 
-Tam alıntılar ve bağlantılar `backend/config/esikler.yaml` içinde. Uzman teyidi girilene kadar her çıktıda "teyit bekliyor" yazar.
+Tam alıntılar ve bağlantılar `backend/config/esikler.yaml` içinde. Üç ürünün eşikleri 11.11.2026'da bir ziraat mühendisi tarafından onaylandı (`uzman_teyidi`); bu yüzden uyarılarda artık "teyit bekliyor" notu yok. Eşik değişirse teyit de yenilenmeli.
 
 ### Sera içi sensörler ve canlı hava
 
@@ -157,7 +157,7 @@ Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sa
 
 ### Uyarı metni: yerel dil modeli
 
-`LLM_SAGLAYICI=ollama` ile uyarı cümlelerini bilgisayardaki Ollama modeli yazar (varsayılan `gemma3:4b`, internet gerekmez). Metindeki her saat, sıcaklık, ilçe ve ürün `dogrulama.py` ile risk çıktısına karşı kontrol edilir; 3 denemede tutmazsa ya da Ollama yoksa sabit şablon gider. Sera adı, risk skoru, demo ve "teyit bekliyor" notlarını kod ekler. Aynı ilçe/ürün/pencere için tek çağrı yapılır. **Uyarı modeli beklemez:** metin arka planda üretilir; `LLM_BEKLEME_SN` (4 sn) içinde yetişmezse uyarı şablonla hemen gider, metin sonraki mesajlarda kullanılır. Açılışta model belleğe yüklenir ve 24 saat tutulur (soğuk açılış ~40 sn yalnızca bir kez).
+`LLM_SAGLAYICI=ollama` ile uyarı cümlelerini bilgisayardaki Ollama modeli yazar (varsayılan `gemma3:4b`, internet gerekmez). Metindeki her saat, sıcaklık, ilçe ve ürün `dogrulama.py` ile risk çıktısına karşı kontrol edilir; 3 denemede tutmazsa ya da Ollama yoksa sabit şablon gider. Sera adı, risk skoru, demo ve (teyitsiz eşikte) "teyit bekliyor" notlarını kod ekler. Aynı ilçe/ürün/pencere için tek çağrı yapılır. **Uyarı modeli beklemez:** metin arka planda üretilir; `LLM_BEKLEME_SN` (4 sn) içinde yetişmezse uyarı şablonla hemen gider, metin sonraki mesajlarda kullanılır. Açılışta model belleğe yüklenir ve 24 saat tutulur (soğuk açılış ~40 sn yalnızca bir kez).
 
 ### Tahmin düzeltme
 

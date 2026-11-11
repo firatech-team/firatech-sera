@@ -132,7 +132,10 @@ def test_resmi_esikler_yuklu():
     from app import ayar
     assert ayar.esik_bilgisi("domates", "don")["deger"] == -2.0
     assert ayar.esik_bilgisi("salatalik", "sicak")["deger"] == 30.0
-    assert all(ayar.esik_bilgisi(u)["durum"] == "kaynakli" for u in ("domates", "biber", "salatalik"))
+    # 11.11.2026: ziraat mühendisi üç ürünün eşiklerini onayladı → resmi kaynak + uzman teyidi
+    assert all(ayar.esik_bilgisi(u, o)["durum"] == "teyitli" for u in ("domates", "biber", "salatalik")
+               for o in ("don", "sicak"))
+    assert ayar.esik("biber", "don") == (0.0, False)          # teyitli: mesajda "teyit bekliyor" notu yok
 
 
 def test_gece_yarisini_gecen_pencerede_bitis_gunu_yazilir():
