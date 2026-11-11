@@ -161,7 +161,7 @@ Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sa
 
 ### Tahmin düzeltme
 
-Kumluca'da ham tahminler gece belirgin şekilde fazla sıcak (ECMWF ortalama +4 °C). `python -m app.model.duzeltme --veri veri/kumluca.csv` her model için ay × saat sapmasını öğrenir; servis canlı tahmini risk hesabından önce düzeltir. Gerçek Şubat 2025 testinde (2 °C, canlı sistemin uyarı ölçütüyle) don yakalama 1 gün önceden %60'tan %90'a, 3 gün önceden %50'den %100'e çıktı; 1 yanlış alarm.
+`python -m app.model.duzeltme --veri veri/kumluca.csv` her model için ay × saat sapmasını öğrenir. **Canlıda şu an kapalı** (`esikler.yaml` → `veri.tahmin_duzeltme: false`; `TAHMIN_DUZELTME=1` ile açılır). Sebep (#4): referans alınan "gerçekleşen" sıcaklık ölçüm değil, Open-Meteo arşivinin Kumluca'da döndürdüğü ECMWF IFS 9 km analizi; ızgara noktası kasabanın kuzeyindeki soğuk tarafa düşüyor. Görülen "ECMWF gece +4 °C fazla sıcak" sapması büyük ölçüde bu iki ızgara hücresi arasındaki fark olabilir ve düzeltme kıyıdaki seralarda fazla don uyarısı üretebilir. İstasyon ölçümüyle (Antalya, WMO 17300) yeniden test edilip doğrulanınca açılacak. Sera sensörü bağlı seralarda kalibrasyon bu sorunu yerel ölçümle zaten giderir.
 
 ### Geriye dönük test
 

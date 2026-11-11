@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -153,6 +154,14 @@ def kuyrugu_gonder(s, saat: int = 6) -> int:
 
 
 # ---------------------------------------------------------------- hat
+def duzeltme_acik() -> bool:
+    """Canlı hesapta tahmin düzeltme açık mı: TAHMIN_DUZELTME ortam değişkeni, yoksa veri.tahmin_duzeltme (#4)."""
+    e = os.getenv("TAHMIN_DUZELTME", "").strip().lower()
+    if e:
+        return e in ("1", "true", "evet", "acik", "açık")
+    return bool(AYAR.get("veri", {}).get("tahmin_duzeltme", False))
+
+
 def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[int] | None = None) -> dict:
     """Seralar için (varsayılan: hepsi) risk skorlarını hesaplar ve yazar; risk penceresi için bildirim gönderir.
 
@@ -168,11 +177,12 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
     ozet = {"zaman": _iso(simdi), "senaryo": senaryo, "sera_sayisi": 0, "kayit_sayisi": 0,
             "yuksek": 0, "bildirimler": [], "veri_kaynaklari": {}, "hatalar": []}
 
-    try:
-        duz_tablo = duzeltme.yukle()
-    except Exception as e:
-        duz_tablo = None
-        ozet["hatalar"].append(f"tahmin düzeltme tablosu okunamadı: {e}")
+    duz_tablo = None
+    if duzeltme_acik():
+        try:
+            duz_tablo = duzeltme.yukle()
+        except Exception as e:
+            ozet["hatalar"].append(f"tahmin düzeltme tablosu okunamadı: {e}")
     ozet["tahmin_duzeltme"] = duz_tablo is not None
 
     with db.oturum() as s:

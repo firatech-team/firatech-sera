@@ -42,6 +42,7 @@ services:
       OLLAMA_ADRES: ${OLLAMA_ADRES:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
       LLM_BEKLEME_SN: ${LLM_BEKLEME_SN:-4}        # model yetişmezse uyarı şablonla hemen gider
+      TAHMIN_DUZELTME: ${TAHMIN_DUZELTME:-}       # boş: esikler.yaml (kapalı, #4); 1 ile açılır
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
       TZ: Europe/Istanbul
     extra_hosts:

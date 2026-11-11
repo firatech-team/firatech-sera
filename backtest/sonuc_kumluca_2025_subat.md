@@ -1,5 +1,7 @@
 # Geriye dönük test — Kumluca, 10 Şubat – 5 Mart 2025 (gerçek veri)
 
+> **Uyarı (#3, #4):** Bu sonuçlar doğrulanmış başarı oranı değildir. "Gerçekleşen" değer ölçüm değil, Open-Meteo arşivinin Kumluca noktasında döndürdüğü ECMWF IFS 9 km analizi; aynı ay ERA5 ve ERA5-Land'de hiç 2 °C altı gece yok, Antalya istasyonu 13 Şubat'ta 6,0 °C ölçtü. Oranlar istasyon ölçümüyle yapılacak test bitene kadar sunumda kullanılmaz.
+
 Tahmin: Open-Meteo Previous Runs (ECMWF, GFS, ICON; 1–3 gün önce). Gerçekleşen: Open-Meteo arşivi varsayılanı, Kumluca noktasında ECMWF IFS 9 km analizi (ERA5 değil, bkz. #4). Tahmin düzeltme 2022–2026 verisinden, Şubat–Mart 2025 HARİÇ öğrenildi (`haric: 2025-02-01:2025-03-31`).
 
 Uyarı ölçütü canlı sistemle aynı (PR #2): `bildirim.en_dusuk_seviye = "düşük"` — bu seviye ve üstündeki risk penceresi, gözlenen olayla çakışıyorsa isabet.

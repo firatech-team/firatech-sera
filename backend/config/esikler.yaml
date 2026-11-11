@@ -62,6 +62,10 @@ veri:
   tahmin_gun: 7             # Open-Meteo tahmin ufku (ICON ~7,5 gün, ECMWF/GFS daha uzun)
   gecmis_gun: 2             # grafikte önceki günler (Open-Meteo past_days)
   haftalik_guncelleme: true # eğitim verisini uzat, tahmin düzeltme ve modelleri yenile (Pazartesi 03:17)
+  # Canlı risk hesabında tahmin düzeltme. KAPALI: düzeltme ölçüme değil, ECMWF IFS 9 km analizine göre
+  # öğreniliyor ve Kumluca'da tahmini fazla soğuğa çekebilir (#4). İstasyon ölçümüyle doğrulanınca açılacak.
+  # Tablo yine haftalık güncellenir; TAHMIN_DUZELTME=1 ortam değişkeni bu ayarı ezer.
+  tahmin_duzeltme: false
 
 sensor:
   toprak_nemi_esik_yuzde: 30    # altı: "toprak kuru" uyarısı (sensör kalibrasyonuna göre ayarlanmalı)

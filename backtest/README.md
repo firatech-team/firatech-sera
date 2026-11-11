@@ -1,5 +1,7 @@
 # Geriye dönük test
 
+> **Uyarı (#3, #4):** Bu sonuçlar doğrulanmış başarı oranı değildir. "Gerçekleşen" değer ölçüm değil, Open-Meteo arşivinin Kumluca noktasında döndürdüğü ECMWF IFS 9 km analizi; aynı ay ERA5 ve ERA5-Land'de hiç 2 °C altı gece yok, Antalya istasyonu 13 Şubat'ta 6,0 °C ölçtü. Oranlar istasyon ölçümüyle yapılacak test bitene kadar sunumda kullanılmaz.
+
 Soru: Sistem geçmiş bir don gecesinde olaydan kaç saat önce uyarırdı ve bu uyarı üreticinin hangi kararını değiştirirdi?
 
 ## Kural
