@@ -41,7 +41,8 @@ def test_panel_girise_yonlendirir_ve_api_401(istemci):
     assert istemci.get("/api/ozet").status_code == 401
     assert istemci.get("/giris").status_code == 200
     assert istemci.get("/panel/style.css").status_code == 200        # giriş sayfası stili açık
-    assert istemci.get("/api/ben").json() == {"giris_gerekli": True, "kullanici": None, "rol": None}
+    b = istemci.get("/api/ben").json()
+    assert (b["giris_gerekli"], b["kullanici"], b["rol"], b["yonlendir"]) == (True, None, None, "/giris")
 
 
 def test_cihaz_ve_bot_uclari_oturum_istemez(istemci):

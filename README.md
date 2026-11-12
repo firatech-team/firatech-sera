@@ -145,6 +145,19 @@ Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sa
 
 `.env`'de `PANEL_KULLANICILAR=admin:<şifre>:yonetici,belediye:<şifre>:izleyici` tanımlanınca panel ve API giriş ister (`/giris`). **yonetici** her şeyi yapar; **izleyici** (belediye, kooperatif) yalnızca görür — kayıt, hesaplama ve demo düğmeleri gizlenir, yazma istekleri 403 döner. Oturum imzalı, HttpOnly çerezle 12 saat sürer. Şifre özeti: `docker compose exec backend python -m app.yetki sifre`. Cihaz ve bot uçları oturum istemez, kendi anahtarlarıyla korunur.
 
+### Web hesapları (kayıt ve giriş)
+
+Docker kurulumunda sitede hesap sistemi varsayılan olarak açıktır (`GIRIS_ZORUNLU=1`, kapatmak için `0`; kod: `backend/app/hesap.py`). Sayfalar: `/giris`, `/kayit`, `/sifre` (Telegram koduyla şifre), `/panel/` (kurum paneli), `/panel/ciftci.html` (çiftçi ekranları, telefona göre), `/panel-eski` (önceki panel, yedek). `CALISTIR.bat` sonunda giriş bilgilerini ekrana yazar. Roller:
+
+- **Çiftçi:** telefonla kaydolur ve hesabı hemen açılır. Yalnızca kendi seralarını görür; sera ekler, ürününü değiştirir, siler. Hesabını kendisi silebilir; silince kaydı ve bütün verileri gider (KVKK). Kurumun verdiği kayıt koduyla kaydolursa mevcut kaydına bağlanır.
+- **Kurum:** e-postayla kaydolur, yönetici onaylayınca giriş yapar. Yalnızca kendi kurumuna bağlı çiftçileri ve seraları görür, yeni çiftçi ve sera kaydeder.
+- **Yönetici:** her şeyi görür ve yapar; kurum başvurularını onaylar, geçici şifre verir. Demo senaryoları ve cihaz ayarları yalnızca yöneticidedir.
+- **İzleyici:** `PANEL_KULLANICILAR`'daki izleyici, her şeyi görür, hiçbir şeyi değiştiremez.
+
+Telegram'dan kaydolmuş çiftçi bota `/web` yazar. Telegram'a 6 haneli tek kullanımlık bir kod gelir; çiftçi sitede bu kodu, telefonunu ve yeni şifresini girer. "Şifremi unuttum" da aynı yoldan çalışır: sitede telefon yazılınca kod Telegram'a gider. Kod 15 dakika geçerlidir, yanıtlarda hiç görünmez, veritabanında yalnızca özeti tutulur.
+
+İlk açılışta hiç yönetici yoksa `yonetici@firatech.local` hesabı açılır. `ORNEK_VERI=1` ise demo hesapları da açılır: kurum `kurum@ornek.test`, çiftçiler `0500 000 00 01`–`03`. Şifreler `YONETICI_SIFRESI` ve `DEMO_SIFRESI`'nden gelir; boşsa rastgele üretilir ve `docker compose exec backend cat /veri/hesaplar.txt` ile görülür. Şifre değiştirmek için: `docker compose exec backend python -m app.hesap sifre <telefon|e-posta>`. Hatalı giriş, kod ve kayıt kodu denemeleri aynı hesap için 15 dakikada 10 ile sınırlıdır (bir hesabın kilitlenmesi diğerlerini etkilemez); ayrıca tür başına genel bir üst sınır vardır.
+
 ### Çevrim dışı çalışma ve demo yedeği
 
 İnternet kesilirse servis bunu 2 sn içinde fark eder: tahmin, canlı hava ve iklim eşikleri diskteki son veriden gelir, sensörler ve risk hesabı çalışmaya devam eder, Telegram mesajları kuyruğa alınıp bağlantı gelince gönderilir; panelde "Çevrim dışı mod" bandı çıkar, harita altlığı yüklenmezse seralar sade zeminde görünür.

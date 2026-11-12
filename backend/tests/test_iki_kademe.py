@@ -136,3 +136,18 @@ def test_sicak_takip_notunda_yukselmiyor_yazar():
          "hazirlik_saati": (t - timedelta(hours=2)).isoformat(), "kademe": "takip"}
     m = bildirim.mesaj_olustur({"ad": "Sera 1", "urun": "domates", "ilce": "Kumluca"}, "sicak", p)
     assert "yükselmiyor" in m and "düşmüyor" not in m
+
+
+def test_takip_notu_en_fazla_3_gun_sonrasi_onlem_sinirsiz():
+    """#4: 6 gün sonrası için tek modelin gördüğü düşüş not olarak gitmez; önlem penceresi her zaman kalır.
+    simdi verilmeyen geriye dönük değerlendirme etkilenmez."""
+    a = skor.SkorAyari()
+    simdi = SAATLER[0] - timedelta(days=6)                  # pencere ~6 gün sonra
+    tek = {"ecmwf": _seri(10), "gfs": _seri(2.3), "icon": _seri(10)}
+    iki = {"ecmwf": _seri(1.0), "gfs": _seri(1.5), "icon": _seri(10)}
+    assert skor.olay_degerlendir(SAATLER, tek, 2.0, "don", a, simdi=simdi)["pencereler"] == []
+    assert [p["kademe"] for p in skor.olay_degerlendir(SAATLER, iki, 2.0, "don", a, simdi=simdi)["pencereler"]] == ["onlem"]
+    yakin = SAATLER[0] - timedelta(days=2)                  # 2 gün sonra: takip notu gider
+    assert [p["kademe"] for p in skor.olay_degerlendir(SAATLER, tek, 2.0, "don", a, simdi=yakin)["pencereler"]] == ["takip"]
+    assert [p["kademe"] for p in skor.olay_degerlendir(SAATLER, tek, 2.0, "don", a)["pencereler"]] == ["takip"]
+    assert skor.SkorAyari.yamldan({"ayarlar": {"temkin_payi_c": 1.0}, "bildirim": {"takip_en_fazla_gun": 5}}).takip_en_fazla_gun == 5

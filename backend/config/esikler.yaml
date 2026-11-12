@@ -62,6 +62,7 @@ bildirim:
     temkin_payi_c: 0.5      # eşik bu kadar yukarı çekilerek ...
     en_az_model: 2          # ... en az bu kadar model eşiği aşmalı (veri olan model daha azsa hepsi)
     en_kisa_sure_saat: 1    # ... en az bu kadar saat (taramada 2 saat de olay kaybetmeden benzer sonuç verdi)
+  takip_en_fazla_gun: 3     # "takip edin" notu en fazla bu kadar gün sonrası için; "önlem alın" tahmin ufkunun tamamında (#4)
                             # Kaynak: Antalya istasyon ölçümüyle tarama, backtest/istasyon_ayar_taramasi.py
 
 veri:

@@ -30,6 +30,7 @@ try { docker info --format "{{.ServerVersion}}" 2>&1 | Tee-Object -Append $Log |
 if ($dockerVar) {
     Durum "docker" "var"
     if (-not (Test-Path ".env")) { Copy-Item ".env.example" ".env" }
+    . (Join-Path $PSScriptRoot "anahtarlar.ps1")  # boş/varsayılan OTURUM_ANAHTARI ve BOT_API_ANAHTARI için rastgele değer
     . (Join-Path $PSScriptRoot "sertifika.ps1")   # HTTPS araya giren yazılım varsa container için kök sertifikalar
     Yaz "docker compose up -d --build (ilk seferde birkaç dakika sürer)"
     docker compose up -d --build 2>&1 | Tee-Object -Append $Log | Out-Null
@@ -47,6 +48,13 @@ if ($dockerVar) {
         docker compose logs --tail 80 backend 2>&1 | Out-File (Join-Path $Sonuc "backend_log.txt") -Encoding utf8
         docker compose logs --tail 30 bot 2>&1 | Out-File (Join-Path $Sonuc "bot_log.txt") -Encoding utf8
         Yaz "Panel: http://localhost:8000/panel/"
+        # İlk açılışta oluşan hesaplar (şifreler .env'de verilmediyse rastgele): ekrana ve sonuc klasörüne
+        $hesaplar = docker compose exec -T backend sh -c "cat /veri/hesaplar.txt 2>/dev/null" 2>$null
+        if ($hesaplar) {
+            $hesaplar | Out-File (Join-Path $Sonuc "hesaplar.txt") -Encoding utf8
+            Yaz "Giriş bilgileri (kurulum\sonuc\hesaplar.txt dosyasında da var):"
+            $hesaplar | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
+        }
     } else {
         docker compose logs --tail 120 2>&1 | Out-File (Join-Path $Sonuc "compose_log.txt") -Encoding utf8
         Yaz "Servis 5 dakikada ayağa kalkmadı; compose_log.txt'ye bakın"

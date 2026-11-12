@@ -21,6 +21,7 @@ SERALAR = [
     ("Sera 8 · Batı", "domates", 36.3525, 30.2680, 1),
 ]
 CIFTCILER = ["Örnek Çiftçi A", "Örnek Çiftçi B", "Örnek Çiftçi C"]
+KURUM_ADI = "Örnek Üretici Kooperatifi (demo)"
 
 D_ENLEM, D_BOYLAM = 0.000225, 0.00067  # ≈ 25 m × 60 m
 
@@ -37,7 +38,7 @@ def yukle_bossa() -> int:
     with db.oturum() as s:
         if s.scalar(select(func.count(db.Sera.id))):
             return 0
-        kurum = db.Kurum(ad="Örnek Üretici Kooperatifi (demo)", tur="kooperatif")
+        kurum = db.Kurum(ad=KURUM_ADI, tur="kooperatif")
         s.add(kurum)
         ciftciler = [db.Ciftci(ad=ad, kurum=kurum) for ad in CIFTCILER]
         s.add_all(ciftciler)
