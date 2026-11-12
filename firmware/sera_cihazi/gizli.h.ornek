@@ -3,5 +3,6 @@
 #define WIFI_ADI   "telefon-hotspot-adi"
 #define WIFI_SIFRE "sifre"
 #define SUNUCU     "http://192.168.1.10:8000"   // backend'in çalıştığı bilgisayarın yerel IP adresi
-// İsteğe bağlı: backend .env içindeki CIHAZ_API_ANAHTARI ile aynı olmalı
-// #define CIHAZ_ANAHTARI "degistir-beni"
+// Backend .env içindeki CIHAZ_API_ANAHTARI ile aynı olmalı (CALISTIR.bat boşsa üretir; .env'den kopyalayın).
+// .env'de anahtar doluyken bu satır yoksa servis okumaları 401 ile reddeder.
+// #define CIHAZ_ANAHTARI "buraya-.env-deki-CIHAZ_API_ANAHTARI"

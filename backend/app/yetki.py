@@ -121,6 +121,32 @@ def cerez_coz(deger: str | None) -> dict | None:
     return v
 
 
+def anahtar_gecerli(gelen: str | None, ortam_degiskeni: str) -> bool:
+    """Cihaz / bot anahtarı: ortam değişkeni boşsa denetim yok (geliştirme, testler); doluysa sabit sürede
+    karşılaştırılır (zamanlamadan anahtar tahmin edilemesin)."""
+    beklenen = os.getenv(ortam_degiskeni)
+    if not beklenen:
+        return True
+    return bool(gelen) and hmac.compare_digest(gelen.encode(), beklenen.encode())
+
+
+VARSAYILAN_BOT_ANAHTARI = "degistir-beni"
+
+
+def ayar_uyarilari() -> list[str]:
+    """Giriş zorunluyken güvensiz kalan ayarlar (açılışta log'a yazılır; CALISTIR.bat bunları kendisi üretir)."""
+    if not acik_mi():
+        return []
+    u = []
+    if not os.getenv("OTURUM_ANAHTARI"):
+        u.append("OTURUM_ANAHTARI boş: her yeniden başlatmada oturumlar ve Telegram kodları düşer")
+    if os.getenv("BOT_API_ANAHTARI", VARSAYILAN_BOT_ANAHTARI) == VARSAYILAN_BOT_ANAHTARI:
+        u.append("BOT_API_ANAHTARI varsayılan değerde: bot uçlarına anahtarı bilen herkes erişebilir")
+    if not os.getenv("CIHAZ_API_ANAHTARI"):
+        u.append("CIHAZ_API_ANAHTARI boş: ağdaki herkes sensör okuması gönderip ısıtıcı kararını etkileyebilir")
+    return u
+
+
 def bot_istegi_mi(yol: str, yontem: str, anahtar: str | None) -> bool:
     """Botun kayıt uçları (/kayit, /seraekle) panel oturumu olmadan, BOT_API_ANAHTARI ile geçer."""
     beklenen = os.getenv("BOT_API_ANAHTARI")

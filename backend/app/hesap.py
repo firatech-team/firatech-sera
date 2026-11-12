@@ -446,6 +446,8 @@ class KayitGirdi(BaseModel):
 def kayit(g: KayitGirdi, istek: Request, yanit: Response):
     """Çiftçi: hesap hemen açılır ve oturum başlar. Kurum: yönetici onayından sonra giriş yapılabilir."""
     _db_gerekli()
+    # sahte hesap yağmuruna karşı: aynı telefon/e-posta için 15 dakikada 5, toplamda 30 kayıt denemesi
+    hatalari_say(sinirlar("kayit", istek, g.telefon or g.eposta or "", adet=5, genel=30))
     if not g.kvkk:
         raise HTTPException(422, "Devam etmek için aydınlatma metnini onaylayın")
     _sifre_kontrol(g.sifre)

@@ -258,3 +258,55 @@ def test_izleyici_her_seyi_gorur_hicbir_seyi_degistiremez(istemci):
     assert istemci.patch("/api/seralar/1", json={"urun": "biber"}).status_code == 403
     assert istemci.get("/api/hesap").status_code == 400                       # ayar dosyası hesabı
     assert istemci.get("/api/hesaplar").status_code == 403
+
+
+def test_kayit_denemesi_sinirli(istemci):
+    """Sahte hesap yağmuru: aynı numarayla 15 dakikada en çok 5 kayıt denemesi; başka numara etkilenmez."""
+    for _ in range(5):
+        ciftci_kaydol(istemci, "0536 000 00 00", kvkk=False)                  # 422 de sayılır
+    assert ciftci_kaydol(istemci, "0536 000 00 00").status_code == 429
+    assert ciftci_kaydol(istemci, "0536 000 00 01").status_code == 201
+
+
+def test_eski_kayitlar_silinir_en_sonuncusu_kalir(istemci):
+    from sqlalchemy import text
+    from app import db
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    assert istemci.post("/api/hesapla").status_code == 200           # 8 sera × 2 olay = 16 güncel kayıt
+    with db.oturum() as s:
+        s.execute(text("""INSERT INTO risk_kayitlari (sera_id, olay, en_yuksek_skor, seviye, esik_c, temsili_esik,
+                dinamik_esik_var, model_var, veri_kaynagi, senaryo, pencereler, saatlik, hesaplama_zamani)
+            SELECT sera_id, olay, en_yuksek_skor, seviye, esik_c, temsili_esik, dinamik_esik_var, model_var,
+                   veri_kaynagi, senaryo, pencereler, saatlik, hesaplama_zamani - interval '20 days'
+            FROM risk_kayitlari"""))
+        s.execute(text("""INSERT INTO sensor_okumalari (sera_id, cihaz_id, zaman, ic_sicaklik_c, kaynak)
+            SELECT id, 'eski', now() - interval '40 days', 10, 'cihaz' FROM seralar"""))
+        once = s.execute(text("SELECT count(*) FROM risk_kayitlari")).scalar()
+        # yalnızca 20 gün önceki kaydı olan (en sonuncusu eski olan) bir sera: o kayıt silinmemeli
+        s.execute(text("DELETE FROM risk_kayitlari WHERE sera_id = 1 AND hesaplama_zamani > now() - interval '1 day'"))
+    sonuc = db.eski_kayitlari_sil(14, 30)
+    with db.oturum() as s:
+        kalan = s.execute(text("SELECT count(*) FROM risk_kayitlari")).scalar()
+        sera1 = s.execute(text("SELECT count(*) FROM risk_kayitlari WHERE sera_id = 1")).scalar()
+        eski_okuma = s.execute(text("SELECT count(*) FROM sensor_okumalari WHERE cihaz_id = 'eski'")).scalar()
+    assert sonuc["risk_kayitlari"] > 0 and kalan < once
+    assert sera1 == 2                                  # don + sıcak: eski de olsa her olayın en son kaydı kalır
+    assert eski_okuma == 0 and sonuc["sensor_okumalari"] == 8
+    assert sonuc["risk_kayitlari"] == 14 and kalan == 16 + 2 - 2   # 7 seranın eski 14 kaydı gitti; sera 1'in eskileri kaldı
+    f = {x["properties"]["id"]: x["properties"] for x in istemci.get("/api/risk-map").json()["features"]}
+    assert f[1]["don"] is not None and f[1]["sicak"] is not None   # panel boş açılmaz
+
+
+def test_bolge_disindaki_serada_sensor_uyarisi_dogru_yer_adi(istemci, monkeypatch):
+    """Kayıttaki varsayılan ilçe "Kumluca"; Elazığ'daki serada sensör uyarısı "(Kumluca)" yazmamalı."""
+    from app import bildirim, yer_adi
+    giden = []
+    monkeypatch.setattr(bildirim, "telegram_gonder", lambda chat, metin: giden.append(metin) or "gonderildi")
+    monkeypatch.setattr(yer_adi, "bul", lambda enlem, boylam: "Elazığ")
+    k = istemci.post("/api/register-farmer", headers=H, json={"ad": "Elif", "telegram_chat_id": "555", "seralar": [
+        {"ad": "Uzak sera", "urun": "biber", "enlem": 38.67, "boylam": 39.22}]}).json()
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    assert istemci.post("/api/cihazlar", json={"cihaz_id": "elazig-1", "sera_id": k["sera_idleri"][0]}).status_code == 201
+    r = istemci.post("/api/sensor/okuma", json={"cihaz_id": "elazig-1", "ic_sicaklik_c": -1.0})
+    assert r.status_code == 201 and r.json()["uyarilar"]
+    assert "Uzak sera (Elazığ) sensör uyarısı" in giden[-1] and "Kumluca" not in giden[-1]

@@ -108,6 +108,13 @@ def kaydet_okuma(s, cihaz_id: str, veri: dict, kaynak: str = "cihaz", zaman: dat
     return {"sera_id": cihaz.sera_id, "okuma_id": o.id, "dis_sicaklik_c": dis_c, "uyarilar": gonderilen}
 
 
+def _yer_adi(s, sera: db.Sera) -> str | None:
+    """Risk uyarısıyla aynı kural (hesaplama.bolge_ilcesi): pilot bölge dışındaki serada konumdan bulunan yer adı."""
+    from .hesaplama import bolge_ilcesi
+    k = sera_konumu(s, sera.id)
+    return bolge_ilcesi(sera.ilce, *(k or (None, None)))
+
+
 def anlik_uyarilari_gonder(s, sera_id: int, o: db.SensorOkuma) -> list[dict]:
     sera = s.get(db.Sera, sera_id)
     ciftci = sera.ciftci
@@ -121,7 +128,8 @@ def anlik_uyarilari_gonder(s, sera_id: int, o: db.SensorOkuma) -> list[dict]:
                                                  db.Bildirim.pencere_baslangic == dilim)):
             continue
         on = "🧪 SİMÜLASYON — gerçek ölçüm değildir.\n" if o.kaynak == "simulasyon" else ""
-        metin = f"{on}📟 {sera.ad} ({sera.ilce}) sensör uyarısı:\n{aciklama}"
+        yer = _yer_adi(s, sera)
+        metin = f"{on}📟 {sera.ad}{f' ({yer})' if yer else ''} sensör uyarısı:\n{aciklama}"
         durum = bildirim.telegram_gonder(ciftci.telegram_chat_id if ciftci.bildirim_acik is not False else None, metin)
         s.add(db.Bildirim(sera_id=sera_id, olay=olay, pencere_baslangic=dilim, durum=durum, mesaj=metin))
         s.flush()

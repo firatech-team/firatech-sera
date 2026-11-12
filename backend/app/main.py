@@ -17,7 +17,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi import Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import aksiyon, dogrulama, gunluk, risk, uyari, veri, yetki
 from .ayar import AYAR
@@ -53,6 +53,8 @@ async def omur(_: FastAPI):
             if eklenen:
                 log.info("Örnek veri yüklendi: %s sera", eklenen)
         hesap.ilk_kurulum()      # giriş zorunluysa: ilk yönetici ve demo hesapları
+        for u in yetki.ayar_uyarilari():
+            log.warning("GÜVENLİK: %s (.env'e yazın; CALISTIR.bat boşsa kendisi üretir)", u)
         if os.getenv("ZAMANLAYICI_AKTIF", "1") != "0":
             zamanlayici = z
             z.baslat()
@@ -125,11 +127,13 @@ def calistir(urun: str = "domates") -> dict:
 
 
 class Okuma(BaseModel):
+    """Firmware okuması. Sıcaklık aralığı /api/sensor/okuma ile aynı: kopuk sensörün döndürdüğü −127 °C gibi
+    değerler 422 ile reddedilir; aksi halde "çok soğuk" sanılıp ısıtıcı açılırdı."""
     cihaz_id: str
     zaman: str | None = None
-    ic_sicaklik_c: float
-    ic_nem_yuzde: float | None = None
-    toprak_nemi_yuzde: float | None = None
+    ic_sicaklik_c: float = Field(ge=-30, le=70)
+    ic_nem_yuzde: float | None = Field(None, ge=0, le=100)
+    toprak_nemi_yuzde: float | None = None      # geçersiz değer (ör. −1) aksiyon.gecerli_toprak_nemi ile atılır
     isitici_acik: bool | None = None
     pompa_acik: bool | None = None
 
@@ -166,8 +170,7 @@ def okuma_al(o: Okuma, x_cihaz_anahtari: str | None = Header(None)):
 
 
 def _cihaz_anahtari_kontrol(anahtar: str | None) -> None:
-    beklenen = os.getenv("CIHAZ_API_ANAHTARI")
-    if beklenen and anahtar != beklenen:
+    if not yetki.anahtar_gecerli(anahtar, "CIHAZ_API_ANAHTARI"):
         raise HTTPException(401, "Geçersiz cihaz anahtarı")
 
 
