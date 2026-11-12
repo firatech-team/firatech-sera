@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -141,6 +142,8 @@ class Okuma(BaseModel):
 class Mod(BaseModel):
     otomatik_mod: bool | None = None
     elle_kapatma: bool | None = None
+    maket: bool | None = None                                   # True: maket modu açık, False: kapalı
+    maket_esik_c: float | None = Field(None, ge=-10, le=50)     # maket modunda ısıtıcı bu sıcaklığın altında açılır
     cihaz_id: str | None = None   # boşsa bütün cihazlara (ve sonradan bağlanacaklara) uygulanır
 
 
@@ -225,8 +228,10 @@ def cihaz_durumu(cihaz_id: str | None = None, x_cihaz_anahtari: str | None = Hea
         f"{p['baslangic'][11:16]}-{p['bitis'][11:16]}" if p else "",
         aksiyon.ascii(f"Ic: {ic}C  Isitici: {isitici}" if ic is not None else "Sensor bekleniyor"),
     ]
-    karar = {"oled": oled, "isitici": isitici, "pompa_sn": pompa_sn,
-             "otomatik_mod": DURUM_.otomatik_mod, "gerekceler": DURUM_.gerekceler}
+    # ekran: 16 sütunluk OLED için kısa satırlar; saat: cihazın saat modülünü ayarlaması için (UTC, epoch)
+    karar = {"oled": oled, "ekran": aksiyon.ekran_satirlari(p), "isitici": isitici, "pompa_sn": pompa_sn,
+             "otomatik_mod": DURUM_.otomatik_mod, "elle_kapatma": DURUM_.elle_kapatma,
+             "maket_esik_c": aksiyon.maket_esigi(), "saat": int(time.time()), "gerekceler": DURUM_.gerekceler}
     if isitici == "acik" or pompa_sn:
         gunluk.yaz("aksiyon", karar)
     return karar
@@ -238,8 +243,10 @@ def mod_oku(istek: Request):
     from . import hesap
     hesap.tum_okuma_gerekli(hesap.istek_oturumu(istek))
     return {"otomatik_mod": DURUM.otomatik_mod, "elle_kapatma": DURUM.elle_kapatma,
+            "maket_esik_c": aksiyon.maket_esigi(),
             "cihazlar": {c: {"otomatik_mod": d.otomatik_mod, "elle_kapatma": d.elle_kapatma,
                              "isitici_acik": d.isitici_acik,
+                             "ic_sicaklik_c": d.son_okuma.get("ic_sicaklik_c") if d.son_okuma else None,
                              "son_okuma": d.son_okuma_zamani.isoformat(timespec="minutes") if d.son_okuma_zamani else None}
                          for c, d in CIHAZ_DURUMLARI.items()}}
 
@@ -257,9 +264,15 @@ def mod_degistir(m: Mod):
             d.otomatik_mod = m.otomatik_mod
         if m.elle_kapatma is not None:
             d.elle_kapatma = m.elle_kapatma
+    if m.maket is False:
+        aksiyon.MAKET["esik_c"] = None
+        os.environ.pop("MAKET_ESIK_C", None)          # panelden kapatılınca ortam değişkeni de devre dışı
+    elif m.maket or m.maket_esik_c is not None:
+        aksiyon.MAKET["esik_c"] = m.maket_esik_c if m.maket_esik_c is not None else (aksiyon.maket_esigi() or 24.0)
     gunluk.yaz("mod", m.model_dump())
     d = hedefler[0]
     return {"otomatik_mod": d.otomatik_mod, "elle_kapatma": d.elle_kapatma, "cihaz_id": m.cihaz_id,
+            "maket_esik_c": aksiyon.maket_esigi(),
             "cihaz_sayisi": len(CIHAZ_DURUMLARI)}
 
 

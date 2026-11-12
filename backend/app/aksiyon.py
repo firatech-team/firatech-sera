@@ -1,6 +1,7 @@
 """Bildirim ve aksiyon adımı: ısıtıcı ve pompa kararlarını açık kurallarla verir (dil modeli karışmaz)."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -11,6 +12,23 @@ SENSOR_ZAMAN_ASIMI = timedelta(minutes=5)
 POMPA_SURE_SN = 10
 POMPA_BEKLEME = timedelta(minutes=10)
 TOPRAK_NEMI_ESIK = 30  # yüzde; TODO: sensör kalibrasyonuna göre ayarlanacak
+
+# Maket modu (jüri demosu): oda sıcaklığındaki makette sera içi, ürünün don eşiğine (0 °C) hiç inmez ve ısıtıcı
+# hiç açılmaz. Maket modunda ısıtıcı kararı ürün eşiği yerine bu eşiğe göre verilir (ör. 24 °C: buz aküsüyle
+# soğutunca ampul yanar, ısınınca söner). Kapalıyken (None) gerçek kurallar geçerlidir.
+MAKET = {"esik_c": None}
+MAKET_HISTEREZIS_C = 1.0
+MAKET_BEKLEME = timedelta(seconds=30)
+
+
+def maket_esigi() -> float | None:
+    """Panelden (POST /mod) ayarlanan eşik; yoksa MAKET_ESIK_C ortam değişkeni; ikisi de yoksa None (kapalı)."""
+    if MAKET["esik_c"] is not None:
+        return MAKET["esik_c"]
+    try:
+        return float(os.environ["MAKET_ESIK_C"])
+    except (KeyError, ValueError):
+        return None
 
 
 @dataclass
@@ -42,15 +60,20 @@ def isitici_karari(d: Durum, risk: dict, esik_c: float, simdi: datetime) -> str:
         d.gerekceler.append("sensör verisi yok ya da eski")
         return _kapat(d, simdi)
     ic = d.son_okuma["ic_sicaklik_c"]
+    maket = maket_esigi()
+    histerezis, bekleme = HISTEREZIS_C, ISITICI_BEKLEME
+    if maket is not None:
+        esik_c, histerezis, bekleme = maket, MAKET_HISTEREZIS_C, MAKET_BEKLEME
+        d.gerekceler.append(f"maket modu: eşik {maket}°C")
     if d.isitici_acik:
-        if ic >= esik_c + HISTEREZIS_C:
-            d.gerekceler.append(f"iç sıcaklık {ic}°C, eşik + {HISTEREZIS_C} aşıldı")
+        if ic >= esik_c + histerezis:
+            d.gerekceler.append(f"iç sıcaklık {ic}°C, eşik + {histerezis} aşıldı")
             return _kapat(d, simdi)
         if simdi - d.isitici_acilis >= ISITICI_AZAMI:
             d.gerekceler.append("azami çalışma süresi doldu")
             return _kapat(d, simdi)
         return "acik"
-    if d.isitici_son_kapanis and simdi - d.isitici_son_kapanis < ISITICI_BEKLEME:
+    if d.isitici_son_kapanis and simdi - d.isitici_son_kapanis < bekleme:
         d.gerekceler.append("bekleme süresinde")
         return "kapali"
     p = pencerede_mi(simdi, risk)
@@ -104,6 +127,24 @@ def _kapat(d: Durum, simdi: datetime) -> str:
         d.isitici_son_kapanis = simdi
     d.isitici_acik = False
     return "kapali"
+
+
+GUNLER = ("Pzt", "Sal", "Car", "Per", "Cum", "Cmt", "Paz")
+EKRAN_GENISLIK = 16     # Deneyap OLED, 8x8 yazı tipi: 16 sütun
+
+
+def ekran_satirlari(pencere: dict | None) -> list[str]:
+    """Cihaz ekranının alt üç satırı (her biri en çok 16 ASCII karakter): risk, zaman aralığı, maket bilgisi.
+    Sıcaklık, nem ve ısıtıcı satırlarını cihaz kendi ölçümünden yazar."""
+    if pencere:
+        bas = datetime.fromisoformat(pencere["baslangic"])
+        s1 = f"DON {'TAKIP' if pencere.get('kademe') == 'takip' else 'RISKI'} {pencere['guven'].upper()}"
+        s2 = f"{GUNLER[bas.weekday()]} {pencere['baslangic'][11:16]}-{pencere['bitis'][11:16]}"
+    else:
+        s1, s2 = "Don riski yok", ""
+    m = maket_esigi()
+    s3 = f"MAKET ESIK {m:g}C" if m is not None else ""
+    return [ascii(s)[:EKRAN_GENISLIK] for s in (s1, s2, s3)]
 
 
 def ascii(metin: str) -> str:

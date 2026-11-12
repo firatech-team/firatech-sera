@@ -4,13 +4,13 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 
 from . import bildirim, canli, db, gunluk, hesap, hesaplama, sensor, yetki, zamanlayici
 from .model import cikarim, duzeltme
@@ -346,10 +346,35 @@ def cihaz_bagla(c: CihazBagla):
             raise HTTPException(404, "Sera bulunamadı")
         k = s.scalars(select(db.Cihaz).where(db.Cihaz.cihaz_id == c.cihaz_id)).first()
         if k:
-            k.sera_id = c.sera_id
+            k.sera_id, k.tur = c.sera_id, "cihaz"
         else:
             s.add(db.Cihaz(cihaz_id=c.cihaz_id, sera_id=c.sera_id))
+        # Seraya gerçek cihaz bağlanınca simülasyon cihazı ve simüle okumaları silinir: gerçek ölçümle
+        # karışırsa panelde ve kalibrasyonda yanlış değer çıkar. (Simülatör gerçek cihazlı serayı zaten atlar.)
+        s.execute(delete(db.SensorOkuma).where(db.SensorOkuma.sera_id == c.sera_id, db.SensorOkuma.kaynak == "simulasyon"))
+        s.execute(delete(db.Cihaz).where(db.Cihaz.sera_id == c.sera_id, db.Cihaz.tur == "simulasyon"))
     return {"cihaz_id": c.cihaz_id, "sera_id": c.sera_id}
+
+
+@router.delete("/cihazlar/{cihaz_id}")
+def cihaz_ayir(cihaz_id: str):
+    """Cihazı seradan ayırır (okumaları kalır). Simülasyon açıksa sera bir sonraki adımda yeniden simüle edilir."""
+    with db.oturum() as s:
+        k = s.scalars(select(db.Cihaz).where(db.Cihaz.cihaz_id == cihaz_id)).first()
+        if not k:
+            raise HTTPException(404, "Cihaz bulunamadı")
+        s.delete(k)
+    return {"silindi": True}
+
+
+@router.get("/cihazlar")
+def cihazlar(istek: Request):
+    """Bağlı cihazlar: hangi seraya bağlı, en son ne zaman okuma gönderdi (yönetici, izleyici)."""
+    hesap.tum_okuma_gerekli(hesap.istek_oturumu(istek))
+    with db.oturum() as s:
+        satirlar = s.execute(select(db.Cihaz.cihaz_id, db.Cihaz.tur, db.Cihaz.son_gorulme, db.Sera.id, db.Sera.ad)
+                             .join(db.Sera, db.Cihaz.sera_id == db.Sera.id).order_by(db.Cihaz.cihaz_id)).all()
+    return [{"cihaz_id": c, "tur": t, "son_gorulme": _yerel(g) if g else None, "sera_id": sid, "sera": ad} for c, t, g, sid, ad in satirlar]
 
 
 class SensorOkumaGirdi(BaseModel):
@@ -366,9 +391,17 @@ class SensorOkumaGirdi(BaseModel):
 def sensor_okuma(o: SensorOkumaGirdi, x_cihaz_anahtari: str | None = Header(None)):
     """Cihazdan okuma: o anki dış hava eklenir, anlık uyarılar (iç don / iç sıcak / toprak kuru) kontrol edilir."""
     _cihaz_yetkisi(x_cihaz_anahtari)
+    # Bağlantı kesikken cihazın biriktirip sonradan gönderdiği eski okumalar kaydedilir ama uyarı üretmez
+    zaman = o.zaman
+    if zaman is not None and zaman.tzinfo is None:
+        zaman = zaman.replace(tzinfo=timezone.utc)
+    simdi = datetime.now(timezone.utc)
+    if zaman is not None and zaman > simdi + timedelta(minutes=5):
+        raise HTTPException(422, "Okuma zamanı gelecekte; cihazın saatini kontrol edin")
+    eski = zaman is not None and simdi - zaman > timedelta(minutes=10)
     with db.oturum() as s:
         try:
-            return sensor.kaydet_okuma(s, o.cihaz_id, o.model_dump(), zaman=o.zaman)
+            return sensor.kaydet_okuma(s, o.cihaz_id, o.model_dump(), zaman=zaman, uyar=not eski)
         except LookupError as e:
             raise HTTPException(404, str(e))
 

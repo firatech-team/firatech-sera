@@ -1,8 +1,16 @@
 #pragma once
-// Bu dosyayı "gizli.h" adıyla kopyalayıp doldurun. gizli.h repoya eklenmez.
+// Bu dosyayı aynı klasöre "gizli.h" adıyla kopyalayıp doldurun. gizli.h repoya eklenmez.
+
+// Kartın ve sistemi çalıştıran bilgisayarın bağlanacağı Wi-Fi (telefon hotspot'u).
+// Hotspot 2,4 GHz olmalı: kart 5 GHz ağları görmez (iPhone: "Uyumluluğu En Üst Düzeye Çıkar" açık olsun).
 #define WIFI_ADI   "telefon-hotspot-adi"
 #define WIFI_SIFRE "sifre"
-#define SUNUCU     "http://192.168.1.10:8000"   // backend'in çalıştığı bilgisayarın yerel IP adresi
-// Backend .env içindeki CIHAZ_API_ANAHTARI ile aynı olmalı (CALISTIR.bat boşsa üretir; .env'den kopyalayın).
-// .env'de anahtar doluyken bu satır yoksa servis okumaları 401 ile reddeder.
-// #define CIHAZ_ANAHTARI "buraya-.env-deki-CIHAZ_API_ANAHTARI"
+
+// Sistemi (Docker) çalıştıran bilgisayarın adresi. BOŞ bırakılabilir: kart aynı Wi-Fi'da 8000 numaralı
+// kapıyı tarayıp servisi kendisi bulur ve hatırlar. Elle yazmak isterseniz bilgisayarda "ipconfig" ile
+// görünen IPv4 adresini yazın, ör. "http://192.168.43.120:8000"
+#define SUNUCU ""
+
+// Bilgisayardaki .env dosyasında CIHAZ_API_ANAHTARI= satırındaki değerin aynısı (CALISTIR.bat üretir).
+// .env'de bu satır boşsa burayı da "" bırakın.
+#define CIHAZ_ANAHTARI ""

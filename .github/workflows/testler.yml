@@ -50,6 +50,8 @@ jobs:
           python-version: "3.11"
       - run: pip install pytest
       - run: pytest -q araclar
+      - name: Cihaz yazılımının mantık testleri (kart gerekmez)
+        run: g++ -std=c++17 -Wall -Wextra -Werror -o /tmp/mantik_test firmware/test/mantik_test.cpp && /tmp/mantik_test
 
   docker:
     runs-on: ubuntu-latest

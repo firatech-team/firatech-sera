@@ -310,3 +310,76 @@ def test_bolge_disindaki_serada_sensor_uyarisi_dogru_yer_adi(istemci, monkeypatc
     r = istemci.post("/api/sensor/okuma", json={"cihaz_id": "elazig-1", "ic_sicaklik_c": -1.0})
     assert r.status_code == 201 and r.json()["uyarilar"]
     assert "Uzak sera (Elazığ) sensör uyarısı" in giden[-1] and "Kumluca" not in giden[-1]
+
+
+def test_maket_cihazi_uctan_uca(istemci, monkeypatch):
+    """Kartın yaptığı isteklerin aynısı: okuma gönder → komut al. Maket modunda ampul eşiğin altında yanar,
+    ısınınca söner; bağlanan seranın simülasyon verisi silinir; maket okumaları kalibrasyonu bozmaz."""
+    import time as _t
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import text
+    from app import aksiyon, bildirim, db, sensor
+    from app import main as ana
+    monkeypatch.setenv("CIHAZ_API_ANAHTARI", "cihaz-gizli")
+    monkeypatch.delenv("MAKET_ESIK_C", raising=False)
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", None)
+    ana.CIHAZ_DURUMLARI.clear()
+    giden = []
+    monkeypatch.setattr(bildirim, "telegram_gonder", lambda chat, metin: giden.append(metin) or "gonderildi")
+    K = {"X-Cihaz-Anahtari": "cihaz-gizli"}
+    oku = lambda c: istemci.post("/okumalar", headers=K, json={"cihaz_id": "sera-01", "ic_sicaklik_c": c,
+                                                              "ic_nem_yuzde": 48, "isitici_acik": False})
+    komut = lambda: istemci.get("/cihaz/durum", params={"cihaz_id": "sera-01"}, headers=K).json()
+    # bağlanmadan önce: okuma kabul edilir ama kart "seraya bağla" uyarısını gösterebilsin
+    r = oku(22.0)
+    assert r.status_code == 200 and "bir seraya ba" in r.text
+    # sera 1'de simülasyon cihazı ve okumaları varken gerçek cihaz bağlanır
+    with db.oturum() as s:
+        s.execute(text("INSERT INTO cihazlar (cihaz_id, sera_id, tur, olusturma) VALUES ('sim-1', 1, 'simulasyon', now())"))
+        s.execute(text("""INSERT INTO sensor_okumalari (sera_id, cihaz_id, zaman, ic_sicaklik_c, dis_sicaklik_c, kaynak)
+                          SELECT 1, 'sim-1', now() - (g || ' hours')::interval, 14, 10, 'simulasyon' FROM generate_series(1, 60) g"""))
+    gir(istemci, "kurum@ornek.test", "demo-sifre-1")
+    assert istemci.post("/api/cihazlar", json={"cihaz_id": "sera-01", "sera_id": 1}).status_code == 403   # yalnız yönetici
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    assert istemci.post("/api/cihazlar", json={"cihaz_id": "sera-01", "sera_id": 1}).status_code == 201
+    with db.oturum() as s:
+        assert s.execute(text("SELECT count(*) FROM sensor_okumalari WHERE kaynak = 'simulasyon' AND sera_id = 1")).scalar() == 0
+        assert s.execute(text("SELECT count(*) FROM cihazlar WHERE sera_id = 1")).scalar() == 1
+    c = istemci.get("/api/cihazlar").json()
+    assert [(x["cihaz_id"], x["sera_id"], x["tur"]) for x in c] == [("sera-01", 1, "cihaz")]
+    # gerçek kurallar: 22 °C'de ısıtıcı kapalı, uyarı yok
+    assert oku(22.0).json()["kayit"]["uyarilar"] == []
+    k = komut()
+    assert k["isitici"] == "kapali" and k["maket_esik_c"] is None and abs(k["saat"] - _t.time()) < 5
+    assert len(k["ekran"]) == 3 and all(len(x) <= 16 and x.isascii() for x in k["ekran"])
+    # maket modu: eşik 24 °C → 22 °C'de ampul yanar, işaretli uyarı gider
+    assert istemci.post("/mod", json={"maket": True, "maket_esik_c": 24}).json()["maket_esik_c"] == 24
+    u = oku(22.0).json()["kayit"]["uyarilar"]
+    assert [x["olay"] for x in u] == ["ic_don"] and "MAKET DEMOSU" in giden[-1]
+    k = komut()
+    assert k["isitici"] == "acik" and k["ekran"][2] == "MAKET ESIK 24C"
+    oku(25.2)                                             # ampul ısıttı: eşik + 1 °C aşıldı
+    assert komut()["isitici"] == "kapali"
+    # anahtarsız kart reddedilir
+    assert istemci.get("/cihaz/durum", params={"cihaz_id": "sera-01"}).status_code == 401
+    # bağlantı kesikken biriktirilen eski okuma: kaydedilir, uyarı üretmez; gelecekteki zaman reddedilir
+    eski = (datetime.now(timezone.utc) - timedelta(minutes=40)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    n = len(giden)
+    r = istemci.post("/api/sensor/okuma", headers=K, json={"cihaz_id": "sera-01", "zaman": eski, "ic_sicaklik_c": 20.0})
+    assert r.status_code == 201 and r.json()["uyarilar"] == [] and len(giden) == n
+    ileri = (datetime.now(timezone.utc) + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert istemci.post("/api/sensor/okuma", headers=K, json={"cihaz_id": "sera-01", "zaman": ileri,
+                                                              "ic_sicaklik_c": 20.0}).status_code == 422
+    # maket okumaları kalibrasyona girmez (oda sıcaklığı − Kumluca dış havası gerçek bir sera farkı değil)
+    with db.oturum() as s:
+        s.execute(text("""INSERT INTO sensor_okumalari (sera_id, cihaz_id, zaman, ic_sicaklik_c, dis_sicaklik_c, isitici_acik, kaynak)
+                          SELECT 1, 'sera-01', now() - (g || ' minutes')::interval, 22, 10, false, 'cihaz' FROM generate_series(1, 80) g"""))
+        assert sensor.sera_kalibrasyonu(s, 1) is None
+        monkeypatch.setitem(aksiyon.MAKET, "esik_c", None)
+        assert sensor.sera_kalibrasyonu(s, 1)["ortalama"] > 10        # maket kapalıyken gerçek cihaz gibi öğrenilir
+    # maket kapatılınca gerçek kurallara dönülür; cihaz ayrılabilir
+    assert istemci.post("/mod", json={"maket": False}).json()["maket_esik_c"] is None
+    oku(22.0)
+    assert komut()["isitici"] == "kapali"
+    assert istemci.delete("/api/cihazlar/sera-01").json() == {"silindi": True}
+    assert istemci.get("/api/cihazlar").json() == []

@@ -45,7 +45,7 @@ Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
 | [`bot/`](bot) | Telegram botu: çiftçi eşleştirme (`/start KOD`) ve `/durum` sorgusu |
 | [`frontend/`](frontend) | Kurumlar için tek sayfalık risk paneli (Leaflet + Chart.js), backend `/panel/` altında sunar |
 | [`docker/`](docker) | Backend ve bot imajları; kökte `docker-compose.yml` |
-| [`firmware/`](firmware) | Deneyap Kart (Arduino IDE) kodu: sensör okuma, OLED, ısıtıcı ve pompa kontrolü |
+| [`firmware/`](firmware) | Deneyap Kart (Arduino IDE) kodu: sensörler, ekran, röleyle ısıtıcı (ampul) kontrolü; donanım testi ve kurulum kılavuzu |
 | [`backtest/`](backtest) | Geçmiş bir don gecesinde kaç saat önce uyarılırdı; dönem boyunca isabet ve yanlış alarm |
 | [`docs/yarisma/`](docs/yarisma) | Şartname, afiş, tanıtım dosyası kuralları |
 | [`docs/basvuru/`](docs/basvuru) | Gönderdiğimiz takım tanıtım dosyası ve proje sunumu |

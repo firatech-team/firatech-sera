@@ -1,15 +1,51 @@
+// Fıratech sera cihazı ayarları (Deneyap Kart 1A v2).
+// Wi-Fi adı, şifresi ve cihaz anahtarı burada DEĞİL, gizli.h dosyasındadır.
 #pragma once
-// Pin numaraları Deneyap Kart 1Av2 pin şemasına göre kesinleştirilecek.
-// TODO: Kartın pin diyagramından boş GPIO pinlerini seçip aşağıya yazın.
-#define PIN_ISITICI      -1   // MOSFET 1 (ısıtıcı + fan)
-#define PIN_POMPA        -1   // MOSFET 2 (pompa)
-#define PIN_ACIL_BUTON   -1   // buton, diğer ucu GND
 
+// ---------------------------------------------------------------- bağlantılar
+// Sensörler, ekran ve saat modülü kartın I2C soketine kabloyla zincirleme takılır; pin seçmek gerekmez.
+//
+// Röle modülü (mavi, 5 V, tek kanal):
+//   Röle VCC → kartın 5V pini      Röle GND → kartın GND pini      Röle IN → kartın D0 pini
+// Ampul devresi (düşük voltaj, 5–12 V): güç kaynağının (+) ucu → röle COM; röle NO → ampulün (+) ucu;
+//   ampulün (−) ucu → güç kaynağının (−) ucu. NC ucu boş kalır.
+const int PIN_ISITICI = D0;
+
+// Bu röle kartlarının çoğu "düşük seviye tetiklemeli"dir: IN ucu GND'ye çekilince röle çeker.
+// donanim_testi "A adımında" tık sesi geldiyse 1, "B adımında" geldiyse 0 yazın.
+#define ROLE_TETIK_DUSUK 1
+
+// Su pompası yok: -1. İleride ikinci bir röleyle pompa bağlanırsa pin adını yazın (ör. D1).
+const int PIN_POMPA = -1;
+const int POMPA_AZAMI_SN = 10;
+
+// Acil kapatma: kartın üzerindeki düğme (GPKEY). Bir kez basınca ısıtıcı kapanır ve kilitlenir,
+// bir kez daha basınca kilit açılır. Açılırken basılı TUTMAYIN (kart yükleme moduna girer).
+const int PIN_ACIL_BUTON = GPKEY;
+
+// ---------------------------------------------------------------- kimlik
+// Panelde "Cihaz bağla" bölümüne yazılan adla aynı olmalı (harf, rakam, tire).
 #define CIHAZ_ID "sera-01"
-#define GONDERIM_ARALIGI_MS     60000UL    // 60 sn
-#define SERVIS_ZAMAN_ASIMI_MS   300000UL   // 5 dk
-#define POMPA_AZAMI_SN          10
 
-#if PIN_ISITICI < 0 || PIN_POMPA < 0 || PIN_ACIL_BUTON < 0
-#error "ayarlar.h icindeki pin numaralarini doldurun"
-#endif
+// ---------------------------------------------------------------- toprak nemi kalibrasyonu
+// donanim_testi ya da ekrandaki "Toprak ham" satırından okuyun:
+//   KURU : sensör havada, kupkuruyken görünen sayı       ISLAK: sensör suya / ıslak toprağa batıkken görünen sayı
+// İkisi de 0 kaldıkça toprak nemi servise gönderilmez (yanlış "kuru" uyarısı gitmesin), ekranda ham değer görünür.
+const long TOPRAK_KURU_HAM = 0;
+const long TOPRAK_ISLAK_HAM = 0;
+
+// ---------------------------------------------------------------- zamanlama
+const uint32_t OLCUM_ARALIGI_MS = 2000UL;         // sensör okuma ve ekran yenileme
+const uint32_t GONDERIM_ARALIGI_MS = 15000UL;     // servise gönderme ve komut alma
+const uint32_t SERVIS_ZAMAN_ASIMI_MS = 120000UL;  // servisten bu kadar süre yanıt gelmezse ısıtıcı kapanır
+const uint32_t KAYIT_ARALIGI_MS = 60000UL;        // bağlantı yokken hafızaya yazma sıklığı
+const uint32_t TARAMA_ARALIGI_MS = 90000UL;       // sunucu bulunamazsa ağ taramasını yineleme sıklığı
+const uint8_t TARAMA_ICIN_HATA = 3;               // art arda bu kadar başarısız istekten sonra sunucu yeniden aranır
+
+// ---------------------------------------------------------------- güvenlik
+const float ISITICI_AZAMI_C = 45.0f;              // sera içi bu sıcaklığa ulaşırsa servis ne derse desin ısıtıcı kapanır
+const uint8_t SENSOR_HATA_SINIRI = 5;             // art arda bu kadar bozuk okumadan sonra ısıtıcı kapanır
+
+// ---------------------------------------------------------------- diğer
+const uint16_t SUNUCU_PORT = 8000;
+const long SAAT_DILIMI_SN = 10800L;               // Türkiye: UTC+3 (yaz saati yok)
