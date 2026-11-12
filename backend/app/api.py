@@ -189,6 +189,8 @@ def ozet(istek: Request):
             model |= bool(r["model_var"])
     return {
         "ilce": AYAR["konum"]["ilce"], "sera_sayisi": sera_sayisi, "ciftci_sayisi": ciftci_sayisi,
+        "tahmin_gun": AYAR.get("veri", {}).get("tahmin_gun", 3),
+        "takip_en_fazla_gun": AYAR.get("bildirim", {}).get("takip_en_fazla_gun", 3),
         "seviyeler": sayim, "son_hesaplama": max(zamanlar, default=None),
         "sonraki_calisma": zamanlayici.sonraki_calisma(),
         "senaryo": next((x for x in senaryolar if x), None),

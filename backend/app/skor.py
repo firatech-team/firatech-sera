@@ -14,7 +14,7 @@ Tüm fonksiyonlar saf (I/O yok) ve ayrı ayrı test edilir.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import risk
 
@@ -34,6 +34,7 @@ class SkorAyari:
     onlem_temkin_payi_c: float = 0.5   # "önlem alın" kademesi: daha dar temkin payı ...
     onlem_en_az_model: int = 2         # ... ve en az bu kadar model (#4)
     onlem_en_kisa_sure_saat: int = 1   # ... en az bu kadar saat
+    takip_en_fazla_gun: float = 3.0    # "takip edin" notu yalnızca bu kadar gün içinde başlayan pencereler için (#4)
 
     @classmethod
     def yamldan(cls, ayar: dict) -> "SkorAyari":
@@ -49,6 +50,7 @@ class SkorAyari:
             onlem_temkin_payi_c=ayar.get("bildirim", {}).get("onlem", {}).get("temkin_payi_c", 0.5),
             onlem_en_az_model=ayar.get("bildirim", {}).get("onlem", {}).get("en_az_model", 2),
             onlem_en_kisa_sure_saat=ayar.get("bildirim", {}).get("onlem", {}).get("en_kisa_sure_saat", 1),
+            takip_en_fazla_gun=ayar.get("bildirim", {}).get("takip_en_fazla_gun", 3),
         )
 
 
@@ -113,7 +115,9 @@ def olay_degerlendir(saatler: list[datetime], modeller: dict[str, list], esik: f
                      simdi: datetime | None = None, olasiliklar: list[float] | None = None) -> dict:
     """Tek olay (don / sıcak) için saatlik skorlar, risk pencereleri ve özet seviye.
 
-    simdi verilirse bitmiş pencereler ve geçmiş saatler özet skora katılmaz.
+    simdi verilirse bitmiş pencereler ve geçmiş saatler özet skora katılmaz; ayrıca takip_en_fazla_gun'den
+    sonra başlayan "takip" pencereleri atılır (uzak günde tek modelin gördüğü düşüş çoğunlukla gürültü; "önlem"
+    pencereleri tahmin ufkunun tamamında kalır). Geriye dönük testler simdi vermez, onları etkilemez.
     """
     risk.TEMKIN_PAYI = a.temkin_payi_c
     saatlik = saatlik_skorlar(saatler, modeller, esik, yon, a, dinamik, olasiliklar)
@@ -121,8 +125,12 @@ def olay_degerlendir(saatler: list[datetime], modeller: dict[str, list], esik: f
     onlem = risk.onlem_pencereleri(saatler, modeller, esik, yon, a.onlem_temkin_payi_c, a.onlem_en_az_model,
                                    a.onlem_en_kisa_sure_saat)
     pencereler = []
+    takip_sinir = simdi + timedelta(days=a.takip_en_fazla_gun) if simdi else None
     for p in risk.risk_pencereleri(saatler, modeller, esik, yon):
         if simdi and p.bitis <= simdi:
+            continue
+        kademe = "onlem" if any(b < p.bitis and p.baslangic < e for b, e in onlem) else "takip"
+        if kademe == "takip" and takip_sinir and p.baslangic > takip_sinir:
             continue
         p_skor = max(v for s, v in skor_haritasi.items() if p.baslangic <= s < p.bitis)
         pencereler.append({
@@ -132,7 +140,7 @@ def olay_degerlendir(saatler: list[datetime], modeller: dict[str, list], esik: f
             "hazirlik_saati": p.hazirlik_saati,
             "skor": round(p_skor, 3), "seviye": seviye(p_skor, a),
             # önlem: en az iki model eşiği dar payla aşıyor → "önlem alın"; takip: risk var ama henüz netleşmedi
-            "kademe": "onlem" if any(b < p.bitis and p.baslangic < e for b, e in onlem) else "takip",
+            "kademe": kademe,
         })
     gelecek = [h["skor"] for h in saatlik if simdi is None or h["saat"] >= simdi.replace(minute=0, second=0, microsecond=0)]
     en_yuksek = max(gelecek, default=0.0)

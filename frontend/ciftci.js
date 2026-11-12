@@ -28,7 +28,7 @@
         <p class="ana">${ana}</p><p class="ek">${s.durum === "onlem" ? "Ayrıntı ve ne yapacağınız için seraya dokunun."
           : "Tahmin netleşirse \"önlem alın\" uyarısı Telegram'a da gelir."}</p></div>`;
     } else {
-      $("ozet-kutu").innerHTML = `<div class="uyari-kutu yok"><p class="baslik">Önümüzdeki 3 gün</p>
+      $("ozet-kutu").innerHTML = `<div class="uyari-kutu yok"><p class="baslik">Önümüzdeki ${durum.ozet.tahmin_gun} gün</p>
         <p class="ana">Seralarınız için don ya da aşırı sıcak riski görünmüyor.</p></div>`;
     }
     $("sera-listesi").innerHTML = liste.map(({ p, durum: d, pencere }) => {
@@ -68,7 +68,7 @@
           <p class="ana" style="margin-top:10px">${kacis(pencereCumlesi(s.pencere, s.olay, s.esik))}</p>
           <p class="ek">${s.durum === "onlem" ? `${s.pencere.model_sayisi || 2} hava modeli eşiği aşıyor. Telegram'a gelen uyarıdaki önlemleri uygulayın.`
             : `3 hava modelinden ${s.pencere.model_sayisi || 1}'i eşiğe yaklaşıyor. Önlem için en az 2 modelin aynı şeyi söylemesini bekliyoruz.`}</p></div>`
-      : `<div class="uyari-kutu yok"><p class="baslik">Sorun yok</p><p class="ana">Önümüzdeki 3 günde don ya da aşırı sıcak eşiğine yaklaşılmıyor.</p></div>`;
+      : `<div class="uyari-kutu yok"><p class="baslik">Sorun yok</p><p class="ana">Önümüzdeki ${durum.ozet.tahmin_gun} günde don ya da aşırı sıcak eşiğine yaklaşılmıyor.</p></div>`;
     let d, cv;
     try { [d, cv] = await Promise.all([api(`/api/seralar/${id}/risk`), api(`/api/seralar/${id}/canli`).catch(() => null)]); }
     catch (e) { $("d-hata").textContent = "Ayrıntılar alınamadı: " + e.message; return; }
@@ -78,6 +78,7 @@
       <div class="sk"><div class="b">Nem</div><div class="d">${sn && sn.ic_nem_yuzde != null ? "%" + Math.round(sn.ic_nem_yuzde) : "–"}</div><div class="e">sera içi</div></div>
       <div class="sk"><div class="b">Dışarısı</div><div class="d">${dis ? derece(dis.sicaklik_c) : "–"}</div><div class="e">${dis ? "şimdi" : "alınamadı"}</div></div>`;
     durum.grafik = F.grafikCiz($("d-grafik"), d, ["don", "sicak"].filter((o) => d.olaylar[o]), cv, durum.grafik, true);
+    $("d-grafik-baslik").textContent = `Önümüzdeki ${durum.ozet.tahmin_gun} gün`;
     $("d-grafik-not").textContent = (d.olaylar.don || d.olaylar.sicak)?.kalibrasyon ? "sera içi tahmin" : "dış hava tahmini";
     const pencereler = ["don", "sicak"].flatMap((o) => (d.olaylar[o]?.pencereler || []).map((x) => ({ ...x, olay: o, esik: d.olaylar[o].esik_c })))
       .sort((a, b) => a.baslangic < b.baslangic ? -1 : 1);

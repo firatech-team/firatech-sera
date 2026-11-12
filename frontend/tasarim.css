@@ -197,7 +197,7 @@ details.acilir[open] summary { margin-bottom: 8px; }
 .takip-oge .ad { font-weight: 600; font-size: 15px; }
 .takip-oge .alt { font-size: 13px; color: var(--soluk); margin-top: 2px; }
 .takip-oge .cumle { margin-top: 10px; font-size: 14px; line-height: 1.45; }
-.gun-serit { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.gun-serit { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(56px, 1fr); gap: 8px; margin-top: 14px; overflow-x: auto; }
 .gun { border: 1px solid var(--kenar); border-radius: 10px; padding: 10px 6px; text-align: center; }
 .gun .g { font-size: 12px; color: var(--soluk); }
 .gun .t { font-size: 13px; font-weight: 600; margin-top: 2px; }
@@ -300,7 +300,6 @@ body.secim-modu #harita { cursor: crosshair; }
   .ust-menu { order: 3; flex-basis: 100%; overflow-x: auto; flex-wrap: nowrap; }
   .kullanici-dugme .metinler { display: none; }
   #harita { min-height: 360px; }
-  .gun-serit { grid-template-columns: repeat(5, minmax(56px, 1fr)); overflow-x: auto; }
   .alan-satir { grid-template-columns: 1fr; }
   .arama input { width: 150px; }
   .hesap-sayfa { padding-top: 32px; }

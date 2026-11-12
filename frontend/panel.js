@@ -58,7 +58,7 @@
     $("alt-baslik").textContent = `${o.sera_sayisi} sera · ${o.ciftci_sayisi} çiftçi · don ve aşırı sıcak takibi`;
     $("say-onlem").textContent = say.onlem; $("say-takip").textContent = say.takip; $("say-yok").textContent = say.yok;
     const olayAdi = durum.olay === "hepsi" ? "risk" : (durum.olay === "don" ? "don riski" : "aşırı sıcak riski");
-    $("acik-onlem").textContent = say.onlem ? "En az 2 hava modeli eşiği aşıyor" : `Önümüzdeki 3 günde ${olayAdi} için önlem gerekmiyor`;
+    $("acik-onlem").textContent = say.onlem ? "En az 2 hava modeli eşiği aşıyor" : `Önümüzdeki ${o.tahmin_gun} günde ${olayAdi} için önlem gerekmiyor`;
     $("acik-takip").textContent = say.takip ? "Tek model eşiğe yaklaşıyor; şimdilik önlem gerekmiyor" : "Takip edilecek sera yok";
     $("acik-yok").textContent = say.veri_yok ? `${say.veri_yok} serada henüz hesap yok` : "Eşiğe yaklaşan saat yok";
     const ds = $("durum-satiri"), dm = $("durum-metni");
@@ -106,14 +106,14 @@
           <span class="etiket ${s.durum}">${DURUM[s.durum]}</span></div>
         <div class="cumle">${s.olay && durum.olay === "hepsi" ? OLAY[s.olay] + ": " : ""}${kacis(pencereCumlesi(s.pencere, s.olay, s.esik))}</div>
       </button>`).join("") + (dikkat.length > 8 ? `<p class="soluk kucuk">ve ${dikkat.length - 8} sera daha (tabloda)</p>` : "")
-      : `<p class="bos">${durum.veri.features.length ? "Önümüzdeki 3 günde eşiğe yaklaşan sera yok." : "Henüz sera yok. \"Sera ekle\" ile başlayın."}</p>`;
+      : `<p class="bos">${durum.veri.features.length ? `Önümüzdeki ${durum.ozet.tahmin_gun} günde eşiğe yaklaşan sera yok.` : "Henüz sera yok. \"Sera ekle\" ile başlayın."}</p>`;
     $("takip-liste").querySelectorAll("[data-sera]").forEach((b) => b.onclick = () => detayAc(+b.dataset.sera, true));
   }
 
   /* ---------------- önümüzdeki günler ---------------- */
   function gunlerCiz(liste) {
     const gunler = [];
-    for (let i = 0; i < 5; i++) { const d = new Date(); d.setDate(d.getDate() + i); gunler.push(F.yerelGun(d)); }
+    for (let i = 0; i < (durum.ozet.tahmin_gun || 5); i++) { const d = new Date(); d.setDate(d.getDate() + i); gunler.push(F.yerelGun(d)); }
     const olaylar = durum.olay === "hepsi" ? ["don", "sicak"] : [durum.olay];
     $("gun-serit").innerHTML = gunler.map((g) => {
       const say = { onlem: new Set(), takip: new Set() };
@@ -180,7 +180,7 @@
         <p class="ana">${kacis(pencereCumlesi(s.pencere, s.olay, s.esik))}</p>
         <p class="ek">${s.durum === "onlem" ? `${s.pencere.model_sayisi || "En az 2"} hava modeli eşiği aşıyor; güven ${s.pencere.guven || "–"}. Çiftçiye "önlem alın" uyarısı gider.`
           : "Tek hava modeli eşiğe yaklaşıyor. Önlem için en az 2 modelin aynı şeyi söylemesi bekleniyor."}</p></div>`
-      : `<div class="uyari-kutu yok"><p class="baslik">Sorun yok</p><p class="ana">Önümüzdeki 3 günde ${olaylar.length > 1 ? "don ya da aşırı sıcak" : OLAY[olaylar[0]].toLowerCase()} eşiğine yaklaşılmıyor.</p></div>`;
+      : `<div class="uyari-kutu yok"><p class="baslik">Sorun yok</p><p class="ana">Önümüzdeki ${durum.ozet.tahmin_gun} günde ${olaylar.length > 1 ? "don ya da aşırı sıcak" : OLAY[olaylar[0]].toLowerCase()} eşiğine yaklaşılmıyor.</p></div>`;
     $("detay-simdi").innerHTML = F.simdiKartlari(cv);
     durum.grafik = F.grafikCiz($("detay-grafik"), d, olaylar, cv, durum.grafik);
     const pencereler = olaylar.flatMap((o) => (d.olaylar[o]?.pencereler || []).map((p) => ({ ...p, olay: o, esik: d.olaylar[o].esik_c })))
