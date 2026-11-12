@@ -58,7 +58,7 @@ Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
 
 1. Docker Desktop'ı açın.
 2. `CALISTIR.bat`: sistemi Docker'da başlatır, gerçek veriyi indirir, geriye dönük testi ve model eğitimini yapar (çıktılar `kurulum\sonuc\`).
-3. `GUNCELLE.bat`: tahmin düzeltmeyi ve modelleri container içinde eğitip etkinleştirir, hattı yeniden çalıştırır.
+3. `GUNCELLE.bat`: geçmiş veriyi bugüne uzatır, tahmin düzeltme tablosunu ve modelleri container içinde yeniler, hattı yeniden çalıştırır. Tahmin düzeltme canlıda kapalı kalır (bkz. [Tahmin düzeltme](#tahmin-düzeltme)).
 
 ## Hızlı başlangıç (Docker, önerilen)
 
@@ -69,15 +69,16 @@ docker compose up --build
 
 | Adres | Ne |
 | --- | --- |
-| http://localhost:8000/panel/ | Kurum paneli: risk haritası, sera listesi, saatlik grafik, demo senaryoları |
+| http://localhost:8000/giris | Giriş ve kayıt (Docker'da giriş zorunlu; demo hesapları `CALISTIR.bat` sonunda yazılır) |
+| http://localhost:8000/panel/ | Kurum paneli: harita, dikkat gereken seralar, sera tablosu ve detay, demo senaryoları (yönetici) |
 | http://localhost:8000/docs | API dokümantasyonu |
 
 Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve hat hemen bir kez, sonra saat başı çalışır.
-Final demosu için panelde **Demo ve hesaplama → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir.
+Final demosu için panelde yönetici hesabıyla **Demo senaryosu → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir. Aynı menüdeki "Gerçek tahminle yeniden hesapla" demoyu bitirir.
 
 Temel akış: Open-Meteo (ECMWF, GFS, ICON) → tahmin düzeltme ya da sensör kalibrasyonu → ürün eşiği (+ temkin payı) ile risk penceresi, dinamik eşik ve ML olasılığıyla 0–1 risk skoru → PostGIS → her risk penceresi güven etiketiyle Telegram'a, iki kademeli: en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, değilse "takip edin" notu (aynı gece için tekrar yok; takipten önleme geçerse ya da güven artarsa güncelleme; `esikler.yaml → bildirim`) → skor ≥ 0,6 haritada kırmızı.
 
-Panelden **＋ Sera** ile çiftçi ve sera kaydedilir (konum haritadan seçilir); verilen kodla çiftçi Telegram'a bağlanır. Yeni seranın riski kayıt anında hesaplanır.
+Panelden **Sera ekle** ile çiftçi ve sera kaydedilir (konum haritadan seçilir); verilen kodla çiftçi Telegram'a bağlanır, sitede kaydolurken de bu kodu yazarsa seraları hesabına gelir. Çiftçi kendi serasını telefondan da ekleyebilir. Yeni seranın riski kayıt anında hesaplanır.
 
 ### Telegram botu
 

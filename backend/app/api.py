@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, text
 
-from . import bildirim, canli, db, gunluk, hesap, hesaplama, sensor, zamanlayici
+from . import bildirim, canli, db, gunluk, hesap, hesaplama, sensor, yetki, zamanlayici
 from .model import cikarim, duzeltme
 from .ayar import AYAR, URUN_ADLARI, urun_tablosu
 
@@ -329,8 +329,7 @@ def sera_canli(sera_id: int, istek: Request, saat: int = Query(48, ge=1, le=24 *
 
 
 def _cihaz_yetkisi(anahtar: str | None):
-    beklenen = os.getenv("CIHAZ_API_ANAHTARI")
-    if beklenen and anahtar != beklenen:
+    if not yetki.anahtar_gecerli(anahtar, "CIHAZ_API_ANAHTARI"):
         raise HTTPException(401, "Geçersiz cihaz anahtarı")
 
 
@@ -548,8 +547,7 @@ def hesapla(senaryo: Literal["don", "sicak"] | None = None, bildir: bool = True)
 
 # ------------------------------------------------------------------ bot
 def _bot_yetkisi(anahtar: str | None):
-    beklenen = os.getenv("BOT_API_ANAHTARI")
-    if beklenen and anahtar != beklenen:
+    if not yetki.anahtar_gecerli(anahtar, "BOT_API_ANAHTARI"):
         raise HTTPException(401, "Geçersiz bot anahtarı")
 
 

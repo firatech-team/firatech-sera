@@ -75,7 +75,7 @@ Düzeltmeli:
 
 ## Sınırlar
 
-- Eşik 2 °C temsili bir değerdir; ürün eşikleri (domates −2, biber/salatalık 0 °C) uzman teyidi bekliyor.
+- Eşik 2 °C temsili bir değerdir; ürün eşikleri (domates −2, biber/salatalık 0 °C) 11.11.2026'da ziraat mühendisi tarafından onaylandı.
 - Gerçekleşen değer ECMWF IFS 9 km analizi; ölçüm değil. Izgara noktası kasabanın kuzeyine (dağ eteği) düşüyor; ERA5 ve ERA5-Land aynı ayda 2 °C altı gece göstermiyor (#4). Sonuçlar doğrulanmış başarı oranı değildir.
 - Tek kış dönemi, 10 olay gecesi: oranlar küçük örneklemdir, istatistiksel genelleme için daha fazla sezon gerekir.
 - 13 ve 22 Şubat 2025 donları henüz bir haber ya da istasyon kaydıyla doğrulanmadı; bulunabilen MGM zirai don uyarısı (24 Şubat 2025) Akdeniz sahilini kapsamıyor. Antalya istasyonu (WMO 17300) 13 Şubat'ta 6,0 °C ölçtü.

@@ -29,6 +29,17 @@ def _haftalik():
         log.exception("Haftalık geçmiş veri güncellemesi başarısız")
 
 
+def _temizlik():
+    try:
+        from . import db
+        from .ayar import AYAR
+        k = AYAR.get("saklama", {})
+        sonuc = db.eski_kayitlari_sil(k.get("risk_gun", 14), k.get("okuma_gun", 30))
+        log.info("Eski kayıtlar silindi: %s", sonuc)
+    except Exception:
+        log.exception("Eski kayıt temizliği başarısız")
+
+
 def _simulasyon():
     try:
         from . import sensor_sim
@@ -61,6 +72,7 @@ def baslat() -> BackgroundScheduler:
         z.add_job(_is, "date", run_date=datetime.now(ZoneInfo("Europe/Istanbul")) + timedelta(seconds=40), id="acilis_risk")
     else:
         z.add_job(_is, id="acilis_risk")  # açılışta hemen bir kez
+    z.add_job(_temizlik, "cron", hour=3, minute=41, id="gunluk_temizlik", max_instances=1, coalesce=True)
     from .ayar import AYAR
     if AYAR.get("veri", {}).get("haftalik_guncelleme", False):
         z.add_job(_haftalik, "cron", day_of_week="mon", hour=3, minute=17, id="haftalik_guncelleme",

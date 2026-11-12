@@ -178,6 +178,23 @@ class DogrulamaKodu(Taban):
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_simdi)
 
 
+def eski_kayitlari_sil(risk_gun: int = 14, okuma_gun: int = 30) -> dict:
+    """Saatlik hat her sera için iki risk kaydı yazar (günde ~48 / sera) ve sensör 5 dakikada bir okur; tablo
+    sonsuza dek büyümesin. Silinmeyenler: her sera ve olayın en son risk kaydı (sistem uzun süre kapalı
+    kalsa da panel boş açılmasın) ve son okuma_gun günün okumaları (kalibrasyon kalibrasyon_gun kadarını
+    kullanır). Bildirimler silinmez: aynı gece için ikinci mesaj gitmesini onlar engeller."""
+    with oturum() as s:
+        r = s.execute(text("""
+            DELETE FROM risk_kayitlari r
+            WHERE r.hesaplama_zamani < now() - make_interval(days => :gun)
+              AND EXISTS (SELECT 1 FROM risk_kayitlari y
+                          WHERE y.sera_id = r.sera_id AND y.olay = r.olay
+                            AND (y.hesaplama_zamani, y.id) > (r.hesaplama_zamani, r.id))"""), {"gun": risk_gun})
+        o = s.execute(text("DELETE FROM sensor_okumalari WHERE zaman < now() - make_interval(days => :gun)"),
+                      {"gun": okuma_gun})
+        return {"risk_kayitlari": r.rowcount, "sensor_okumalari": o.rowcount}
+
+
 def veritabani_adresi() -> str | None:
     return os.getenv("DATABASE_URL")
 
@@ -217,6 +234,9 @@ def kur() -> None:
         b.execute(text("ALTER TABLE risk_kayitlari ADD COLUMN IF NOT EXISTS model_var BOOLEAN DEFAULT FALSE"))
         b.execute(text("ALTER TABLE risk_kayitlari ADD COLUMN IF NOT EXISTS kalibrasyon JSONB"))
         b.execute(text("CREATE INDEX IF NOT EXISTS sensor_sera_zaman ON sensor_okumalari (sera_id, zaman DESC)"))
+        # panelin "her sera ve olay için en son kayıt" sorgusu ve eski kayıt temizliği için
+        b.execute(text("CREATE INDEX IF NOT EXISTS risk_sera_olay_zaman "
+                       "ON risk_kayitlari (sera_id, olay, hesaplama_zamani DESC, id DESC)"))
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS pencere_bitis TIMESTAMPTZ"))
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS guven VARCHAR(10)"))
         b.execute(text("ALTER TABLE bildirimler ADD COLUMN IF NOT EXISTS senaryo VARCHAR(20)"))

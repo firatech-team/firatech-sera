@@ -1,6 +1,8 @@
 ﻿# .env'deki gizli anahtarlar boşsa ya da varsayılan değerdeyse rastgele, güçlü bir değer yazar.
-#   OTURUM_ANAHTARI : oturum çerezlerini imzalar; sabit olunca yeniden başlatmada kimsenin oturumu düşmez
-#   BOT_API_ANAHTARI: bot ile backend arasındaki anahtar; varsayılan "degistir-beni" herkesçe bilinir
+#   OTURUM_ANAHTARI   : oturum çerezlerini imzalar; sabit olunca yeniden başlatmada kimsenin oturumu düşmez
+#   BOT_API_ANAHTARI  : bot ile backend arasındaki anahtar; varsayılan "degistir-beni" herkesçe bilinir
+#   CIHAZ_API_ANAHTARI: sera cihazının okuma gönderirken kullandığı anahtar; boşken ağdaki herkes sahte okuma
+#                       gönderebilir. SENSOR_GONDER.bat bunu .env'den okur; firmware'de gizli.h'ye aynısı yazılır.
 # Dolu ve değiştirilmiş anahtarlara dokunmaz. windows_calistir.ps1 içinden çağrılır (Yaz fonksiyonu oradan gelir).
 
 function Anahtar-Uret {
@@ -30,3 +32,4 @@ function Anahtar-Yaz([string]$Ad, [string]$Varsayilan) {
 
 Anahtar-Yaz "OTURUM_ANAHTARI" ""
 Anahtar-Yaz "BOT_API_ANAHTARI" "degistir-beni"
+Anahtar-Yaz "CIHAZ_API_ANAHTARI" ""

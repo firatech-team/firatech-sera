@@ -117,7 +117,7 @@ def main():
     if bilgi["durum"] == "temsili":
         parcalar.append(f"> Ürün eşiği temsili ({e}°C).")
     elif bilgi["durum"] == "kaynakli":
-        parcalar.append(f"> Ürün eşiği kaynaklı, uzman teyidi bekliyor ({e}°C).")
+        parcalar.append(f"> Ürün eşiği kaynaklı; 11.11.2026'da ziraat mühendisi onayladı ({e}°C).")
     elif bilgi["durum"] == "elle":
         parcalar.append(f"> Eşik elle verildi ({e}°C).")
     if g.gece:
