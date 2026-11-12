@@ -15,6 +15,52 @@ Sistem, saatte bir sırayla çalışan küçük adımlardan oluşan bir hattır.
 
 Risk penceresi tanımı: "02:00–06:00" demek 02, 03, 04 ve 05 saatleri riskli, 06:00'da sıcaklık eşiğin üstüne çıkmış demek.
 
+## Risk skoru (0–1)
+
+`backend/app/skor.py`. Her saat için modellerin ortalama sıcaklığı `T` ile:
+
+| Bileşen | Tanım |
+| --- | --- |
+| Ürün | Don: `T` ≥ eşik + temkin payı + rampa (3 °C) iken 0, `T` ≤ eşik iken 1, arası doğrusal. Sıcak için ayna. |
+| İklim (dinamik eşik) | Aynı rampa, ama eşik olarak o konum ve ayın 1. (soğuk) / 99. (sıcak) yüzdeliği. Open-Meteo arşivinden son 10 yıl, `backend/app/iklim.py`. Arşive ulaşılamazsa bu terim düşer. |
+| Uyum | Eşiği (temkin payıyla) aşan model oranı |
+
+| Model | Eğitilmiş modelin "sonraki 24 saatte olay" olasılığı (`backend/app/model/`); model yoksa bu terim düşer |
+
+`skor = (0.7·ürün + 0.3·iklim + 0.25·model) / Σağırlık · (0.5 + 0.5·uyum)`. Eksik terimler düşer, ağırlıklar yeniden normalize edilir. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek, ≥ 0,3 orta, altı düşük (harita renkleri). Telegram'a seviyeden bağımsız olarak her risk penceresi güven etiketiyle gider (`config/esikler.yaml → bildirim.en_dusuk_seviye`). Mesaj iki kademelidir: pencerede en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, aşmıyorsa "takip edin" notu gider; takipten önleme geçişte güncelleme gönderilir (`bildirim.onlem`). Otomatik ısıtma tahmine göre yalnızca önlem kademesinde ve güven yüksekken açılır; cihaz ekranında takip penceresi "DON TAKIP" olarak görünür. Kural Antalya istasyon ölçümüyle yapılan taramadan seçildi (`backtest/istasyon_ayar_taramasi.py`, #4). Ağırlıklar `config/esikler.yaml → skor`.
+
+Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı 0 olsa bile skor ≥ 0,74 kalır; model tek başına bir eşik aşımını sessize alamaz, yalnızca sınırdaki durumları yukarı ya da aşağı iter.
+
+## Model katmanı
+
+| Dosya | Görev |
+| --- | --- |
+| `model/ozellikler.py` | Saatlik çok modelli tahminden özellikler (model ortalaması, modeller arası std, ileriye bakan 3/6/12/24 saatlik min-maks, eğilim, saat/ay döngüsü, dinamik eşiğe uzaklık) ve 24 saat ufuklu etiket. Eğitim ve canlı çıkarım aynı fonksiyonu kullanır. |
+| `model/egitim.py` | Lojistik regresyon, LightGBM (tekdüzelik kısıtlı: daha uç tahmin olasılığı düşüremez), 1D-CNN. Zamana göre bölme, PR-AUC, kazanç, ROC-AUC, Brier. |
+| `model/cnn.py` | PyTorch 1D-CNN; her saat için ileriye 24 saatlik özellik dizisi |
+| `model/duzeltme.py` | Tahmin düzeltme (MOS): model × ay × saat sistematik sapması öğrenilir, canlı tahminden risk hesabı öncesi çıkarılır. ML modeli ham tahminle eğitildiği için olasılık ham tahminden, skor düzeltilmiş tahminden hesaplanır. |
+| `model/cikarim.py` | `MODEL_DIZINI/{olay}.joblib` varsa yükler (dosya değişince yeniden), yoksa `None` |
+| `model/veri_hazirla.py` | Open-Meteo geçmiş tahmin (3 model) + arşiv analizi (ECMWF IFS 9 km) → eğitim CSV'si |
+
+Ürün eşiği bilerek model özelliği değildir: model bölgesel iklim ekstremini öğrenir, ürün eşiği skor adımında birleşir; böylece yeni ürün eklemek yeniden eğitim gerektirmez.
+
+## Veritabanı (PostgreSQL + PostGIS)
+
+`backend/app/db.py`. Tablolar: `kurumlar`, `ciftciler` (Telegram sohbet kimliği, eşleştirme kodu), `seralar` (`alan` POLYGON + `konum` POINT, EPSG:4326, ürün), `risk_kayitlari` (her saatlik çalıştırmada sera × olay: skor, pencereler, saatlik seri; JSONB), `bildirimler` (örtüşen ya da 3 saatten yakın pencere aynı olay sayılır, ikinci mesaj gitmez; güven artarsa tek bir güncelleme gider; demo mesajları gerçek uyarıyı engellemez). Şema servis açılışında oluşturulur.
+
+## Sensör katmanı
+
+`backend/app/sensor.py`, `canli.py`, `sensor_sim.py`. Tablolar: `cihazlar` (CIHAZ_ID ↔ sera), `sensor_okumalari` (iç sıcaklık/nem, toprak nemi, okuma anındaki canlı dış sıcaklık, ısıtıcı/pompa, kaynak: cihaz | simulasyon).
+
+Kalibrasyon: `fark(dilim) = ortalama(iç − dış)` son 14 gün, 3 saatlik dilimler, ısıtıcı kapalı okumalar; az örnekli dilim genel ortalamaya çekilir; en az 36 okuma. Hesaplamada `sera içi tahmin = ham dış tahmin + fark(saat)`: fark, okuma anındaki ham canlı dış sıcaklığa göre öğrenildiği için ham tahmine eklenir (düzeltilmiş tahmine eklenirse modelin gece sapması iki kez çıkarılır). Sensör yoksa risk, tahmin düzeltme uygulanmış dış tahminle hesaplanır. ML olasılığı dış ham tahminden kalır. `risk_kayitlari.kalibrasyon` hangi farkın kullanıldığını saklar, `saatlik[].dis_c` dış tahmini tutar.
+
+| Uç nokta | Ne yapar |
+| --- | --- |
+| `POST /api/cihazlar` | Cihazı seraya bağlar / taşır |
+| `POST /api/sensor/okuma` | Okuma (isteğe bağlı `X-Cihaz-Anahtari`); anlık uyarılar kontrol edilir |
+| `GET /api/seralar/{id}/canli` | Canlı dış hava + son okuma + son 48 saat + kalibrasyon |
+| `GET /cihaz/durum?cihaz_id=` | Firmware: bağlı seranın riskine göre ısıtıcı/pompa ve OLED |
+
 ## Otomatik aksiyon kuralları
 
 Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
@@ -41,7 +87,18 @@ Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
 | `GET /cihaz/durum` | Cihaz OLED mesajını ve ısıtıcı/pompa komutunu çeker |
 | `POST /calistir` | Hattı elle tetikler (canlı demo için) |
 | `GET /gunluk` | Son çalıştırmaların kayıtları |
-| `POST /mod` | Otomatik modu açar/kapatır, elle kapatma |
+| `GET /mod` | Otomatik mod, elle kapatma ve bağlı cihazların ısıtıcı durumu |
+| `POST /mod` | Otomatik modu açar/kapatır, elle kapatma; `cihaz_id` verilmezse bütün cihazlara uygulanır (panelde "Isıtma ve sulama") |
+| `GET /api/risk-map?olay=hepsi\|don\|sicak` | GeoJSON: sera poligonları + son skor ve seviye (panel haritası) |
+| `GET /api/seralar/{id}/risk` | Seranın son değerlendirmesi, pencereler ve saatlik seri (panel grafiği) |
+| `GET /api/seralar/yakin?enlem=&boylam=&km=` | PostGIS `ST_DWithin` ile yakındaki seralar |
+| `POST /api/register-farmer` | Çiftçi + seralar (nokta ya da GeoJSON poligon); bot eşleştirme kodu döner |
+| `POST /api/ciftciler/{id}/seralar`, `POST /api/kurumlar` | Sera ve kurum ekleme |
+| `POST /api/hesapla?senaryo=don\|sicak` | Hattı hemen çalıştırır; senaryo demo amaçlı yapay olay ekler (işaretli) |
+| `GET /api/ozet`, `GET /api/urunler`, `GET /api/saglik` | Panel özeti, ürün eşikleri, sağlık |
+| `GET /api/zaman-cizelgesi` | Bölge zaman çizelgesi: saat başına yüksek riskli sera sayısı |
+| `GET /api/model` | Etkin modeller ve test metrikleri |
+| `POST /api/telegram/bagla`, `GET /api/telegram/durum` | Bot uçları (`X-Bot-Anahtari` başlığı) |
 
 ## Veri formatları
 
@@ -103,8 +160,8 @@ OLED'de Türkçe karakter sorunu yaşamamak için cihaza giden metin ASCII'ye ç
 | Konu | Karar | Neden |
 | --- | --- | --- |
 | Ajan çerçevesi | Yok; düz Python fonksiyonları | Her adım ayrı test edilir, 24 saatte hata ayıklamak kolay |
-| Zamanlama | APScheduler, saatte bir | Ek altyapı gerektirmez |
-| Veritabanı | Finalde SQLite, sonrasında PostgreSQL/PostGIS | Kurulum yok |
+| Zamanlama | APScheduler, saatte bir + açılışta bir kez (`backend/app/zamanlayici.py`) | Ek altyapı gerektirmez |
+| Veritabanı | PostgreSQL/PostGIS (Docker Compose); cihaz günlüğü SQLite'ta kalır | Sera poligonları ve mekânsal sorgular; tek komutla kurulum |
 | Dil modeli | Bulut API + yerel yedek (Ollama) + sabit şablon | İnternet kesilse de demo durmaz |
 | Cihaz iletişimi | HTTP, 60 saniyede bir | MQTT'den basit |
 | Final günü | Telefon hotspot'u, önbellekte son tahmin, kayıtlı bir çalıştırma | Her şey çökerse kayıt oynatılır |

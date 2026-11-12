@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("firatech-tema"); } catch (e) {}
+      if (t !== "acik" && t !== "koyu") t = matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik";
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+  <title>Seralarım · Fıratech Sera</title>
+  <link rel="icon" href="/assets/logo/firatech_ikon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="tasarim.css">
+</head>
+<body class="ciftci-govde">
+<main class="ciftci-icerik">
+  <!-- Seralarım -->
+  <section data-ekran="seralar" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="ciftci-ust">
+      <div><p class="soluk kucuk" id="bugun"></p><h1>Seralarım</h1></div>
+      <button type="button" class="ikon-dugme" id="btn-sera-ekle" aria-label="Sera ekle"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div id="ozet-kutu"></div>
+    <div id="sera-listesi" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div id="telegram-kart"></div>
+  </section>
+
+  <!-- Sera detayı -->
+  <section data-ekran="sera" hidden style="display:flex;flex-direction:column;gap:14px">
+    <div class="geri-satir">
+      <a href="#seralar" class="ikon-dugme duz" aria-label="Seralarıma dön"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+      <div><h1 id="d-ad"></h1><p class="soluk kucuk" id="d-alt"></p></div>
+    </div>
+    <div id="d-uyari"></div>
+    <div class="ciftci-kutular" id="d-simdi"></div>
+    <section class="kart ic" style="padding:14px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:15px" id="d-grafik-baslik">Tahmin</h2><span class="soluk kucuk" id="d-grafik-not"></span></div>
+      <div class="grafik-kap" style="height:200px;margin-top:8px"><canvas id="d-grafik" aria-label="Saatlik sıcaklık tahmini ve eşikler"></canvas></div>
+    </section>
+    <div class="pencere-liste" id="d-pencereler"></div>
+    <section class="kart" style="padding:4px 16px"><div class="satir-liste" id="d-esikler"></div></section>
+    <details class="acilir"><summary>Serayı düzenle</summary>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <label class="alan">Ürün<select id="d-urun"><option value="domates">Domates</option><option value="biber">Biber</option><option value="salatalik">Salatalık</option></select></label>
+        <button type="button" class="dugme" id="d-urun-kaydet">Ürünü kaydet</button>
+        <button type="button" class="dugme tehlike" id="d-sil">Serayı sil</button>
+      </div>
+    </details>
+    <p class="hata" id="d-hata" role="alert"></p>
+    <p class="soluk kucuk">Eşikler: T.C. Tarım ve Orman Bakanlığı yayınları, ziraat mühendisi onaylı.</p>
+  </section>
+
+  <!-- Uyarılar -->
+  <section data-ekran="uyarilar" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="ciftci-ust"><h1>Uyarılar</h1></div>
+    <p class="soluk kucuk">Seralarınız için gönderilen son uyarılar.</p>
+    <section class="kart ic" style="padding:4px 16px"><ul class="bildirim-liste" id="uyari-listesi" style="margin:0"></ul></section>
+  </section>
+
+  <!-- Hesabım -->
+  <section data-ekran="hesap" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="ciftci-ust"><h1>Hesabım</h1>
+      <button type="button" class="ikon-dugme duz" data-tema-dugme onclick="F.temaDegistir()"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></div>
+    <section class="kart ic" id="hesap-govde" style="display:flex;flex-direction:column;gap:14px"></section>
+    <p class="soluk kucuk"><a href="/panel/aydinlatma.html">Aydınlatma metni</a></p>
+  </section>
+</main>
+
+<nav class="alt-menu" aria-label="Alt menü">
+  <a href="#seralar" data-menu="seralar"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20V10l7-5 7 5v10M9 20v-6h6v6"/></svg>Seralarım</a>
+  <a href="#uyarilar" data-menu="uyarilar"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>Uyarılar</a>
+  <a href="#hesap" data-menu="hesap"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Hesabım</a>
+</nav>
+
+<!-- sera ekle -->
+<dialog class="modal" id="ekle-modal" aria-labelledby="ekle-baslik">
+  <div class="modal-ust"><h2 id="ekle-baslik">Sera ekle</h2>
+    <button type="button" class="ikon-dugme duz" data-kapat aria-label="Kapat"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <form class="modal-govde" id="ekle-formu" novalidate>
+    <label class="alan">Sera adı<input name="ad" maxlength="200" placeholder="ör. Sahil serası" required></label>
+    <label class="alan">Ürün<select name="urun"><option value="domates">Domates</option><option value="biber">Biber</option><option value="salatalik">Salatalık</option></select></label>
+    <div>
+      <p style="font-size:14px;font-weight:500;margin-bottom:6px">Konum <span class="soluk" style="font-weight:400">· haritada seranızın üstüne dokunun</span></p>
+      <div id="ekle-harita" class="harita-mini"></div>
+      <button type="button" class="dugme kucuk" id="btn-konumum" style="margin-top:8px">Bulunduğum konumu kullan</button>
+      <p class="soluk kucuk" id="konum-yazi" style="margin-top:6px">Konum seçilmedi.</p>
+    </div>
+    <p class="hata" role="alert"></p>
+    <div class="modal-alt"><button type="button" class="dugme" data-kapat>Vazgeç</button><button type="submit" class="dugme birincil">Ekle</button></div>
+  </form>
+</dialog>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script src="ortak.js"></script>
+<script src="hesabim.js"></script>
+<script src="ciftci.js"></script>
+</body>
+</html>

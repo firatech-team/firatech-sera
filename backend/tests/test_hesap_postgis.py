@@ -1,0 +1,260 @@
+"""Web hesapları uçtan uca (PostGIS): kayıt, giriş, kurum onayı, Telegram koduyla şifre, rol bazlı veri ayrımı.
+TEST_DATABASE_URL yoksa atlanır."""
+import os
+import re
+
+import pytest
+
+from tests.test_api_postgis import sahte_tahmin
+
+ADRES = os.getenv("TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not ADRES, reason="TEST_DATABASE_URL tanımlı değil")
+H = {"X-Bot-Anahtari": "gizli"}
+
+
+@pytest.fixture()
+def istemci(monkeypatch, tmp_path):
+    from sqlalchemy import create_engine, text
+    with create_engine(ADRES).begin() as b:
+        b.execute(text("DROP TABLE IF EXISTS dogrulama_kodlari, kullanicilar, sensor_okumalari, cihazlar, bildirimler, "
+                       "risk_kayitlari, seralar, ciftciler, kurumlar CASCADE"))
+    for k, v in {"DATABASE_URL": ADRES, "ZAMANLAYICI_AKTIF": "0", "ORNEK_VERI": "1", "TELEGRAM_BOT_TOKEN": "DUMMY",
+                 "BOT_API_ANAHTARI": "gizli", "SENSOR_SIMULASYON": "0", "GIRIS_ZORUNLU": "1",
+                 "PANEL_KULLANICILAR": "belediye:b2:izleyici", "YONETICI_SIFRESI": "yonetici-sifre",
+                 "DEMO_SIFRESI": "demo-sifre-1", "VERI_DIZINI": str(tmp_path)}.items():
+        monkeypatch.setenv(k, v)
+    from app import canli, db, gunluk, hesap, hesaplama, iklim, veri
+    from app.model import cikarim
+    db.motor.cache_clear()
+    db._oturum_fabrikasi.cache_clear()
+    hesap._DENEMELER.clear()
+    hesap.onbellek_temizle()
+    monkeypatch.setattr(veri, "VERI_DIZINI", tmp_path)
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: sahte_tahmin(hesaplama.simdi_yerel()))
+    monkeypatch.setattr(iklim, "dinamik_esikler", lambda *a, **k: None)
+    monkeypatch.setattr(canli, "simdiki", lambda *a, **k: {"sicaklik_c": 10.0, "durum": "açık", "kaynak": "canli",
+                                                         "zaman": "2026-11-10T02:00", "son_24_saat": []})
+    monkeypatch.setattr(cikarim, "MODEL_DIZINI", tmp_path)
+    monkeypatch.setattr(gunluk, "DB", tmp_path / "gunluk.db")
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app, follow_redirects=False) as c:
+        yield c
+    db.motor.cache_clear()
+    db._oturum_fabrikasi.cache_clear()
+
+
+def gir(c, kimlik, sifre):
+    c.post("/api/cikis")
+    return c.post("/api/giris", json={"kullanici": kimlik, "sifre": sifre})
+
+
+def ciftci_kaydol(c, telefon, ad="Ali Veli", sifre="ali-sifre-1", **ek):
+    c.post("/api/cikis")
+    return c.post("/api/hesap/kayit", json={"tur": "ciftci", "ad": ad, "telefon": telefon, "sifre": sifre,
+                                            "kvkk": True, **ek})
+
+
+def test_ilk_kurulum_yonetici_ve_demo_hesaplari(istemci, tmp_path):
+    r = gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    assert r.status_code == 200 and r.json()["rol"] == "yonetici" and r.json()["yonlendir"] == "/panel/"
+    hesaplar = istemci.get("/api/hesaplar").json()
+    assert {h["rol"] for h in hesaplar} == {"yonetici", "kurum", "ciftci"} and len(hesaplar) == 5
+    dosya = (tmp_path / "hesaplar.txt").read_text(encoding="utf-8")
+    assert "kurum@ornek.test" in dosya and "0500 000 00 01" in dosya and "demo-sifre-1" not in dosya
+    # demo kurum 8 seranın hepsini, demo çiftçi A yalnızca kendi 3 serasını görür
+    assert gir(istemci, "kurum@ornek.test", "demo-sifre-1").json()["rol"] == "kurum"
+    assert len(istemci.get("/api/risk-map").json()["features"]) == 8
+    r = gir(istemci, "0500 000 00 01", "demo-sifre-1")
+    assert r.json()["rol"] == "ciftci" and r.json()["yonlendir"] == "/panel/ciftci.html"
+    adlar = {f["properties"]["ad"] for f in istemci.get("/api/risk-map").json()["features"]}
+    assert adlar == {"Sera 1 · Beykonak yolu", "Sera 2 · Beykonak yolu", "Sera 7 · Batı"}
+    f = istemci.get("/api/risk-map").json()["features"][0]["properties"]
+    assert f["durum"] in ("onlem", "takip", "yok", "veri_yok") and f["telegram_bagli"] is False
+    if f["don"]:
+        assert f["don"]["durum"] in ("onlem", "takip", "yok") and isinstance(f["don"]["pencereler"], list)
+    assert istemci.get("/api/hesap").json()["kurum"] == "Örnek Üretici Kooperatifi (demo)"
+    o = istemci.get("/api/ozet").json()
+    assert o["sera_sayisi"] == 3 and o["ciftci_sayisi"] == 1
+    assert all(b["sera"] in adlar for b in o["son_bildirimler"])
+
+
+def test_giris_zorunlu_ve_hatali_giris_siniri(istemci):
+    assert istemci.get("/api/ozet").status_code == 401
+    assert istemci.get("/panel/").status_code == 307
+    for _ in range(10):
+        assert gir(istemci, "0532 000 00 00", "yanlis-sifre").status_code == 401
+    assert gir(istemci, "532 000 00 00", "yanlis-sifre").status_code == 429        # aynı numara: 15 dk kilit
+    # Docker'da herkes aynı IP'den görünür: başka bir hesabın girişi kilitlenmez
+    assert gir(istemci, "yonetici@firatech.local", "yonetici-sifre").status_code == 200
+
+
+def test_ciftci_kaydi_kendi_verisi_ve_yetki_sinirlari(istemci):
+    assert ciftci_kaydol(istemci, "0532 111 22 33", kvkk=False).status_code == 422
+    assert ciftci_kaydol(istemci, "0532 111 22 33", sifre="kisa").status_code == 422
+    assert ciftci_kaydol(istemci, "12345").status_code == 422
+    r = ciftci_kaydol(istemci, "+90 532 111 22 33")
+    assert r.status_code == 201 and r.json()["yonlendir"] == "/panel/ciftci.html"
+    assert ciftci_kaydol(istemci, "05321112233").status_code == 409            # aynı numara, farklı yazım
+    assert gir(istemci, "532 111 22 33", "ali-sifre-1").status_code == 200
+    b = istemci.get("/api/ben").json()
+    assert b["rol"] == "ciftci" and b["kullanici"] == "0532 111 22 33"
+    h = istemci.get("/api/hesap").json()
+    assert h["ciftci"]["telegram_bagli"] is False and h["ciftci"]["sera_sayisi"] == 0 and h["ciftci"]["kayit_kodu"]
+    assert istemci.get("/api/risk-map").json()["features"] == []
+    # kendi serasını ekler, düzenler, siler
+    sera = {"ad": "Ev serası", "urun": "biber", "enlem": 36.36, "boylam": 30.28}
+    sid = istemci.post(f"/api/ciftciler/{b['ciftci_id']}/seralar", json=sera).json()["sera_id"]
+    assert [f["properties"]["id"] for f in istemci.get("/api/risk-map").json()["features"]] == [sid]
+    assert istemci.get(f"/api/seralar/{sid}/risk").status_code == 200
+    r = istemci.patch(f"/api/seralar/{sid}", json={"urun": "domates"})
+    assert r.json() == {"id": sid, "ad": "Ev serası", "urun": "domates"}
+    # başkasının serası ve çiftçisi görünmez, yönetici işleri yasak
+    assert istemci.get("/api/seralar/1/risk").status_code == 404
+    assert istemci.get("/api/seralar/1/canli").status_code == 404
+    assert istemci.patch("/api/seralar/1", json={"urun": "biber"}).status_code == 404
+    assert istemci.delete("/api/seralar/1").status_code == 404
+    assert istemci.post("/api/ciftciler/1/seralar", json=sera).status_code == 404
+    assert istemci.post("/api/register-farmer", json={"ad": "X"}).status_code == 403
+    for yontem, yol in [("POST", "/api/hesapla"), ("POST", "/api/kurumlar"), ("POST", "/api/cihazlar"),
+                        ("POST", "/mod"), ("GET", "/mod"), ("GET", "/gunluk"), ("GET", "/api/hesaplar"),
+                        ("POST", "/api/veri-guncelle"), ("POST", "/api/hesaplar/1/onayla")]:
+        assert istemci.request(yontem, yol, json={}).status_code == 403, yol
+    assert all(z["don"] <= 1 for z in istemci.get("/api/zaman-cizelgesi?esik=0").json())
+    assert istemci.delete(f"/api/seralar/{sid}").json()["silindi"] is True
+    # bildirim ayarı ve ad
+    assert istemci.patch("/api/hesap", json={"bildirim_acik": False, "ad": "Ali Yılmaz"}).status_code == 200
+    h = istemci.get("/api/hesap").json()
+    assert h["ad"] == "Ali Yılmaz" and h["ciftci"]["bildirim_acik"] is False
+
+
+def test_kayit_kodu_ile_mevcut_ciftciye_baglanir(istemci):
+    gir(istemci, "kurum@ornek.test", "demo-sifre-1")
+    k = istemci.post("/api/register-farmer", json={"ad": "Ayşe", "seralar": [
+        {"ad": "A1", "urun": "domates", "enlem": 36.35, "boylam": 30.29}]}).json()
+    assert ciftci_kaydol(istemci, "0533 000 00 01", kayit_kodu="YANLIS").status_code == 404
+    r = ciftci_kaydol(istemci, "0533 000 00 01", ad="Ayşe", kayit_kodu=k["kayit_kodu"].lower())
+    assert r.status_code == 201
+    assert [f["properties"]["ad"] for f in istemci.get("/api/risk-map").json()["features"]] == ["A1"]
+    # aynı kodla ikinci hesap açılamaz
+    assert ciftci_kaydol(istemci, "0533 000 00 02", kayit_kodu=k["kayit_kodu"]).status_code == 404
+
+
+def test_kurum_onay_bekler_kendi_ciftcilerini_gorur(istemci):
+    istemci.post("/api/cikis")
+    govde = {"tur": "kurum", "ad": "Zeynep Kaya", "eposta": "Zeynep@Kooperatif.org", "sifre": "kurum-sifre-1",
+             "kvkk": True, "kurum_adi": "Kumluca Deneme Kooperatifi", "kurum_turu": "kooperatif"}
+    r = istemci.post("/api/hesap/kayit", json=govde)
+    assert r.status_code == 201 and r.json()["onay_bekliyor"] is True
+    assert istemci.post("/api/hesap/kayit", json=govde).status_code == 409
+    r = gir(istemci, "zeynep@kooperatif.org", "kurum-sifre-1")
+    assert r.status_code == 403 and "onay" in r.json()["detail"]
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    bekleyen = next(h for h in istemci.get("/api/hesaplar").json() if not h["onayli"])
+    assert bekleyen["kurum"] == "Kumluca Deneme Kooperatifi"
+    assert istemci.post(f"/api/hesaplar/{bekleyen['id']}/onayla").status_code == 200
+    assert gir(istemci, "zeynep@kooperatif.org", "kurum-sifre-1").json()["rol"] == "kurum"
+    assert istemci.get("/api/risk-map").json()["features"] == []            # demo kurumun seraları görünmez
+    # kurum, kurum_id başka verse de çiftçiyi kendi kurumuna kaydeder
+    k = istemci.post("/api/register-farmer", json={"ad": "Hasan", "kurum_id": 1, "seralar": [
+        {"ad": "H1", "urun": "biber", "enlem": 36.35, "boylam": 30.29}]}).json()
+    assert [f["properties"]["ciftci"] for f in istemci.get("/api/risk-map").json()["features"]] == ["Hasan"]
+    assert istemci.post(f"/api/ciftciler/{k['ciftci_id']}/seralar",
+                        json={"ad": "H2", "urun": "domates", "enlem": 36.35, "boylam": 30.29}).status_code == 201
+    assert istemci.get("/api/ozet").json()["sera_sayisi"] == 2
+    assert istemci.post("/api/ciftciler/1/seralar", json={"ad": "Z", "urun": "biber", "enlem": 36.3,
+                                                         "boylam": 30.2}).status_code == 404
+    assert istemci.post("/api/hesapla").status_code == 403
+
+
+def test_telegram_kodu_ile_web_hesabi(istemci, monkeypatch):
+    from app import bildirim
+    giden = []
+    monkeypatch.setattr(bildirim, "telegram_gonder", lambda chat, metin: giden.append((chat, metin)) or "gonderildi")
+    istemci.post("/api/register-farmer", headers=H, json={"ad": "Mehmet", "telegram_chat_id": "777", "seralar": [
+        {"ad": "Biber serası", "urun": "biber", "enlem": 36.36, "boylam": 30.28}]})
+    assert istemci.post("/api/telegram/web-kodu", json={"chat_id": "777"}).status_code == 401      # bot anahtarı yok
+    assert istemci.post("/api/telegram/web-kodu", headers=H, json={"chat_id": "999"}).status_code == 404
+    r = istemci.post("/api/telegram/web-kodu", headers=H, json={"chat_id": "777"})
+    assert r.status_code == 200 and r.json() == {"durum": "gonderildi", "web_hesabi_var": False}
+    assert giden[-1][0] == "777"
+    kod = re.search(r"\b(\d{6})\b", giden[-1][1]).group(1)
+    assert kod not in r.text                                                   # kod yanıtta dönmez
+    istemci.post("/api/cikis")
+    yanlis = "000000" if kod != "000000" else "111111"
+    assert istemci.post("/api/hesap/telegram-sifre", json={"kod": yanlis, "telefon": "0534 000 00 00",
+                                                           "sifre": "yeni-sifre-1"}).status_code == 400
+    r = istemci.post("/api/hesap/telegram-sifre", json={"kod": kod, "telefon": "0534 000 00 00", "sifre": "yeni-sifre-1"})
+    assert r.status_code == 200 and istemci.get("/api/ben").json()["rol"] == "ciftci"
+    assert [f["properties"]["ad"] for f in istemci.get("/api/risk-map").json()["features"]] == ["Biber serası"]
+    assert istemci.get("/api/hesap").json()["ciftci"]["telegram_bagli"] is True
+    # kod bir kez kullanılır
+    assert istemci.post("/api/hesap/telegram-sifre", json={"kod": kod, "telefon": "0534 000 00 00",
+                                                           "sifre": "baska-sifre-1"}).status_code == 400
+    # şifremi unuttum: sitede telefonla kod istenir, yeni kodla şifre yenilenir
+    istemci.post("/api/cikis")
+    r = istemci.post("/api/hesap/kod-iste", json={"telefon": "0534 000 00 00"})
+    assert r.status_code == 200 and giden[-1][0] == "777"
+    kod2 = re.search(r"\b(\d{6})\b", giden[-1][1]).group(1)
+    n = len(giden)
+    assert istemci.post("/api/hesap/kod-iste", json={"telefon": "0599 999 99 99"}).json() == r.json()   # aynı yanıt
+    assert len(giden) == n
+    assert istemci.post("/api/hesap/telegram-sifre", json={"kod": kod2, "telefon": "0534 000 00 00",
+                                                           "sifre": "en-yeni-sifre"}).status_code == 200
+    assert gir(istemci, "0534 000 00 00", "yeni-sifre-1").status_code == 401
+    assert gir(istemci, "0534 000 00 00", "en-yeni-sifre").status_code == 200
+    assert istemci.post("/api/telegram/web-kodu", headers=H, json={"chat_id": "777"}).json()["web_hesabi_var"] is True
+
+
+def test_sifre_degisince_eski_oturum_duser_ve_hesap_silme(istemci):
+    from fastapi.testclient import TestClient
+    from app import hesap
+    ciftci_kaydol(istemci, "0535 000 00 00")
+    eski_cerez = istemci.cookies.get("firatech_oturum")
+    sid = istemci.post(f"/api/ciftciler/{istemci.get('/api/ben').json()['ciftci_id']}/seralar",
+                       json={"ad": "S", "urun": "biber", "enlem": 36.36, "boylam": 30.28}).json()["sera_id"]
+    assert istemci.post("/api/hesap/sifre", json={"eski": "yanlis-sifre", "yeni": "yeni-sifre-9"}).status_code == 400
+    assert istemci.post("/api/hesap/sifre", json={"eski": "ali-sifre-1", "yeni": "yeni-sifre-9"}).status_code == 200
+    assert istemci.get("/api/hesap").status_code == 200                        # bu tarayıcıda oturum sürer
+    hesap.onbellek_temizle()
+    baska = TestClient(istemci.app)
+    baska.cookies.set("firatech_oturum", eski_cerez)
+    assert baska.get("/api/ozet").status_code == 401                           # eski çerez düştü
+    # KVKK: hesap silinince çiftçi kaydı, seraları ve web hesabı gider
+    assert istemci.request("DELETE", "/api/hesap", json={"sifre": "yanlis"}).status_code == 400
+    assert istemci.request("DELETE", "/api/hesap", json={"sifre": "yeni-sifre-9"}).json()["silindi"] is True
+    assert gir(istemci, "0535 000 00 00", "yeni-sifre-9").status_code == 401
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    assert istemci.get(f"/api/seralar/{sid}/risk").status_code == 404
+    assert not any(h["telefon"] == "0535 000 00 00" for h in istemci.get("/api/hesaplar").json())
+
+
+def test_yonetici_gecici_sifre_ve_kurum_basvurusu_reddi(istemci):
+    istemci.post("/api/cikis")
+    istemci.post("/api/hesap/kayit", json={"tur": "kurum", "ad": "Can", "eposta": "can@belediye.gov.tr",
+                                           "sifre": "can-sifre-12", "kvkk": True, "kurum_adi": "Deneme Belediyesi",
+                                           "kurum_turu": "belediye"})
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    hs = istemci.get("/api/hesaplar").json()
+    can = next(h for h in hs if h["eposta"] == "can@belediye.gov.tr")
+    ben = istemci.get("/api/ben").json()["kullanici_id"]
+    assert istemci.delete(f"/api/hesaplar/{ben}").status_code == 400            # kendini silemez
+    assert istemci.delete(f"/api/hesaplar/{can['id']}").json()["silindi"] is True
+    from app import db
+    from sqlalchemy import select
+    with db.oturum() as s:
+        assert not s.scalars(select(db.Kurum).where(db.Kurum.ad == "Deneme Belediyesi")).first()
+    ciftci = next(h for h in hs if h["telefon"] == "0500 000 00 02")
+    sifre = istemci.post(f"/api/hesaplar/{ciftci['id']}/gecici-sifre").json()["sifre"]
+    assert len(sifre) == 10 and gir(istemci, "05000000002", sifre).status_code == 200
+    assert gir(istemci, "05000000002", "demo-sifre-1").status_code == 401
+
+
+def test_izleyici_her_seyi_gorur_hicbir_seyi_degistiremez(istemci):
+    assert gir(istemci, "belediye", "b2").json()["rol"] == "izleyici"
+    assert len(istemci.get("/api/risk-map").json()["features"]) == 8
+    assert istemci.get("/gunluk").status_code == 200 and istemci.get("/mod").status_code == 200
+    assert istemci.post("/api/hesapla").status_code == 403
+    assert istemci.patch("/api/seralar/1", json={"urun": "biber"}).status_code == 403
+    assert istemci.get("/api/hesap").status_code == 400                       # ayar dosyası hesabı
+    assert istemci.get("/api/hesaplar").status_code == 403

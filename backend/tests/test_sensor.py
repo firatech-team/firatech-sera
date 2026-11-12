@@ -1,0 +1,60 @@
+from datetime import datetime, timedelta
+
+from app import sensor
+
+
+def okumalar(gun=3, gece_fark=2.0, gunduz_fark=8.0, isitici_gece=False):
+    t0 = datetime(2026, 11, 1)
+    sonuc = []
+    for i in range(gun * 24):
+        z = t0 + timedelta(hours=i)
+        gece = z.hour < 7 or z.hour >= 19
+        dis = 8.0 if gece else 18.0
+        ic = dis + (gece_fark if gece else gunduz_fark)
+        isitici = isitici_gece and gece
+        if isitici:
+            ic += 6
+        sonuc.append((z, ic, dis, isitici))
+    return sonuc
+
+
+def test_kalibrasyon_saat_dilimine_gore_ogrenilir():
+    k = sensor.kalibrasyon_ogren(okumalar(), dilim_saat=3, en_az=36)
+    assert abs(sensor.kalibrasyon_farki(k, datetime(2026, 11, 5, 3)) - 2.0) < 1.0   # gece (az örnekte ortalamaya hafif çekilir)
+    assert abs(sensor.kalibrasyon_farki(k, datetime(2026, 11, 5, 13)) - 8.0) < 1.0  # gündüz
+    assert k["okuma"] == 72
+
+
+def test_az_okumayla_kalibrasyon_yok():
+    assert sensor.kalibrasyon_ogren(okumalar(gun=1), en_az=36) is None
+
+
+def test_isitici_acik_okumalar_ogrenmeye_katilmaz():
+    k = sensor.kalibrasyon_ogren(okumalar(gun=4, isitici_gece=True), en_az=20)
+    assert "0" not in k["dilimler"] and "1" not in k["dilimler"]      # gece dilimleri hiç öğrenilmedi
+    assert abs(sensor.kalibrasyon_farki(k, datetime(2026, 11, 5, 3)) - k["ortalama"]) < 1e-9
+
+
+def test_kalibrasyon_tahmine_uygulanir():
+    k = {"dilimler": {"1": 2.0}, "ortalama": 5.0, "dilim_saat": 3, "okuma": 50}
+    s = [datetime(2026, 11, 5, 4), datetime(2026, 11, 5, 13)]
+    m = sensor.kalibrasyon_uygula(s, {"ecmwf": [-1.0, None]}, k)
+    assert m == {"ecmwf": [1.0, None]}
+    assert sensor.kalibrasyon_uygula(s, {"ecmwf": [1.0, 2.0]}, None) == {"ecmwf": [1.0, 2.0]}
+
+
+def test_anlik_kontrol():
+    olaylar = [o for o, _ in sensor.anlik_kontrol("biber", ic_c=0.5, toprak=20)]
+    assert olaylar == ["ic_don", "kuru"]
+    assert [o for o, _ in sensor.anlik_kontrol("biber", ic_c=36.0, toprak=50)] == ["ic_sicak"]
+    assert sensor.anlik_kontrol("domates", ic_c=12.0, toprak=50) == []
+
+
+def test_simulasyon_modeli_makul():
+    import random
+
+    from app import sensor_sim
+    r = random.Random(1)
+    gece = sensor_sim.ic_sicaklik(5.0, 3, 0, r, 0)
+    oglen = sensor_sim.ic_sicaklik(15.0, 13, 0, r, 0)
+    assert 5.5 < gece < 8.5 and oglen - 15 > 6

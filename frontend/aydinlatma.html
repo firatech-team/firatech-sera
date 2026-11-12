@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Aydınlatma metni · Fıratech Sera</title>
+  <link rel="icon" href="/assets/logo/firatech_ikon.svg">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("firatech-tema"); } catch (e) {}
+      if (t !== "acik" && t !== "koyu") t = matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik";
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/tasarim.css">
+</head>
+<body>
+<main class="hesap-sayfa">
+  <article class="hesap-kutu" style="max-width:680px;gap:16px;line-height:1.6">
+    <a href="javascript:history.back()" class="ikon-dugme duz" aria-label="Geri" style="margin-left:-10px"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1>Kişisel verilerin işlenmesi hakkında aydınlatma metni</h1>
+    <p class="soluk">Fıratech Sera, Kumluca'daki seralar için don ve aşırı sıcak erken uyarı sistemidir. Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında hangi verileri neden işlediğimizi anlatır.</p>
+    <h2 style="font-size:18px;margin-top:8px">Hangi verileri işliyoruz?</h2>
+    <ul>
+      <li>Ad soyad; çiftçi hesabında telefon numarası, kurum hesabında e-posta adresi ve kurum adı.</li>
+      <li>Şifreniz: şifrenin kendisi değil, geri çevrilemeyen özeti saklanır.</li>
+      <li>Telegram'ı bağlarsanız Telegram sohbet kimliğiniz.</li>
+      <li>Seralarınızın adı, konumu ve ürünü.</li>
+      <li>Serada cihaz varsa iç sıcaklık, nem, toprak nemi ve ısıtıcı/pompa durumu ölçümleri.</li>
+      <li>Seralarınız için hesaplanan risk ve size gönderilen uyarılar; son giriş zamanınız.</li>
+    </ul>
+    <h2 style="font-size:18px;margin-top:8px">Neden işliyoruz?</h2>
+    <p>Seranızın konumu ve ürününe göre don ve aşırı sıcak riskini hesaplamak, size zamanında uyarı göndermek, hesabınıza güvenli giriş sağlamak ve bağlı olduğunuz kurumun (kooperatif, belediye vb.) üyelerinin seralarını takip edebilmesi için.</p>
+    <h2 style="font-size:18px;margin-top:8px">Verilerinizi kimler görür?</h2>
+    <p>Siz; kaydınız bir kuruma bağlıysa o kurumun yetkili hesapları; sistem yöneticisi. Başka çiftçiler ya da başka kurumlar sizin verilerinizi göremez.</p>
+    <h2 style="font-size:18px;margin-top:8px">Hangi dış hizmetler kullanılıyor?</h2>
+    <ul>
+      <li><b>Open-Meteo:</b> hava tahmini için seranızın konumu yaklaşık 1 km'ye yuvarlanarak gönderilir.</li>
+      <li><b>OpenStreetMap Nominatim:</b> uyarıda ilçe adını yazmak için yine yaklaşık 1 km'ye yuvarlanmış konum gönderilir.</li>
+      <li><b>Telegram:</b> uyarılar sohbet kimliğinize gönderilir; mesaj metinleri Telegram üzerinden iletilir.</li>
+      <li>Harita görüntüleri (OpenStreetMap, Esri) ve yazı tipi (Google Fonts) tarayıcınız tarafından ilgili sunuculardan yüklenir.</li>
+    </ul>
+    <p>Uyarı metinlerini yazan dil modeli kendi sunucumuzda çalışır; verileriniz bir yapay zekâ hizmetine gönderilmez.</p>
+    <h2 style="font-size:18px;margin-top:8px">Ne kadar süre saklıyoruz, nasıl silersiniz?</h2>
+    <p>Verileriniz hesabınız silinene kadar saklanır. Sitede <b>Hesabım › Hesabı sil</b> ya da Telegram botunda <b>/sil</b> ile kaydınızı, seralarınızı, konumlarını ve uyarı geçmişinizi kalıcı olarak silebilirsiniz. Telegram sohbetinizde daha önce gelen mesajlar Telegram'da kalır; onları sohbeti silerek kaldırabilirsiniz.</p>
+    <h2 style="font-size:18px;margin-top:8px">Haklarınız</h2>
+    <p>Kanunun 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini ya da silinmesini isteme ve işlemeye itiraz etme haklarınız vardır. Başvurularınızı bağlı olduğunuz kurum aracılığıyla ya da Telegram botu üzerinden iletebilirsiniz.</p>
+  </article>
+</main>
+</body>
+</html>

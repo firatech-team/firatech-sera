@@ -1,27 +1,90 @@
 # Ürün kritik sıcaklık eşikleri.
 # KURAL: Kaynağı ve uzman teyidi olmayan eşikle sistem gerçek uyarı üretmez.
-# esik_c boş (null) olduğu sürece servis "temsili eşik" ile çalışır ve bunu çıktıda açıkça işaretler.
-surum: "0.1"
+# Eşik durumu (backend/app/ayar.py → esik_bilgisi):
+#   teyitli  : değer + kaynak + uzman_teyidi → gerçek eşik
+#   kaynakli : değer + kaynak (resmi), uzman teyidi yok → değer kullanılır, her çıktıda "teyit bekliyor" yazar
+#   temsili  : değer ya da kaynak yok → temsili_* değeri kullanılır ve "temsili" yazar
+# Not: eşikler bitki dokusu içindir, değerlendirme DIŞ hava tahminiyle yapılır; temkin payı bu farkı karşılar.
+#   esik_c       : don (soğuk) kritik sıcaklığı, °C — bunun altı risk
+#   sicak_esik_c : aşırı sıcak kritik sıcaklığı, °C — bunun üstü risk
+surum: "0.3"
 
 urunler:
   domates:
-    esik_c: null            # TODO: ziraat literatüründen kaynaklı değer
-    kaynak: null            # TODO: yayın / kurum adı ve bağlantı
-    uzman_teyidi: null      # TODO: teyit eden uzman ve tarih
+    esik_c: -2.0            # bu sıcaklıkta bitki tamamen zarar görür
+    sicak_esik_c: 35.0      # üstünde meyve tutumu düzensizleşir
+    kaynak: "T.C. Tarım ve Orman Bakanlığı, Alata Bahçe Kültürleri Araştırma Enstitüsü — Örtüaltı Domates Yetiştiriciliği: 'Yetiştirme döneminde sıcaklık −2 °C'ye düşerse bitki tamamen zarar görür … 15 °C'nin altına ve 35 °C'nin üstüne çıktığı zaman meyve tutumunda düzensizlikler olmaktadır.' Destekleyen: Atatürk Bahçe Kültürleri Merkez Araştırma Enstitüsü (Yalova), Domates Sulaması: −2/−3 °C'de ölebilirler."
+    baglanti: "https://arastirma.tarimorman.gov.tr/alata/Belgeler/Diger-belgeler/%C3%96rt%C3%BCalt%C4%B1DomatesYeti%C5%9Ftiricili%C4%9FiAAta.pdf"
+    uzman_teyidi: "Ziraat mühendisi, 11.11.2026 — domates −2/35 °C, biber 0/35 °C, salatalık 0/30 °C eşikleri onaylandı"
   biber:
-    esik_c: null
-    kaynak: null
-    uzman_teyidi: null
+    esik_c: 0.0             # 0 °C'yi ancak çok kısa süre atlatır; −2/−3 °C'de tamamen zararlanır
+    sicak_esik_c: 35.0      # üstünde büyüme çok yavaşlar
+    kaynak: "T.C. Tarım ve Orman Bakanlığı, Alata Bahçe Kültürleri Araştırma Enstitüsü — Biber Yetiştiriciliği (D. Argün, 2022): 'Bitkiler 0 °C ve bazen 2 °C'ye kadar olan çok kısa süreli soğukları nadiren donmadan atlatırlar … eksi 2-3 °C'ye düştüğü zaman tamamen zararlanır … 35 °C'nin üstündeki sıcaklıklarda bitki gelişmesi ve büyümesi çok yavaşlar.'"
+    baglanti: "https://arastirma.tarimorman.gov.tr/alata/Belgeler/brosurler/brosur2022/BiberYeti%C5%9Ftiricili%C4%9Fi-DuyguARG%C3%9CN.pdf"
+    uzman_teyidi: "Ziraat mühendisi, 11.11.2026 — domates −2/35 °C, biber 0/35 °C, salatalık 0/30 °C eşikleri onaylandı"
+  salatalik:
+    esik_c: 0.0             # sıfırın altında hemen etkilenir
+    sicak_esik_c: 30.0      # üstünde geçici solgunluk; 40 °C üstünde yanık ve bitki kaybı
+    kaynak: "Don: T.C. Tarım ve Orman Bakanlığı, Isparta İl Tarım ve Orman Müdürlüğü — Hıyar Yetiştiriciliği: 'soğuklara karşı çok hassastır, sıcaklık sıfırın altına düştüğünde hemen etkilenir.' Sıcak: Alata Bahçe Kültürleri Araştırma Enstitüsü — Örtüaltı Hıyar Yetiştiriciliği (V. Aras, 2022): 30 °C üzerinde geçici solgunluklar, 40 °C üzerinde yanıklar ve bitki kaybı."
+    baglanti: "https://arastirma.tarimorman.gov.tr/alata/Belgeler/brosurler/brosur2022/OrtualtiHiyarYetistiriciligi-VeyselARAS.pdf"
+    baglanti_don: "https://isparta.tarimorman.gov.tr/Belgeler/Faydal%C4%B1%20Bilgiler/%E2%80%8BBitkisel%20Yeti%C5%9Ftiricilik/Sebze%20Yeti%C5%9Ftiricili%C4%9Fi/H%C4%B1yar%20Yeti%C5%9Ftiricili%C4%9Fi.pdf"   # don eşiğinin kaynağı (#3)
+    uzman_teyidi: "Ziraat mühendisi, 11.11.2026 — domates −2/35 °C, biber 0/35 °C, salatalık 0/30 °C eşikleri onaylandı"
 
-temsili_esik_c: 2.0         # yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir
+# Yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir.
+temsili_esik_c: 2.0
+temsili_sicak_esik_c: 35.0
 
 ayarlar:
   temkin_payi_c: 1.0        # dış tahmin ile sera içi fark belirsizliği
   bosluk_toleransi_saat: 1
-  en_kisa_sure_saat: 1
+  en_kisa_sure_saat: 1      # risk penceresi en az bu kadar saat (harita ve takip notu); önlem kuralının süresi bildirim.onlem
   hazirlik_suresi_saat: 2
+
+# Risk skoru (0–1) ayarları — bkz. backend/app/skor.py
+skor:
+  urun_agirligi: 0.7        # ürün eşiğine yakınlık
+  iklim_agirligi: 0.3       # dinamik (yüzdelik) eşiğe göre ekstremlik
+  model_agirligi: 0.25      # eğitilmiş modelin olay olasılığı (backend/modeller/{olay}.joblib varsa)
+  rampa_c: 3.0              # eşik + temkin payının bu kadar uzağından itibaren skor artmaya başlar
+  seviye_yuksek: 0.6        # bu ve üstü: "yüksek" (haritada kırmızı)
+  seviye_orta: 0.3
+  yuzdelik_soguk: 1         # dinamik eşik: soğuk için 1. yüzdelik (makale)
+  yuzdelik_sicak: 99        # sıcak için 99. yüzdelik
+  iklim_yili: 10            # dinamik eşik için kullanılan geçmiş yıl sayısı
+
+# Telegram bildirimi — bkz. backend/app/hesaplama.py (bildirim_ayari, onceki_bildirim)
+bildirim:
+  en_dusuk_seviye: "düşük"  # bu seviye ve üstündeki her risk penceresi bildirilir; "düşük" = hepsi
+                            # (kural: uyarı silinmez; aşağıdaki önlem koşulunu sağlamayan pencere "takip edin" notudur)
+  tolerans_saat: 3          # örtüşen ya da bu kadar yakın pencereler aynı olay sayılır (tekrar mesaj yok)
+  onlem:                    # iki kademeli mesaj (#4): her pencere bildirilir, ama yalnızca bu koşulu sağlayan
+                            # pencere "önlem alın" uyarısıdır; diğerleri "takip edin" notu olarak gider
+    temkin_payi_c: 0.5      # eşik bu kadar yukarı çekilerek ...
+    en_az_model: 2          # ... en az bu kadar model eşiği aşmalı (veri olan model daha azsa hepsi)
+    en_kisa_sure_saat: 1    # ... en az bu kadar saat (taramada 2 saat de olay kaybetmeden benzer sonuç verdi)
+  takip_en_fazla_gun: 3     # "takip edin" notu en fazla bu kadar gün sonrası için; "önlem alın" tahmin ufkunun tamamında (#4)
+                            # Kaynak: Antalya istasyon ölçümüyle tarama, backtest/istasyon_ayar_taramasi.py
+
+veri:
+  tahmin_gun: 7             # Open-Meteo tahmin ufku (ICON ~7,5 gün, ECMWF/GFS daha uzun)
+  gecmis_gun: 2             # grafikte önceki günler (Open-Meteo past_days)
+  haftalik_guncelleme: true # eğitim verisini uzat, tahmin düzeltme ve modelleri yenile (Pazartesi 03:17)
+  # Canlı risk hesabında tahmin düzeltme. KAPALI: düzeltme ölçüme değil, ECMWF IFS 9 km analizine göre
+  # öğreniliyor ve Kumluca'da tahmini fazla soğuğa çekebilir (#4). İstasyon ölçümüyle doğrulanınca açılacak.
+  # Tablo yine haftalık güncellenir; TAHMIN_DUZELTME=1 ortam değişkeni bu ayarı ezer.
+  tahmin_duzeltme: false
+
+sensor:
+  toprak_nemi_esik_yuzde: 30    # altı: "toprak kuru" uyarısı (sensör kalibrasyonuna göre ayarlanmalı)
+  kalibrasyon_gun: 14           # iç-dış farkı son kaç günden öğrenilir
+  kalibrasyon_en_az_okuma: 36   # bundan az okuma varsa kalibrasyon uygulanmaz
+  kalibrasyon_dilim_saat: 3     # fark, günün kaçar saatlik dilimlerinde ayrı öğrenilir
+  uyari_tekrar_saat: 6          # aynı sensör uyarısı bu süre içinde tekrar gönderilmez
+  eskime_dakika: 15             # bu süreden eski okuma "çevrim dışı" sayılır
+  canli_hava_onbellek_dk: 10
 
 konum:
   ilce: Kumluca
   enlem: 36.37
   boylam: 30.29
+  yaricap_km: 40            # bu yarıçap dışındaki serada yer adı konumdan bulunur (OSM), yoksa yazılmaz

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Giriş · Fıratech Sera</title>
+  <link rel="icon" href="/assets/logo/firatech_ikon.svg">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("firatech-tema"); } catch (e) {}
+      if (t !== "acik" && t !== "koyu") t = matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik";
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/tasarim.css">
+</head>
+<body>
+<main class="hesap-sayfa">
+  <div class="hesap-kutu">
+    <div>
+      <img src="/assets/logo/firatech_ikon.svg" alt="Fıratech" class="logo">
+      <h1 style="margin-top:20px">Giriş yap</h1>
+      <p class="alt-baslik">Seralarınız için don ve aşırı sıcak uyarıları.</p>
+    </div>
+    <form id="giris-formu" novalidate>
+      <label class="alan">Telefon ya da e-posta
+        <input name="kullanici" autocomplete="username" inputmode="email" required autofocus placeholder="05xx xxx xx xx">
+      </label>
+      <label class="alan"><span style="display:flex;justify-content:space-between;align-items:baseline">Şifre <a href="/sifre" style="font-weight:500;text-decoration:none">Şifremi unuttum</a></span>
+        <input name="sifre" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="hata" role="alert"></p>
+      <button type="submit" class="dugme birincil tam">Giriş yap</button>
+    </form>
+    <div class="bilgi-kutu"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l6 2.5M21 4l-4 16-8-6.5M21 4L9 13.5V19l3-3"/></svg><p>Telegram botundan kaydolduysanız bota <b>/web</b> yazın; gelen kodla <a href="/sifre">şifrenizi oluşturun</a>.</p></div>
+    <p class="alt-bag">Hesabınız yok mu? <a href="/kayit">Kaydolun</a></p>
+  </div>
+</main>
+<script src="/panel/hesap-sayfasi.js"></script>
+</body>
+</html>

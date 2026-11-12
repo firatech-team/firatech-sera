@@ -73,11 +73,16 @@ bool okumaGonder(const Olcum& o) {
   HTTPClient http;
   http.begin(String(SUNUCU) + "/okumalar");
   http.addHeader("Content-Type", "application/json");
+#ifdef CIHAZ_ANAHTARI
+  http.addHeader("X-Cihaz-Anahtari", CIHAZ_ANAHTARI);
+#endif
   JsonDocument doc;
   doc["cihaz_id"] = CIHAZ_ID;
   doc["ic_sicaklik_c"] = o.icSicaklik;
   doc["ic_nem_yuzde"] = o.icNem;
-  doc["toprak_nemi_yuzde"] = o.toprakNemi;
+  if (o.toprakNemi >= 0 && o.toprakNemi <= 100) {   // okunamadıysa (-1) hiç gönderilmez; servis "kuru" saymaz
+    doc["toprak_nemi_yuzde"] = o.toprakNemi;
+  }
   doc["isitici_acik"] = isiticiAcik;
   doc["pompa_acik"] = pompaBitis > millis();
   String govde; serializeJson(doc, govde);
@@ -88,7 +93,11 @@ bool okumaGonder(const Olcum& o) {
 
 bool durumCekVeUygula() {
   HTTPClient http;
-  http.begin(String(SUNUCU) + "/cihaz/durum");
+  // cihaz_id ile servis, bu cihazın bağlı olduğu seranın (POST /api/cihazlar) riskine göre karar verir
+  http.begin(String(SUNUCU) + "/cihaz/durum?cihaz_id=" + CIHAZ_ID);
+#ifdef CIHAZ_ANAHTARI
+  http.addHeader("X-Cihaz-Anahtari", CIHAZ_ANAHTARI);
+#endif
   int kod = http.GET();
   if (kod != 200) { http.end(); return false; }
   JsonDocument doc;

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Kayıt · Fıratech Sera</title>
+  <link rel="icon" href="/assets/logo/firatech_ikon.svg">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("firatech-tema"); } catch (e) {}
+      if (t !== "acik" && t !== "koyu") t = matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik";
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/panel/tasarim.css">
+</head>
+<body>
+<main class="hesap-sayfa">
+  <div class="hesap-kutu">
+    <div>
+      <a href="/giris" class="ikon-dugme duz" aria-label="Girişe dön" style="margin-left:-10px"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+      <h1 style="margin-top:8px">Hesap oluşturun</h1>
+    </div>
+    <form id="kayit-formu" novalidate>
+      <fieldset class="secim-grup" style="border:0;padding:0;margin:0">
+        <legend class="ekran-okuyucu">Hesap türü</legend>
+        <label><input type="radio" name="tur" value="ciftci" checked><strong>Çiftçiyim</strong><span>Kendi seralarımı takip edeceğim</span></label>
+        <label><input type="radio" name="tur" value="kurum"><strong>Kurumdayım</strong><span>Kooperatif, belediye, ilçe tarım</span></label>
+      </fieldset>
+      <div data-tur="kurum" hidden style="display:flex;flex-direction:column;gap:16px">
+        <label class="alan">Kurum adı<input name="kurum_adi" maxlength="200" autocomplete="organization"></label>
+        <label class="alan">Kurum türü
+          <select name="kurum_turu"><option value="kooperatif">Kooperatif</option><option value="belediye">Belediye</option>
+            <option value="sigorta">Sigorta</option><option value="diger">Diğer (ilçe tarım vb.)</option></select>
+        </label>
+      </div>
+      <label class="alan">Ad soyad<input name="ad" autocomplete="name" maxlength="200" required></label>
+      <label class="alan" data-tur="ciftci">Telefon<input name="telefon" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx"></label>
+      <label class="alan" data-tur="kurum" hidden>İş e-postası<input name="eposta" type="email" autocomplete="email" placeholder="ad@kurum.gov.tr"></label>
+      <label class="alan">Şifre<input name="sifre" type="password" autocomplete="new-password" minlength="8" placeholder="En az 8 karakter" required></label>
+      <details class="acilir" data-tur="ciftci">
+        <summary>Kurumunuz size kayıt kodu verdi mi?</summary>
+        <label class="alan">Kayıt kodu<input name="kayit_kodu" maxlength="12" autocapitalize="characters" placeholder="ör. A1B2C3">
+          <span class="ipucu">Kurumunuzun sizin adınıza açtığı kayda bağlanırsınız; seralarınız hazır gelir.</span></label>
+      </details>
+      <label class="onay-kutusu"><input type="checkbox" name="kvkk" required>
+        <span><a href="/panel/aydinlatma.html" target="_blank" rel="noopener">Aydınlatma metnini</a> okudum. Verilerimin uyarı göndermek için işlenmesini kabul ediyorum.</span></label>
+      <p class="kucuk soluk" data-tur="kurum" hidden>Kurum hesapları yönetici onayından sonra açılır.</p>
+      <p class="hata" role="alert"></p>
+      <div class="basari" role="status" hidden></div>
+      <button type="submit" class="dugme birincil tam">Kaydol</button>
+    </form>
+    <p class="alt-bag">Hesabınız var mı? <a href="/giris">Giriş yapın</a></p>
+  </div>
+</main>
+<script src="/panel/hesap-sayfasi.js"></script>
+</body>
+</html>

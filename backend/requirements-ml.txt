@@ -1,0 +1,4 @@
+# İsteğe bağlı: 1D-CNN eğitimi/çıkarımı için PyTorch (CPU).
+#   pip install -r requirements-ml.txt --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+# Docker:  docker compose build --build-arg ML_TORCH=1 backend
+torch>=2.2

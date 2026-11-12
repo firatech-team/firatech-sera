@@ -41,9 +41,12 @@ Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
 
 | Klasör | İçerik |
 | --- | --- |
-| [`backend/`](backend) | Python servisi: veri, risk, uyarı, doğrulama ve aksiyon adımları, FastAPI |
+| [`backend/`](backend) | Python servisi: veri, dinamik eşik, risk skoru, uyarı, doğrulama, aksiyon, PostGIS, REST API, zamanlayıcı |
+| [`bot/`](bot) | Telegram botu: çiftçi eşleştirme (`/start KOD`) ve `/durum` sorgusu |
+| [`frontend/`](frontend) | Kurumlar için tek sayfalık risk paneli (Leaflet + Chart.js), backend `/panel/` altında sunar |
+| [`docker/`](docker) | Backend ve bot imajları; kökte `docker-compose.yml` |
 | [`firmware/`](firmware) | Deneyap Kart (Arduino IDE) kodu: sensör okuma, OLED, ısıtıcı ve pompa kontrolü |
-| [`backtest/`](backtest) | Geçmiş bir don gecesinde sistemin kaç saat önce uyaracağını gösteren test |
+| [`backtest/`](backtest) | Geçmiş bir don gecesinde kaç saat önce uyarılırdı; dönem boyunca isabet ve yanlış alarm |
 | [`docs/yarisma/`](docs/yarisma) | Şartname, afiş, tanıtım dosyası kuralları |
 | [`docs/basvuru/`](docs/basvuru) | Gönderdiğimiz takım tanıtım dosyası ve proje sunumu |
 | [`docs/proje-raporlari/`](docs/proje-raporlari) | Proje raporunun sürümleri |
@@ -51,7 +54,143 @@ Ayrıntılar: [docs/mimari/mimari.md](docs/mimari/mimari.md)
 | [`docs/donanim/`](docs/donanim) | Malzeme listesi, maket ölçüleri, bağlantı şeması, 3D görseller |
 | [`assets/`](assets) | Logo dosyaları |
 
-## Hızlı başlangıç (backend)
+## Windows'ta tek tıkla
+
+1. Docker Desktop'ı açın.
+2. `CALISTIR.bat`: sistemi Docker'da başlatır, gerçek veriyi indirir, geriye dönük testi ve model eğitimini yapar (çıktılar `kurulum\sonuc\`).
+3. `GUNCELLE.bat`: tahmin düzeltmeyi ve modelleri container içinde eğitip etkinleştirir, hattı yeniden çalıştırır.
+
+## Hızlı başlangıç (Docker, önerilen)
+
+```bash
+cp .env.example .env          # TELEGRAM_BOT_TOKEN'ı buraya yazın (DUMMY kalırsa mesajlar yalnızca kaydedilir)
+docker compose up --build
+```
+
+| Adres | Ne |
+| --- | --- |
+| http://localhost:8000/panel/ | Kurum paneli: risk haritası, sera listesi, saatlik grafik, demo senaryoları |
+| http://localhost:8000/docs | API dokümantasyonu |
+
+Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve hat hemen bir kez, sonra saat başı çalışır.
+Final demosu için panelde **Demo ve hesaplama → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir.
+
+Temel akış: Open-Meteo (ECMWF, GFS, ICON) → tahmin düzeltme ya da sensör kalibrasyonu → ürün eşiği (+ temkin payı) ile risk penceresi, dinamik eşik ve ML olasılığıyla 0–1 risk skoru → PostGIS → her risk penceresi güven etiketiyle Telegram'a, iki kademeli: en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, değilse "takip edin" notu (aynı gece için tekrar yok; takipten önleme geçerse ya da güven artarsa güncelleme; `esikler.yaml → bildirim`) → skor ≥ 0,6 haritada kırmızı.
+
+Panelden **＋ Sera** ile çiftçi ve sera kaydedilir (konum haritadan seçilir); verilen kodla çiftçi Telegram'a bağlanır. Yeni seranın riski kayıt anında hesaplanır.
+
+### Telegram botu
+
+| Komut | Ne yapar |
+| --- | --- |
+| `/kayit` | Ad → ürün (düğme) → 📍 konum paylaş; kayıt Telegram'dan tamamlanır |
+| `/seraekle` | Kayıtlı çiftçiye yeni sera |
+| `/start KOD` | Kurumun panelden yaptığı kaydı sohbete bağlar |
+| `/durum` | Seraların güncel don ve aşırı sıcak riski |
+
+`.env` içine BotFather token'ını yazıp `docker compose up -d` yeterli; token `DUMMY` iken bot bekler, backend mesajları yalnızca kaydeder.
+
+### Model katmanı (isteğe bağlı)
+
+Eğitilmiş model yoksa sistem ürün eşiği + dinamik eşikle çalışır. Model eklemek için:
+
+```bash
+cd backend
+python -m app.model.veri_hazirla --baslangic 2022-01-01 --bitis 2026-10-31 --cikti veri/kumluca.csv   # Open-Meteo, internet gerekir
+python -m app.model.egitim --veri veri/kumluca.csv --olay don   --algoritma hepsi --etkin
+python -m app.model.egitim --veri veri/kumluca.csv --olay sicak --algoritma hepsi --etkin
+```
+
+Algoritmalar: lojistik regresyon (scikit-learn), LightGBM (fiziksel tekdüzelik kısıtlı), 1D-CNN (PyTorch, `requirements-ml.txt`). Bölme zamana göre; metrik PR-AUC ve rastgele modele göre kazanç. `--etkin` en iyi PR-AUC'luyu servise verir; servis dosya değişince yeniden başlamadan yükler. Docker'da modeller `uygulama_veri` biriminde (`/veri/modeller`) durur. `--sentetik` yalnızca boru hattı denemesidir, o modeli etkinleştirmeyin.
+
+**Gerçek veriyle karşılaştırma** (Kumluca 2022–2026, zamana göre bölme, 10 Kasım 2026):
+
+| Olay | Lojistik | LightGBM | 1D-CNN | Pozitif oran |
+|---|---|---|---|---|
+| Don (PR-AUC) | **0.555** | 0.335 | 0.395 | 0.045 |
+| Aşırı sıcak (PR-AUC) | 0.743 | **0.779** | 0.775 | 0.025 |
+
+1D-CNN hiçbir olayda en iyi değil: donda lojistik açık ara önde, sıcakta LightGBM ile farkı 0.004 (gürültü düzeyinde). Bu yüzden servis imajı PyTorch'suz kalır (imaj küçük, açılış hızlı); CNN kodu araştırma için durur (`CNN_DENE.bat`).
+
+### Ürün eşikleri (resmi kaynak, uzman onaylı)
+
+| Ürün | Don | Aşırı sıcak | Kaynak (T.C. Tarım ve Orman Bakanlığı) |
+| --- | --- | --- | --- |
+| Domates | −2 °C (bitki tamamen zarar görür) | 35 °C (meyve tutumu düzensizleşir) | Alata Bahçe Kültürleri Araştırma Enstitüsü, Örtüaltı Domates Yetiştiriciliği |
+| Biber | 0 °C (çok kısa süre atlatılır; −2/−3 °C'de tamamen zararlanır) | 35 °C (büyüme çok yavaşlar) | Alata BKAE, Biber Yetiştiriciliği (2022) |
+| Salatalık | 0 °C (sıfırın altında hemen etkilenir) | 30 °C (geçici solgunluk; 40 °C'de yanık) | Isparta İl Tarım ve Orman Müdürlüğü; Alata BKAE, Örtüaltı Hıyar Yetiştiriciliği (2022) |
+
+Tam alıntılar ve bağlantılar `backend/config/esikler.yaml` içinde. Üç ürünün eşikleri 11.11.2026'da bir ziraat mühendisi tarafından onaylandı (`uzman_teyidi`); bu yüzden uyarılarda artık "teyit bekliyor" notu yok. Eşik değişirse teyit de yenilenmeli.
+
+### Sera içi sensörler ve canlı hava
+
+Sera cihazı (Deneyap Kart) sera içi sıcaklık/nem ve toprak nemini dakikada bir gönderir (`POST /okumalar` ya da `POST /api/sensor/okuma`). Cihaz bir kez seraya bağlanır: `POST /api/cihazlar {"cihaz_id": "sera-01", "sera_id": 1}`.
+
+- Her okumaya o anki **canlı dış hava** (Open-Meteo current) eklenir.
+- **Kalibrasyon:** son 14 günün okumalarından günün 3 saatlik dilimlerine göre (iç − dış) farkı öğrenilir; risk dış hava yerine **sera içi tahminle** hesaplanır, mesajlarda "sera içi … sensörle kalibre" yazar. Isıtıcı açıkken alınan okumalar öğrenmeye katılmaz.
+- **Anlık uyarılar:** iç sıcaklık don eşiğine yaklaşırsa, sıcak eşiğini aşarsa ya da toprak nemi %30'un altına inerse tahmin beklenmeden Telegram mesajı (6 saatte bir).
+- **Panel:** sera detayında "Şu an" kartları (canlı dış hava, sera içi, toprak nemi, kalibrasyon); grafikte sera içi ölçüm, sera içi tahmin ve dış tahmin çizgileri.
+- **Karttan bağımsız gönderim:** `araclar/sensor_gonder.py` (yalnızca Python) herhangi bir kaynaktan veri yollar: tek okuma (`tek --sicaklik 4.2 --nem 81 --toprak 37`), veri kaydedici/Excel CSV'si (`csv --dosya olcumler.csv`), USB seri port (`seri --port COM3`; kart satır başına `sicaklik,nem,toprak` ya da JSON basar). Önce bir kez `bagla --cihaz sera-01 --sera 1 --kullanici admin --sifre …`. Windows'ta `SENSOR_GONDER.bat` aynısını sorarak yapar.
+- **Simülasyon:** donanım hazır olana kadar `SENSOR_SIMULASYON=1` temsili seralara gerçekçi okumalar üretir (7 günlük geçmişle); her yerde "simülasyon" yazar. Gerçek cihaz bağlanan seraya simülasyon yazılmaz. Gerçek kurulumda `.env`'de `SENSOR_SIMULASYON=0`.
+
+### Veri güncelliği
+
+Tahmin: son 2 gün + önümüzdeki 7 gün, saatlik, 3 model, saat başı yenilenir. Geçmiş veri: servis her Pazartesi 03:17'de eğitim verisini bugüne kadar uzatır (arşiv verisi ~6 gün geriden gelir), tahmin düzeltmeyi ve modelleri yeniden eğitir; elle `POST /api/veri-guncelle` ya da `GUNCELLE.bat`. Dinamik eşikler her yıl son 10 yıldan yeniden hesaplanır.
+
+### Tema
+
+Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sağ üstteki düğmeyle değiştirilir ve hatırlanır; `?tema=koyu` bağlantısı sunum için.
+
+### Panel girişi ve roller
+
+`.env`'de `PANEL_KULLANICILAR=admin:<şifre>:yonetici,belediye:<şifre>:izleyici` tanımlanınca panel ve API giriş ister (`/giris`). **yonetici** her şeyi yapar; **izleyici** (belediye, kooperatif) yalnızca görür — kayıt, hesaplama ve demo düğmeleri gizlenir, yazma istekleri 403 döner. Oturum imzalı, HttpOnly çerezle 12 saat sürer. Şifre özeti: `docker compose exec backend python -m app.yetki sifre`. Cihaz ve bot uçları oturum istemez, kendi anahtarlarıyla korunur.
+
+### Web hesapları (kayıt ve giriş)
+
+Docker kurulumunda sitede hesap sistemi varsayılan olarak açıktır (`GIRIS_ZORUNLU=1`, kapatmak için `0`; kod: `backend/app/hesap.py`). Sayfalar: `/giris`, `/kayit`, `/sifre` (Telegram koduyla şifre), `/panel/` (kurum paneli), `/panel/ciftci.html` (çiftçi ekranları, telefona göre), `/panel-eski` (önceki panel, yedek). `CALISTIR.bat` sonunda giriş bilgilerini ekrana yazar. Roller:
+
+- **Çiftçi:** telefonla kaydolur ve hesabı hemen açılır. Yalnızca kendi seralarını görür; sera ekler, ürününü değiştirir, siler. Hesabını kendisi silebilir; silince kaydı ve bütün verileri gider (KVKK). Kurumun verdiği kayıt koduyla kaydolursa mevcut kaydına bağlanır.
+- **Kurum:** e-postayla kaydolur, yönetici onaylayınca giriş yapar. Yalnızca kendi kurumuna bağlı çiftçileri ve seraları görür, yeni çiftçi ve sera kaydeder.
+- **Yönetici:** her şeyi görür ve yapar; kurum başvurularını onaylar, geçici şifre verir. Demo senaryoları ve cihaz ayarları yalnızca yöneticidedir.
+- **İzleyici:** `PANEL_KULLANICILAR`'daki izleyici, her şeyi görür, hiçbir şeyi değiştiremez.
+
+Telegram'dan kaydolmuş çiftçi bota `/web` yazar. Telegram'a 6 haneli tek kullanımlık bir kod gelir; çiftçi sitede bu kodu, telefonunu ve yeni şifresini girer. "Şifremi unuttum" da aynı yoldan çalışır: sitede telefon yazılınca kod Telegram'a gider. Kod 15 dakika geçerlidir, yanıtlarda hiç görünmez, veritabanında yalnızca özeti tutulur.
+
+İlk açılışta hiç yönetici yoksa `yonetici@firatech.local` hesabı açılır. `ORNEK_VERI=1` ise demo hesapları da açılır: kurum `kurum@ornek.test`, çiftçiler `0500 000 00 01`–`03`. Şifreler `YONETICI_SIFRESI` ve `DEMO_SIFRESI`'nden gelir; boşsa rastgele üretilir ve `docker compose exec backend cat /veri/hesaplar.txt` ile görülür. Şifre değiştirmek için: `docker compose exec backend python -m app.hesap sifre <telefon|e-posta>`. Hatalı giriş, kod ve kayıt kodu denemeleri aynı hesap için 15 dakikada 10 ile sınırlıdır (bir hesabın kilitlenmesi diğerlerini etkilemez); ayrıca tür başına genel bir üst sınır vardır.
+
+### Çevrim dışı çalışma ve demo yedeği
+
+İnternet kesilirse servis bunu 2 sn içinde fark eder: tahmin, canlı hava ve iklim eşikleri diskteki son veriden gelir, sensörler ve risk hesabı çalışmaya devam eder, Telegram mesajları kuyruğa alınıp bağlantı gelince gönderilir; panelde "Çevrim dışı mod" bandı çıkar, harita altlığı yüklenmezse seralar sade zeminde görünür.
+
+| Betik | Ne yapar |
+| --- | --- |
+| `DEMO_YEDEKLE.bat` | Veritabanı + önbellekler + modeller → `kurulum/demo_yedek/` (final öncesi, internet varken) |
+| `DEMO_GERI_YUKLE.bat` | Yedeği geri yükler (internet gerekmez) |
+| `PROVA_CEVRIMDISI.bat` / `PROVA_CEVRIMDISI.bat bitir` | Servisi çevrim dışıymış gibi çalıştırır (prova) |
+
+### Uyarı metni: yerel dil modeli
+
+`LLM_SAGLAYICI=ollama` ile uyarı cümlelerini bilgisayardaki Ollama modeli yazar (varsayılan `gemma3:4b`, internet gerekmez). Metindeki her saat, sıcaklık, ilçe ve ürün `dogrulama.py` ile risk çıktısına karşı kontrol edilir; 3 denemede tutmazsa ya da Ollama yoksa sabit şablon gider. Sera adı, risk skoru, demo ve (teyitsiz eşikte) "teyit bekliyor" notlarını kod ekler. Aynı ilçe/ürün/pencere için tek çağrı yapılır. **Uyarı modeli beklemez:** metin arka planda üretilir; `LLM_BEKLEME_SN` (4 sn) içinde yetişmezse uyarı şablonla hemen gider, metin sonraki mesajlarda kullanılır. Açılışta model belleğe yüklenir ve 24 saat tutulur (soğuk açılış ~40 sn yalnızca bir kez).
+
+### Tahmin düzeltme
+
+`python -m app.model.duzeltme --veri veri/kumluca.csv` her model için ay × saat sapmasını öğrenir. **Canlıda şu an kapalı** (`esikler.yaml` → `veri.tahmin_duzeltme: false`; `TAHMIN_DUZELTME=1` ile açılır). Sebep (#4): referans alınan "gerçekleşen" sıcaklık ölçüm değil, Open-Meteo arşivinin Kumluca'da döndürdüğü ECMWF IFS 9 km analizi; ızgara noktası kasabanın kuzeyindeki soğuk tarafa düşüyor. Görülen "ECMWF gece +4 °C fazla sıcak" sapması büyük ölçüde bu iki ızgara hücresi arasındaki fark olabilir ve düzeltme kıyıdaki seralarda fazla don uyarısı üretebilir. İstasyon ölçümüyle (Antalya, WMO 17300) yeniden test edilip doğrulanınca açılacak. Sera sensörü bağlı seralarda kalibrasyon bu sorunu yerel ölçümle zaten giderir.
+
+### Geriye dönük test
+
+"Sistem geçmiş bir don gecesinde kaç saat önce uyarırdı?" → [backtest/README.md](backtest/README.md)
+
+Çiftçi kaydı ve Telegram eşleştirme:
+
+```bash
+curl -X POST localhost:8000/api/register-farmer -H 'content-type: application/json' -d '{
+  "ad": "Ahmet Yılmaz", "telefon": "05xx",
+  "seralar": [{"ad": "Sera 1", "urun": "domates", "enlem": 36.356, "boylam": 30.281}]
+}'
+# → {"kayit_kodu": "A1B2C3", ...}   Çiftçi Telegram'da botu açıp: /start A1B2C3
+```
+
+## Hızlı başlangıç (yalnızca backend, veritabanısız)
 
 ```bash
 cd backend
