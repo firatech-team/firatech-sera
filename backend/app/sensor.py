@@ -61,8 +61,10 @@ def kalibrasyon_uygula(saatler: list[datetime], modeller: dict[str, list], kal: 
             for m, seri in modeller.items()}
 
 
-def anlik_kontrol(urun: str, ic_c: float | None, toprak: float | None) -> list[tuple[str, str]]:
-    """[(olay, açıklama)] — ölçüme göre hemen bildirilecek durumlar."""
+def anlik_kontrol(urun: str, ic_c: float | None, toprak: float | None, maket_cihazi: bool = True) -> list[tuple[str, str]]:
+    """[(olay, açıklama)] — ölçüme göre hemen bildirilecek durumlar.
+    maket_cihazi: okuma gerçek cihazdan mı geldi? Maket modu yalnızca gerçek cihaza (makete) uygulanır;
+    simülasyon seraları gerçek don eşiğiyle değerlendirilmeye devam eder."""
     from .aksiyon import gecerli_toprak_nemi
     sonuc = []
     a = ayar()
@@ -70,7 +72,14 @@ def anlik_kontrol(urun: str, ic_c: float | None, toprak: float | None) -> list[t
     pay = AYAR["ayarlar"]["temkin_payi_c"]
     don, _ = esik(urun, "don")
     sicak, _ = esik(urun, "sicak")
-    if ic_c is not None and ic_c <= don + pay:
+    from .aksiyon import maket_esigi
+    maket = maket_esigi() if maket_cihazi else None
+    if maket is not None:
+        # jüri demosu: gerçek don eşiği yerine maket eşiği; mesaj açıkça işaretlenir
+        if ic_c is not None and ic_c < maket:
+            sonuc.append(("ic_don", f"🧪 MAKET DEMOSU (eşik {maket:g}°C, gerçek don eşiği {don:g}°C): sera içi sıcaklık "
+                                    f"{ic_c:.1f}°C, eşiğin altına indi. Isıtıcı açılıyor."))
+    elif ic_c is not None and ic_c <= don + pay:
         sonuc.append(("ic_don", f"Sera içi sıcaklık {ic_c:.1f}°C, don eşiğine ({don:.1f}°C) çok yakın. Isıtmayı şimdi başlatın."))
     if ic_c is not None and ic_c >= sicak:
         sonuc.append(("ic_sicak", f"Sera içi sıcaklık {ic_c:.1f}°C, aşırı sıcak eşiğini ({sicak:.1f}°C) aştı. Havalandırma ve gölgelemeyi açın."))
@@ -118,12 +127,16 @@ def _yer_adi(s, sera: db.Sera) -> str | None:
 def anlik_uyarilari_gonder(s, sera_id: int, o: db.SensorOkuma) -> list[dict]:
     sera = s.get(db.Sera, sera_id)
     ciftci = sera.ciftci
-    tekrar = timedelta(hours=ayar()["uyari_tekrar_saat"])
+    from .aksiyon import maket_esigi
+    # maket modunda demo art arda yapılabilsin diye maketin (gerçek cihazın) uyarısı 5 dakikada bir yinelenebilir
+    maket_cihazi = o.kaynak == "cihaz"
+    tekrar = (timedelta(minutes=5) if maket_cihazi and maket_esigi() is not None
+              else timedelta(hours=ayar()["uyari_tekrar_saat"]))
     zaman = o.zaman if o.zaman.tzinfo else o.zaman.replace(tzinfo=timezone.utc)
     # tekrar penceresi: zaman uyari_tekrar_saat'lik dilimlere yuvarlanır → aynı dilimde ikinci mesaj yok
     dilim = datetime.fromtimestamp((zaman.timestamp() // tekrar.total_seconds()) * tekrar.total_seconds(), timezone.utc)
     gonderilen = []
-    for olay, aciklama in anlik_kontrol(sera.urun, o.ic_sicaklik_c, o.toprak_nemi_yuzde):
+    for olay, aciklama in anlik_kontrol(sera.urun, o.ic_sicaklik_c, o.toprak_nemi_yuzde, maket_cihazi):
         if s.scalar(select(db.Bildirim.id).where(db.Bildirim.sera_id == sera_id, db.Bildirim.olay == olay,
                                                  db.Bildirim.pencere_baslangic == dilim)):
             continue
@@ -149,8 +162,13 @@ def son_okuma(s, sera_id: int) -> db.SensorOkuma | None:
 
 
 def sera_kalibrasyonu(s, sera_id: int) -> dict | None:
+    """Maket modunda gerçek cihazın okumaları kalibrasyona girmez: masadaki maket oda sıcaklığındadır, Kumluca'daki
+    dış havayla farkı (ör. +12 °C) gerçek bir seranın ısı farkı değildir ve o seranın don riskini sıfırlardı."""
+    from .aksiyon import maket_esigi
     a = ayar()
     satirlar = okumalar(s, sera_id, saat=24 * a["kalibrasyon_gun"])
+    if maket_esigi() is not None:
+        satirlar = [o for o in satirlar if o.kaynak != "cihaz"]
     return kalibrasyon_ogren([(o.zaman.astimezone(TZ).replace(tzinfo=None), o.ic_sicaklik_c, o.dis_sicaklik_c, o.isitici_acik)
                               for o in satirlar], a["kalibrasyon_dilim_saat"], a["kalibrasyon_en_az_okuma"])
 

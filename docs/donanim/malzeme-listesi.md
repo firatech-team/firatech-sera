@@ -2,6 +2,10 @@
 
 Isıtma ve sulamayı otomatikleştirmek için eldeki Deneyap setleri yeterli değil: Setlerde sensörler, ekran ve kart var ama ısıtıcıyı ya da pompayı açıp kapatacak bir sürücü (röle/MOSFET), ısıtıcının kendisi ve pompa yok. Aşağıda eldekiler ve alınması gerekenler ayrı ayrı listelendi.
 
+## Final prototipinde kullanılan (13 Kasım 2026)
+
+Isıtıcı olarak düşük voltajlı küçük ampuller, sürücü olarak tek kanallı 5 V röle kartı kullanılıyor; pompa yok, sulama çiftçiye bırakıldı (toprak kuruyunca uyarı gider). Bağlantı şeması, kurulum adımları ve jüri demosu için maket modu: [firmware/README.md](../../firmware/README.md). Aşağıdaki "alınması gerekenler" listesi ilk plandır; MOSFET, PTC ısıtıcı ve pompa bu prototipte yok.
+
 ## Elimizde olanlar
 
 ![Eldeki Deneyap setleri](gorseller/eldeki_deneyap_setleri.jpg)

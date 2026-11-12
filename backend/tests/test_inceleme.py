@@ -158,3 +158,57 @@ def test_dinamik_esikler_test_doneminin_gozleminden_etkilenmez():
     b = egitim.egit(bozuk, "don", "lojistik", kaynak="sentetik")
     assert a["dinamik"] == b["dinamik"]                        # eşikler yalnız eğitim döneminden
     assert pd.Timestamp(a["egitim"]["test_baslangic"]) >= kes
+
+
+# ------------------------------------------------------------------ maket modu ve cihaz ekranı
+def test_maket_modunda_isitici_maket_esigine_gore(monkeypatch):
+    """Oda sıcaklığındaki makette ürün eşiği (0 °C) ile ısıtıcı hiç açılmaz; maket eşiğiyle açılır, ısınınca kapanır."""
+    monkeypatch.delenv("MAKET_ESIK_C", raising=False)
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", None)
+    simdi = datetime(2026, 11, 14, 14, 0)
+    d = _durum({"ic_sicaklik_c": 22.0})
+    d.son_okuma_zamani = simdi - timedelta(seconds=10)
+    risk = {"pencereler": []}
+    assert aksiyon.isitici_karari(d, risk, 0.0, simdi) == "kapali"            # gerçek kural: 22 °C > 0 °C
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", 24.0)
+    assert aksiyon.isitici_karari(d, risk, 0.0, simdi) == "acik" and d.isitici_acik
+    d.son_okuma = {"ic_sicaklik_c": 24.6}                                     # eşik + 1 °C'ye kadar açık kalır
+    assert aksiyon.isitici_karari(d, risk, 0.0, simdi + timedelta(seconds=20)) == "acik"
+    d.son_okuma, d.son_okuma_zamani = {"ic_sicaklik_c": 25.1}, simdi + timedelta(seconds=40)
+    assert aksiyon.isitici_karari(d, risk, 0.0, simdi + timedelta(seconds=40)) == "kapali"
+    d.son_okuma, d.son_okuma_zamani = {"ic_sicaklik_c": 23.0}, simdi + timedelta(seconds=50)
+    assert aksiyon.isitici_karari(d, risk, 0.0, simdi + timedelta(seconds=50)) == "kapali"     # 30 sn bekleme
+    d.son_okuma_zamani = simdi + timedelta(seconds=75)
+    assert aksiyon.isitici_karari(d, risk, 0.0, simdi + timedelta(seconds=75)) == "acik"
+    d.elle_kapatma = True                                                     # elle kapatma maket modunda da üstün
+    assert aksiyon.isitici_karari(d, risk, 0.0, simdi + timedelta(seconds=80)) == "kapali"
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", None)
+    monkeypatch.setenv("MAKET_ESIK_C", "23.5")
+    assert aksiyon.maket_esigi() == 23.5
+    monkeypatch.setenv("MAKET_ESIK_C", "bozuk")
+    assert aksiyon.maket_esigi() is None
+
+
+def test_ekran_satirlari_16_sutuna_sigar(monkeypatch):
+    monkeypatch.delenv("MAKET_ESIK_C", raising=False)
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", None)
+    p = {"baslangic": "2026-11-14T03:00", "bitis": "2026-11-14T07:00", "guven": "yüksek", "kademe": "onlem"}
+    assert aksiyon.ekran_satirlari(p) == ["DON RISKI YUKSEK", "Cmt 03:00-07:00", ""]
+    assert aksiyon.ekran_satirlari({**p, "kademe": "takip", "guven": "düşük"})[0] == "DON TAKIP DUSUK"
+    assert aksiyon.ekran_satirlari(None) == ["Don riski yok", "", ""]
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", 24.5)
+    satirlar = aksiyon.ekran_satirlari({**p, "kademe": "takip"})
+    assert satirlar[2] == "MAKET ESIK 24.5C"
+    assert all(len(s) <= 16 and s.isascii() for s in satirlar)
+
+
+def test_maket_modunda_sensor_uyarisi_isaretli(monkeypatch):
+    monkeypatch.delenv("MAKET_ESIK_C", raising=False)
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", None)
+    assert sensor.anlik_kontrol("biber", 22.0, None) == []
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", 24.0)
+    (olay, metin), = sensor.anlik_kontrol("biber", 22.0, None)
+    assert olay == "ic_don" and "MAKET DEMOSU" in metin and "22.0°C" in metin
+    assert sensor.anlik_kontrol("biber", 25.0, None) == []
+    # maket modu yalnızca gerçek cihaza (makete) uygulanır; simülasyon serası gerçek eşikle değerlendirilir
+    assert sensor.anlik_kontrol("biber", 22.0, None, maket_cihazi=False) == []

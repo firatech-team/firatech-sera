@@ -42,6 +42,7 @@ services:
       DEMO_SIFRESI: ${DEMO_SIFRESI:-}
       SITE_ADRESI: ${SITE_ADRESI:-}
       CIHAZ_API_ANAHTARI: ${CIHAZ_API_ANAHTARI:-}
+      MAKET_ESIK_C: ${MAKET_ESIK_C:-}             # jüri maketi: ısıtıcı bu sıcaklığın altında açılır (boş: kapalı)
       LLM_SAGLAYICI: ${LLM_SAGLAYICI:-ollama}
       OLLAMA_ADRES: ${OLLAMA_ADRES:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}

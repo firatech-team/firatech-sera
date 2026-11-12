@@ -314,6 +314,12 @@
     const m = await api("/mod").catch(() => null);
     if (!m) return;
     $("mod-otomatik").checked = m.otomatik_mod; $("mod-kapat").checked = m.elle_kapatma;
+    durum.mod = m;
+    if (document.activeElement !== $("maket-formu").elements.esik) {
+      $("maket-acik").checked = m.maket_esik_c != null;
+      if (m.maket_esik_c != null) $("maket-formu").elements.esik.value = m.maket_esik_c;
+    }
+    cihazlariYukle();
     const n = Object.keys(m.cihazlar).length, acik = Object.entries(m.cihazlar).filter(([, d]) => d.isitici_acik).map(([c]) => c);
     $("mod-not").textContent = n ? `${n} cihaz bağlı${acik.length ? " · ısıtıcı açık: " + acik.join(", ") : " · ısıtıcılar kapalı"}.`
       : "Henüz bağlı cihaz yok. Sera içi ürün eşiğinin altına inerse otomatik mod kapalıyken de ısıtıcı açılır.";
@@ -323,6 +329,50 @@
     try { await jsonGonder("/mod", "POST", govde); } catch (e) { alert("Değiştirilemedi: " + e.message); }
     finally { kutu.disabled = false; modYukle(); }
   };
+  /* ---------------- sera cihazı ve maket modu ---------------- */
+  async function cihazlariYukle() {
+    const liste = await api("/api/cihazlar").catch(() => []);
+    const gercek = liste.filter((c) => c.tur !== "simulasyon"), m = durum.mod?.cihazlar || {};
+    $("cihaz-listesi").innerHTML = gercek.length ? gercek.map((c) => {
+      const d = m[c.cihaz_id];
+      const canli = d && d.son_okuma ? `${derece(d.ic_sicaklik_c)} · ısıtıcı ${d.isitici_acik ? "<b style=\"color:var(--onlem-metin)\">açık</b>" : "kapalı"} · ${saat(d.son_okuma)}`
+        : (c.son_gorulme ? `son okuma ${gunSaat(c.son_gorulme)}` : "henüz okuma gelmedi");
+      return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--cizgi)">
+        <div><b>${kacis(c.cihaz_id)}</b> → ${kacis(c.sera)}<div class="soluk kucuk">${canli}</div></div>
+        <button type="button" class="dugme kucuk" data-ayir="${kacis(c.cihaz_id)}">Ayır</button></div>`;
+    }).join("") : `<p class="soluk kucuk">Bağlı gerçek cihaz yok. Kart açılınca ekranında "Seraya bagla!" yazar; aşağıdan bir seraya bağlayın.</p>`;
+    $("cihaz-listesi").querySelectorAll("[data-ayir]").forEach((b) => b.onclick = async () => {
+      if (!confirm(`"${b.dataset.ayir}" cihazı seradan ayrılsın mı?`)) return;
+      try { await api(`/api/cihazlar/${encodeURIComponent(b.dataset.ayir)}`, { method: "DELETE" }); modYukle(); yenile(); }
+      catch (e) { $("cihaz-hata").textContent = e.message; }
+    });
+    const sec = $("cihaz-formu").elements.sera_id, onceki = sec.value;
+    sec.innerHTML = (durum.veri?.features || []).map((f) => f.properties).sort((a, b) => a.ad.localeCompare(b.ad, "tr"))
+      .map((p) => `<option value="${p.id}">${kacis(p.ad)}</option>`).join("");
+    if (onceki) sec.value = onceki;
+  }
+  $("cihaz-formu").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    $("cihaz-hata").textContent = "";
+    if (!/^[A-Za-z0-9_.-]+$/.test(f.cihaz_id.value)) return ($("cihaz-hata").textContent = "Cihaz adı yalnızca harf, rakam, tire içerebilir (ayarlar.h'deki CIHAZ_ID).");
+    if (!f.sera_id.value) return ($("cihaz-hata").textContent = "Önce bir sera ekleyin.");
+    try { await jsonGonder("/api/cihazlar", "POST", { cihaz_id: f.cihaz_id.value, sera_id: +f.sera_id.value }); await modYukle(); yenile(); }
+    catch (er) { $("cihaz-hata").textContent = "Bağlanamadı: " + er.message; }
+  });
+  const maketGonder = async (govde) => {
+    $("cihaz-hata").textContent = "";
+    try { await jsonGonder("/mod", "POST", govde); } catch (e) { $("cihaz-hata").textContent = "Değiştirilemedi: " + e.message; }
+    modYukle();
+  };
+  $("maket-acik").onchange = (e) => maketGonder(e.target.checked ? { maket: true, maket_esik_c: +$("maket-formu").elements.esik.value || 24 } : { maket: false });
+  $("maket-formu").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = parseFloat(e.target.elements.esik.value);
+    if (isNaN(v) || v < -10 || v > 50) return ($("cihaz-hata").textContent = "Eşik −10 ile 50 °C arasında olmalı.");
+    maketGonder({ maket: true, maket_esik_c: v });
+  });
+
   $("mod-otomatik").onchange = (e) => modDegistir({ otomatik_mod: e.target.checked }, e.target);
   $("mod-kapat").onchange = (e) => modDegistir({ elle_kapatma: e.target.checked }, e.target);
 
@@ -393,5 +443,6 @@
     const m = location.hash.match(/sera=(\d+)/);
     if (m) detayAc(+m[1], true);
     setInterval(() => { if (!document.hidden) yenile(); }, 60_000);
+    setInterval(() => { if (!document.hidden && yonetici()) modYukle(); }, 10_000);   // cihazın canlı durumu
   })();
 })();

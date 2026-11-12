@@ -136,6 +136,21 @@
         <label class="anahtar" style="margin-top:8px"><span>Otomatik önlem<br><span class="soluk kucuk">Önlem penceresinde ve güven yüksekse ısıtıcı açılır</span></span><input type="checkbox" id="mod-otomatik"></label>
         <label class="anahtar"><span>Elle kapatma<br><span class="soluk kucuk">Isıtıcı ve pompa kapalı kalır</span></span><input type="checkbox" id="mod-kapat"></label>
       </section>
+      <section class="kart ic" aria-labelledby="cihaz-baslik">
+        <h2 id="cihaz-baslik">Sera cihazı (maket)</h2>
+        <div id="cihaz-listesi" style="margin-top:10px"></div>
+        <form id="cihaz-formu" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:12px" novalidate>
+          <label class="alan" style="flex:1 1 110px">Cihaz adı<input name="cihaz_id" value="sera-01" maxlength="60" pattern="[A-Za-z0-9_.\-]+" required></label>
+          <label class="alan" style="flex:2 1 150px">Sera<select name="sera_id" required></select></label>
+          <button type="submit" class="dugme">Bağla</button>
+        </form>
+        <label class="anahtar" style="margin-top:12px"><span>Maket modu<br><span class="soluk kucuk">Isıtıcı (ampul) gerçek don eşiği yerine aşağıdaki sıcaklığın altında yanar</span></span><input type="checkbox" id="maket-acik"></label>
+        <form id="maket-formu" style="display:flex;gap:8px;align-items:flex-end" novalidate>
+          <label class="alan" style="flex:1">Maket eşiği (°C)<input name="esik" type="number" step="0.5" min="-10" max="50" value="24" required></label>
+          <button type="submit" class="dugme">Uygula</button>
+        </form>
+        <p class="hata" id="cihaz-hata" role="alert"></p>
+      </section>
     </div>
   </div>
 
