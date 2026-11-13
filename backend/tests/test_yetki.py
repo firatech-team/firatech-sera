@@ -45,6 +45,13 @@ def test_panel_girise_yonlendirir_ve_api_401(istemci):
     assert (b["giris_gerekli"], b["kullanici"], b["rol"], b["yonlendir"]) == (True, None, None, "/giris")
 
 
+
+def test_karsilama_sayfasi_herkese_acik(istemci):
+    """/ artık panele yönlendirmez: giriş yapmamış ziyaretçiye karşılama sayfası, sağ üstte Giriş yap / Kayıt ol."""
+    r = istemci.get("/")
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert 'href="/giris"' in r.text and 'href="/kayit"' in r.text and "slayt-3" in r.text
+
 def test_cihaz_ve_bot_uclari_oturum_istemez(istemci):
     assert istemci.post("/okumalar", json={"cihaz_id": "x", "ic_sicaklik_c": 10}).status_code == 200
     assert istemci.get("/cihaz/durum").status_code == 200
