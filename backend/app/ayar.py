@@ -34,7 +34,7 @@ def esik(urun: str, olay: str = "don") -> tuple[float, bool]:
 
 def isitici_acilis_payi(urun: str) -> float:
     """Isıtıcı, ürünün don (hasar) eşiğinin kaç °C üstünde açılsın? Ürün başına isitici_acilis_payi_c,
-    yoksa isitma.acilis_payi_c. Varsayılan 3 °C GEÇİCİDİR: ziraat mühendisi teyidi bekliyor."""
+    yoksa isitma.acilis_payi_c. Varsayılan 3 °C ziraat mühendisince onaylandı (13.11.2026)."""
     u = AYAR["urunler"].get(urun, {})
     return float(u.get("isitici_acilis_payi_c", AYAR.get("isitma", {}).get("acilis_payi_c", 3.0)))
 

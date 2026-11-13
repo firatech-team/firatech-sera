@@ -31,11 +31,11 @@ urunler:
     uzman_teyidi: "Ziraat mühendisi, 11.11.2026 — domates −2/35 °C, biber 0/35 °C, salatalık 0/30 °C eşikleri onaylandı"
 
 # Isıtıcı, ürünün don eşiğinin (hasar sıcaklığı) bu kadar ÜSTÜNDE açılır; 2 °C daha ısınınca kapanır.
-# Örn. 3 → domates +1 °C'de, biber ve salatalık 3 °C'de. GEÇİCİ DEĞER: ziraat mühendisine sorulacak
-# ("ısıtıcı ürün eşiğinin kaç derece üstünde devreye girsin?"). Ürüne özel değer için o ürünün altına
+# Örn. 3 → domates +1 °C'de, biber ve salatalık 3 °C'de. Ürüne özel değer için o ürünün altına
 # isitici_acilis_payi_c yazılır.
 isitma:
   acilis_payi_c: 3.0
+  uzman_teyidi: "Ziraat mühendisi, 13.11.2026 — ısıtıcı açılış payı 3 °C onaylandı"
 
 # Yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir.
 temsili_esik_c: 2.0
