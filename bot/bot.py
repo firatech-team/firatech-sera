@@ -49,6 +49,9 @@ def _ek_sertifikalar() -> None:
 _ek_sertifikalar()
 
 logging.basicConfig(level=os.getenv("LOG_SEVIYESI", "INFO"), format="%(asctime)s bot %(levelname)s %(message)s")
+# httpx her isteğin adresini INFO düzeyinde yazar; Telegram adresinde bot token'ı geçer. Log'a sızmasın.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 log = logging.getLogger("firatech.bot")
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()

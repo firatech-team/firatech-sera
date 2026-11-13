@@ -25,6 +25,9 @@ from .ayar import AYAR, isitici_acilis_payi
 from .ayar import esik as ayar_esik
 
 logging.basicConfig(level=os.getenv("LOG_SEVIYESI", "INFO"), format="%(asctime)s %(name)s %(levelname)s %(message)s")
+# httpx her isteğin adresini INFO düzeyinde yazar; Telegram adresinde bot token'ı geçer. Log'a sızmasın.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 log = logging.getLogger("firatech")
 KOK = Path(__file__).resolve().parent.parent.parent
 FRONTEND = Path(os.getenv("FRONTEND_DIZINI", KOK / "frontend"))

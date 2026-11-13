@@ -407,6 +407,25 @@ def test_demo_senaryosu_yalniz_ornek_seralara(istemci, monkeypatch):
     assert all(c != "700" for c, _ in giden)                                          # gerçek çiftçiye demo mesajı yok
 
 
+
+def test_demo_senaryosu_gercek_seralara_anahtarla(istemci, monkeypatch):
+    """DEMO_GERCEK_SERALAR=1: sunumda ekibin gerçek seraya bağlı Telegram'ına DEMO mesajı gider."""
+    from app import bildirim
+    monkeypatch.setenv("DEMO_GERCEK_SERALAR", "1")
+    giden = []
+    monkeypatch.setattr(bildirim, "telegram_gonder", lambda c, m: giden.append((c, m)) or "gonderildi")
+    r = istemci.post("/api/register-farmer", headers=H, json={"ad": "Ekip", "telegram_chat_id": "701", "seralar": [
+        {"ad": "Ekip sera", "urun": "biber", "enlem": 36.36, "boylam": 30.28}]})
+    sera = r.json()["sera_idleri"][0]
+    giden.clear()
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    istemci.post("/api/hesapla?senaryo=don")
+    from sqlalchemy import select
+    from app import db
+    with db.oturum() as s:
+        assert s.scalars(select(db.RiskKaydi).where(db.RiskKaydi.sera_id == sera, db.RiskKaydi.senaryo == "don")).all()
+    assert any(c == "701" for c, _ in giden)
+
 def test_start_kod_tek_kullanimlik(istemci):
     k = istemci.post("/api/register-farmer", headers=H, json={"ad": "Veli", "seralar": [
         {"ad": "V1", "urun": "biber", "enlem": 36.35, "boylam": 30.29}]}).json()["kayit_kodu"]

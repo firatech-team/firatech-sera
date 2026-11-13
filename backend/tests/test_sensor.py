@@ -72,3 +72,12 @@ def test_don_uyarisi_otomatik_isiticiya_gore():
     assert "otomatik açılıyor" in oto and "başlatın" not in oto
     _, elle = sensor.anlik_kontrol("domates", ic_c=0.8, toprak=None, otomatik_isitici=False)[0]
     assert "Isıtmayı şimdi başlatın" in elle
+
+
+def test_demo_gercek_seralar_anahtari(monkeypatch):
+    """Demo senaryosu varsayılan olarak yalnızca örnek seralara; DEMO_GERCEK_SERALAR=1 ile bütün seralara."""
+    from app import hesaplama
+    monkeypatch.delenv("DEMO_GERCEK_SERALAR", raising=False)
+    assert hesaplama.demo_gercek_seralar() is False
+    monkeypatch.setenv("DEMO_GERCEK_SERALAR", "1")
+    assert hesaplama.demo_gercek_seralar() is True

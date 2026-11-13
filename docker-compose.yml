@@ -49,6 +49,7 @@ services:
       LLM_BEKLEME_SN: ${LLM_BEKLEME_SN:-4}        # model yetişmezse uyarı şablonla hemen gider
       TAHMIN_DUZELTME: ${TAHMIN_DUZELTME:-}       # boş: esikler.yaml (kapalı, #4); 1 ile açılır
       DEMO_ETIKETI: ${DEMO_ETIKETI:-1}            # 0: demo mesajları gerçek uyarı gibi görünür (sunum)
+      DEMO_GERCEK_SERALAR: ${DEMO_GERCEK_SERALAR:-0}   # 1: demo senaryosu gerçek seralara da uygulanır (sunum)
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
       TZ: Europe/Istanbul
     extra_hosts:
