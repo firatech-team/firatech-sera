@@ -68,6 +68,25 @@ def _son_riskler(s, kapsam: set[int] | None = None) -> dict[int, dict[str, dict]
     return sonuc
 
 
+def _anlik_dis_sicaklik(s, sera_idleri: list[int]) -> dict[int, dict]:
+    """Seraların ŞU ANKİ saatine ait dış hava sıcaklığı: son risk kaydındaki saatlik tahminden (üç modelin
+    ortalaması, dis_c). Ölçüm değil tahmindir; bot bunu "tahmin" diye gösterir. Demo senaryosu kaydıysa işaretlenir.
+    Kayıt yoksa ya da şu anki saat kayıtta yoksa o sera sonuçta yer almaz."""
+    if not sera_idleri:
+        return {}
+    simdi = hesaplama.simdi_yerel().replace(minute=0, second=0, microsecond=0).isoformat(timespec="minutes")
+    sonuc = {}
+    q = (select(db.RiskKaydi.sera_id, db.RiskKaydi.saatlik, db.RiskKaydi.senaryo)
+         .where(db.RiskKaydi.sera_id.in_(sera_idleri), db.RiskKaydi.olay == "don")
+         .distinct(db.RiskKaydi.sera_id)
+         .order_by(db.RiskKaydi.sera_id, db.RiskKaydi.hesaplama_zamani.desc(), db.RiskKaydi.id.desc()))
+    for sid, saatlik, senaryo in s.execute(q):
+        h = next((x for x in (saatlik or []) if str(x.get("saat", ""))[:16] == simdi), None)
+        if h and h.get("dis_c") is not None:
+            sonuc[sid] = {"dis_c": h["dis_c"], "saat": simdi, "demo": bool(senaryo)}
+    return sonuc
+
+
 SON_OKUMA_SQL = text("""
     SELECT DISTINCT ON (sera_id) * FROM sensor_okumalari ORDER BY sera_id, zaman DESC
 """)
@@ -644,9 +663,20 @@ def telegram_durum(chat_id: str, x_bot_anahtari: str | None = Header(None)):
         if not c:
             raise HTTPException(404, "Bu sohbet bir çiftçi kaydına bağlı değil")
         riskler = _son_riskler(s)
-        seralar = [{"id": x[0], "ad": x[1], "urun": URUN_ADLARI.get(x[2], x[2]), "ilce": x[3],
-                    "don": riskler.get(x[0], {}).get("don"), "sicak": riskler.get(x[0], {}).get("sicak")}
-                   for x in _sera_satirlari(s, c.id)]
+        satirlar = list(_sera_satirlari(s, c.id))
+        idler = [x[0] for x in satirlar]
+        dis = _anlik_dis_sicaklik(s, idler)
+        okumalar = _son_okumalar(s, set(idler))
+        seralar = []
+        for x in satirlar:
+            o = okumalar.get(x[0])
+            # sera içi: yalnızca taze (çevrimiçi) okuma; eski ölçüm "şu an" diye gösterilmez
+            ic = o if o and o.get("cevrimici") and o.get("ic_sicaklik_c") is not None else None
+            seralar.append({"id": x[0], "ad": x[1], "urun": URUN_ADLARI.get(x[2], x[2]), "ilce": x[3],
+                            "don": riskler.get(x[0], {}).get("don"), "sicak": riskler.get(x[0], {}).get("sicak"),
+                            "anlik": {"dis_c": dis.get(x[0], {}).get("dis_c"), "demo": dis.get(x[0], {}).get("demo", False),
+                                      "ic_c": ic["ic_sicaklik_c"] if ic else None,
+                                      "ic_kaynak": ic["kaynak"] if ic else None}})
     return {"ciftci": c.ad, "ciftci_id": c.id, "bildirim_acik": c.bildirim_acik is not False, "seralar": seralar}
 
 

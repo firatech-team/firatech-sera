@@ -217,6 +217,9 @@ def test_bot_durdur_sera_degistir_sil_ve_kayit_sil(istemci):
     d = istemci.get("/api/telegram/durum", params={"chat_id": "900"}, headers=H).json()
     adlar = [s["ad"] for s in d["seralar"]]
     assert adlar == ["Biber serası", "Biber serası 2"] and d["bildirim_acik"] is True
+    # /durum için anlık sıcaklık alanı: her serada var; dış hava hesap yapıldıysa sayı, sensör yoksa sera içi boş
+    assert all(set(s["anlik"]) == {"dis_c", "demo", "ic_c", "ic_kaynak"} and s["anlik"]["ic_c"] is None for s in d["seralar"])
+    assert all(s["anlik"]["dis_c"] is None or isinstance(s["anlik"]["dis_c"], (int, float)) for s in d["seralar"])
     # durdur → hesaplamada bu çiftçiye mesaj gitmez (sohbet yok sayılır)
     assert istemci.post("/api/telegram/bildirim", headers=H, json={"chat_id": "900", "acik": False}).status_code == 200
     o = istemci.post("/api/hesapla").json()
