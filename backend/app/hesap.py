@@ -677,6 +677,24 @@ def hesaplar(istek: Request):
             select(db.Kullanici).order_by(db.Kullanici.onayli, db.Kullanici.id.desc()))]
 
 
+@router.get("/hesaplar/telegram")
+def telegram_ciftcileri(istek: Request):
+    """Web hesabı olmayan çiftçi kayıtları (çoğu bottan /kayit ile gelir). Hesaplar tablosunda ayrı satır olarak
+    gösterilir; giriş yapamadıkları için şifre/silme işlemi yoktur. Web hesabı için çiftçi bota /web yazar."""
+    _db_gerekli()
+    yonetici_gerekli(istek_oturumu(istek))
+    with db.oturum() as s:
+        hesapli = select(db.Kullanici.ciftci_id).where(db.Kullanici.ciftci_id.is_not(None))
+        satirlar = []
+        for c in s.scalars(select(db.Ciftci).where(db.Ciftci.id.not_in(hesapli)).order_by(db.Ciftci.id.desc())):
+            tel = telefon_normal(c.telefon or "")
+            satirlar.append({"ciftci_id": c.id, "ad": c.ad, "telefon": telefon_goster(tel) if tel else c.telefon,
+                             "kurum": c.kurum.ad if c.kurum else None, "telegram_bagli": bool(c.telegram_chat_id),
+                             "bildirim_acik": c.bildirim_acik is not False, "sera_sayisi": len(c.seralar),
+                             "olusturma": c.olusturma.isoformat(timespec="minutes") if c.olusturma else None})
+        return satirlar
+
+
 def _hesap(s, hid: int) -> db.Kullanici:
     k = s.get(db.Kullanici, hid)
     if not k:

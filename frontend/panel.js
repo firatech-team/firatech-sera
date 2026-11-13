@@ -394,6 +394,16 @@
         ${x.id !== durum.ben.kullanici_id ? `<button type="button" class="dugme kucuk" data-sifre="${x.id}">Geçici şifre</button>
         <button type="button" class="dugme tehlike kucuk" data-sil="${x.id}" data-ad="${kacis(x.ad)}">${x.onayli ? "Sil" : "Reddet"}</button>` : '<span class="soluk kucuk">siz</span>'}</td></tr>`).join("");
     const t = $("hesap-tablosu");
+    // Bottan kaydolmuş, web hesabı olmayan çiftçiler: ayrı satırlar (giriş yapamazlar; şifre/silme yok)
+    let tg = [];
+    try { tg = await api("/api/hesaplar/telegram"); } catch (e) { tg = []; }
+    if (tg.length) {
+      t.insertAdjacentHTML("beforeend", `<tr style="cursor:default"><td colspan="7" class="soluk kucuk" style="padding-top:14px">Telegram'dan kaydolanlar · web hesabı yok (açmak için bota /web yazarlar)</td></tr>`
+        + tg.map((x) => `<tr style="cursor:default"><td class="ad">${kacis(x.ad)}</td><td>${F.ROL.ciftci || "Çiftçi"}</td>
+          <td>${kacis(x.telefon || "–")}</td><td>${kacis(x.kurum || "–")}</td>
+          <td>${x.telegram_bagli ? (x.bildirim_acik ? "Telegram" : '<span class="etiket takip">Telegram · uyarılar kapalı</span>') : '<span class="etiket takip">Telegram bağlı değil</span>'}</td>
+          <td>–</td><td style="text-align:right" class="soluk kucuk">${x.sera_sayisi} sera · kayıt ${tarih(x.olusturma)}</td></tr>`).join(""));
+    }
     t.querySelectorAll("[data-onayla]").forEach((b) => b.onclick = async () => { try { await api(`/api/hesaplar/${b.dataset.onayla}/onayla`, { method: "POST" }); hesaplariYukle(); } catch (e) { alert(e.message); } });
     t.querySelectorAll("[data-sifre]").forEach((b) => b.onclick = async () => {
       if (!confirm("Bu hesaba yeni geçici şifre verilsin mi? Eski şifre çalışmaz olur.")) return;

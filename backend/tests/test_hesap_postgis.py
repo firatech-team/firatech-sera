@@ -514,3 +514,16 @@ def test_otomatik_isiticili_serada_ilk_uyari_otomatik_der(istemci, monkeypatch):
     r = istemci.post("/okumalar", headers=K, json={"cihaz_id": "oto-1", "ic_sicaklik_c": 0.5, "isitici_acik": False})
     assert [u["olay"] for u in r.json()["kayit"]["uyarilar"]] == ["ic_don"]
     assert "otomatik açılıyor" in giden[-1] and "başlatın" not in giden[-1]
+
+
+def test_hesaplar_telegram_ciftcileri(istemci):
+    """Bottan kaydolup web hesabı açmamış çiftçi, yöneticinin Hesaplar tablosunda ayrı listede görünür."""
+    r = istemci.post("/api/register-farmer", headers=H, json={"ad": "Bot Çiftçisi", "telegram_chat_id": "905",
+                                                               "seralar": [{"ad": "B1", "urun": "biber", "enlem": 36.35, "boylam": 30.29}]})
+    cid = r.json()["ciftci_id"]
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    tg = istemci.get("/api/hesaplar/telegram").json()
+    satir = next(x for x in tg if x["ciftci_id"] == cid)
+    assert satir["telegram_bagli"] and satir["sera_sayisi"] == 1
+    # web hesabı olan örnek çiftçiler bu listede yok
+    assert not any(x["ad"].startswith("Örnek Çiftçi") for x in tg)
