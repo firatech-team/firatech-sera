@@ -18,7 +18,10 @@
     const telegram = c ? (c.telegram_bagli
       ? `<div class="satir-liste"><div><span>Telegram</span><b style="color:var(--marka)">Bağlı</b></div></div>
          <label class="anahtar"><span>Telegram uyarıları<br><span class="soluk kucuk">Kapalıyken risk hesaplanır ama mesaj gönderilmez</span></span>
-           <input type="checkbox" id="h-bildirim" ${c.bildirim_acik ? "checked" : ""}></label>`
+           <input type="checkbox" id="h-bildirim" ${c.bildirim_acik ? "checked" : ""}></label>
+         <details class="acilir"><summary>Telefonum değişti / uyarılar yanlış telefona gidiyor</summary>
+           <p class="kucuk soluk">Telegram bağlantısı kaldırılır ve yeni bir bağlama kodu verilir; eski kod çalışmaz. Doğru telefonda bota yeni kodu yazın.</p>
+           <button type="button" class="dugme" id="h-tg-ayir" style="margin-top:8px">Telegram bağlantısını kaldır</button></details>`
       : `<div class="uyari-kutu"><p class="baslik">Telegram uyarıları kapalı</p>
            <p class="ana" style="font-size:15px">Uyarıların telefonunuza gelmesi için Telegram'da botumuzu açıp şunu yazın:</p>
            <div class="kod-goster">/start ${kacis(c.kayit_kodu)}</div>
@@ -65,6 +68,12 @@
             sonuc(bildirim.checked ? "Telegram uyarıları açıldı." : "Telegram uyarıları kapatıldı.", true); }
       catch (e) { bildirim.checked = !bildirim.checked; sonuc(e.message); }
       finally { bildirim.disabled = false; }
+    };
+    const tgAyir = kap.querySelector("#h-tg-ayir");
+    if (tgAyir) tgAyir.onclick = async () => {
+      if (!confirm("Telegram bağlantısı kaldırılsın mı? Yeni kodu doğru telefonda bota yazmanız gerekir.")) return;
+      try { await jsonGonder("/api/hesap", "PATCH", { telegram_ayir: true }); hesabimCiz(kap); }
+      catch (er) { sonuc(er.message); }
     };
     kap.querySelector("#h-ad-formu").onsubmit = async (e) => {
       e.preventDefault();

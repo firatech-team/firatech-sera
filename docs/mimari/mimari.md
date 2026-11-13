@@ -27,7 +27,7 @@ Risk penceresi tanımı: "02:00–06:00" demek 02, 03, 04 ve 05 saatleri riskli,
 
 | Model | Eğitilmiş modelin "sonraki 24 saatte olay" olasılığı (`backend/app/model/`); model yoksa bu terim düşer |
 
-`skor = (0.7·ürün + 0.3·iklim + 0.25·model) / Σağırlık · (0.5 + 0.5·uyum)`. Eksik terimler düşer, ağırlıklar yeniden normalize edilir. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek, ≥ 0,3 orta, altı düşük (harita renkleri). Telegram'a seviyeden bağımsız olarak her risk penceresi güven etiketiyle gider (`config/esikler.yaml → bildirim.en_dusuk_seviye`). Mesaj iki kademelidir: pencerede en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, aşmıyorsa "takip edin" notu gider; takipten önleme geçişte güncelleme gönderilir (`bildirim.onlem`). Otomatik ısıtma tahmine göre yalnızca önlem kademesinde ve güven yüksekken açılır; cihaz ekranında takip penceresi "DON TAKIP" olarak görünür. Kural Antalya istasyon ölçümüyle yapılan taramadan seçildi (`backtest/istasyon_ayar_taramasi.py`, #4). Ağırlıklar `config/esikler.yaml → skor`.
+`skor = (0.7·ürün + 0.3·iklim + 0.25·model) / Σağırlık · (0.5 + 0.5·uyum)`. Model ağırlığı şu an 0: model, gece donu için güvenilmez bulunan ızgara verisiyle eğitildiği için istasyon verisiyle doğrulanana kadar skora girmiyor. Eksik terimler düşer, ağırlıklar yeniden normalize edilir. Pencere skoru penceredeki en yüksek saatlik skordur. Seviye: ≥ 0,6 yüksek, ≥ 0,3 orta, altı düşük (harita renkleri). Telegram'a seviyeden bağımsız olarak her risk penceresi güven etiketiyle gider (`config/esikler.yaml → bildirim.en_dusuk_seviye`). Mesaj iki kademelidir: pencerede en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, aşmıyorsa "takip edin" notu gider; takipten önleme geçişte güncelleme gönderilir (`bildirim.onlem`). Otomatik ısıtma tahmine göre yalnızca önlem kademesinde ve güven yüksekken açılır; cihaz ekranında takip penceresi "DON TAKIP" olarak görünür. Kural Antalya istasyon ölçümüyle yapılan taramadan seçildi (`backtest/istasyon_ayar_taramasi.py`, #4). Ağırlıklar `config/esikler.yaml → skor`.
 
 Güvenlik özelliği: üç model de ürün eşiğini aşıyorsa ML olasılığı 0 olsa bile skor ≥ 0,74 kalır; model tek başına bir eşik aşımını sessize alamaz, yalnızca sınırdaki durumları yukarı ya da aşağı iter.
 
@@ -66,8 +66,11 @@ Kalibrasyon: `fark(dilim) = ortalama(iç − dış)` son 14 gün, 3 saatlik dili
 Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
 
 **Isıtma (don riski):**
-- Isıtıcı yalnızca şu koşulların hepsi sağlanırsa açılır: risk penceresinin içindeyiz, güven yüksek, otomatik mod açık **ya da** sera içi sensör sıcaklığı ürün eşiğinin altına düşmüş.
-- Sensör ölçümü eşik + 2°C'nin üstüne çıkınca ısıtıcı kapanır (açıp kapanmayı önleyen histerezis).
+- Isıtıcıyı ölçüm açar: sera içi sensör sıcaklığı **açılış sıcaklığının** altına inince. Açılış sıcaklığı = ürünün don (hasar) eşiği + açılış payı (`esikler.yaml → isitma.acilis_payi_c`, varsayılan 3 °C; domateste +1 °C). Otomatik mod kapalıysa pay uygulanmaz, ısıtıcı yalnızca hasar eşiğinde açılır.
+- Tahmindeki "önlem" penceresi ısıtıcıyı tek başına açmaz; çiftçiye hazırlık uyarısı gider, cihaz ekranında görünür.
+- Sensör ölçümü açılış sıcaklığı + 2 °C'ye ulaşınca ısıtıcı kapanır (açıp kapanmayı önleyen histerezis).
+- Cihaz servise 2 dakika ulaşamazsa aynı iki sıcaklıkla ısıtıcıyı kendisi sürer (yerel termostat).
+- Çiftçiye "ısıtmayı başlatın" sensör uyarısı da aynı açılış sıcaklığında gider.
 - Isıtıcı tek seferde en fazla 3 saat çalışır, sonra en az 15 dakika bekler.
 - Sensör 5 dakikadan uzun süre veri göndermezse ısıtıcı kapanır.
 

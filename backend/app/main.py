@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import aksiyon, dogrulama, gunluk, risk, uyari, veri, yetki
-from .ayar import AYAR
+from .ayar import AYAR, isitici_acilis_payi
 from .ayar import esik as ayar_esik
 
 logging.basicConfig(level=os.getenv("LOG_SEVIYESI", "INFO"), format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -189,8 +189,8 @@ def _durum(cihaz_id: str | None) -> aksiyon.Durum:
     return CIHAZ_DURUMLARI[cihaz_id]
 
 
-def _sera_riski(cihaz_id: str) -> tuple[dict, float] | None:
-    """Cihazın bağlı olduğu seranın son don değerlendirmesi (aksiyon kuralları için) ve ürün don eşiği."""
+def _sera_riski(cihaz_id: str) -> tuple[dict, float, float] | None:
+    """Cihazın bağlı olduğu seranın son don değerlendirmesi, ürün don eşiği ve ısıtıcı açılış payı."""
     from sqlalchemy import select
 
     from . import db
@@ -205,7 +205,8 @@ def _sera_riski(cihaz_id: str) -> tuple[dict, float] | None:
                       .order_by(db.RiskKaydi.hesaplama_zamani.desc()).limit(1)).first()
         pencereler = [{"baslangic": p["baslangic"], "bitis": p["bitis"], "guven": p["guven"],
                        "kademe": p.get("kademe", "onlem")} for p in (k.pencereler if k else [])]
-        return {"ilce": sera.ilce, "urun": sera.urun, "pencereler": pencereler}, ayar_esik(sera.urun, "don")[0]
+        return ({"ilce": sera.ilce, "urun": sera.urun, "pencereler": pencereler}, ayar_esik(sera.urun, "don")[0],
+                isitici_acilis_payi(sera.urun))
 
 
 @app.get("/cihaz/durum")
@@ -216,8 +217,13 @@ def cihaz_durumu(cihaz_id: str | None = None, x_cihaz_anahtari: str | None = Hea
     d = _durum(cihaz_id)
     bagli = _sera_riski(cihaz_id) if cihaz_id else None
     risk_ = bagli[0] if bagli else SON_RISK
-    esik = bagli[1] if bagli else esik_bilgisi(SON_RISK.get("urun", "domates"))[0]
-    isitici = aksiyon.isitici_karari(d, risk_, esik, simdi)
+    urun_ = SON_RISK.get("urun", "domates")
+    esik = bagli[1] if bagli else ayar_esik(urun_, "don")[0]
+    pay = bagli[2] if bagli else isitici_acilis_payi(urun_)
+    isitici = aksiyon.isitici_karari(d, risk_, esik, simdi, pay)
+    # kartın yerel termostatı için: bağlantı koparsa kart son aldığı bu iki değerle kendi karar verir.
+    # Elle kapatmada null gider: kart yerelde de açmaz.
+    ac_c, kapat_c = aksiyon.isitici_esikleri(esik, pay, d.otomatik_mod)
     pompa_sn = aksiyon.pompa_karari(d, risk_, simdi)
     DURUM_ = d
     simdi_iso = simdi.isoformat(timespec="minutes")
@@ -231,7 +237,8 @@ def cihaz_durumu(cihaz_id: str | None = None, x_cihaz_anahtari: str | None = Hea
     # ekran: 16 sütunluk OLED için kısa satırlar; saat: cihazın saat modülünü ayarlaması için (UTC, epoch)
     karar = {"oled": oled, "ekran": aksiyon.ekran_satirlari(p), "isitici": isitici, "pompa_sn": pompa_sn,
              "otomatik_mod": DURUM_.otomatik_mod, "elle_kapatma": DURUM_.elle_kapatma,
-             "maket_esik_c": aksiyon.maket_esigi(), "saat": int(time.time()), "gerekceler": DURUM_.gerekceler}
+             "maket_esik_c": aksiyon.maket_esigi(), "saat": int(time.time()), "gerekceler": DURUM_.gerekceler,
+             "isitici_ac_c": None if d.elle_kapatma else ac_c, "isitici_kapat_c": None if d.elle_kapatma else kapat_c}
     if isitici == "acik" or pompa_sn:
         gunluk.yaz("aksiyon", karar)
     return karar

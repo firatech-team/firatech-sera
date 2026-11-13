@@ -70,6 +70,10 @@ Masadaki maket oda sıcaklığındadır; gerçek don eşiğine (0 °C) hiç inme
 3. Sensörü soğutun (buz aküsü yaklaştırın ya da soğuk bir bardak). Sıcaklık eşiğin altına inince en geç 15 saniyede ampul yanar, Telegram'a "MAKET DEMOSU" işaretli uyarı gider.
 4. Soğutmayı bırakın; ampul serayı ısıtır, sıcaklık eşiğin 1 °C üstüne çıkınca söner.
 
+### Yerel termostat denemesi (bağlantı koptuğunda)
+
+Jüriye "internet giderse ne olur?" sorusuna karşı: maket modunda ampul yanarken bilgisayarın Wi-Fi'ını (ya da Docker'ı) kapatın. Kart en çok 2 dakika sonra ekranda "Baglanti yok / Yerel termostat" yazar ve ampulü aynı eşiklerle açıp kapatmaya devam eder. Bağlantıyı geri açınca normale döner ve biriken okumaları gönderir.
+
 Daha hızlı gösterim: eşiği o anki sıcaklığın **üstüne** yazarsanız (ör. 25) ampul hemen yanar. Maket modu yalnızca gerçek cihaza uygulanır; diğer seralar gerçek eşiklerle değerlendirilir. Demo bitince kapatın.
 
 ## Ekran
@@ -89,7 +93,7 @@ MAKET ESIK 24C       servisten: maket modu açıksa
 
 Servis ne derse desin kart şunları uygular:
 
-- Servisten 2 dakika yanıt gelmezse ısıtıcı kapanır.
+- Servisten 2 dakika yanıt gelmezse kart **yerel termostata** geçer: servisin en son gönderdiği açılış/kapanış sıcaklıklarıyla ısıtıcıyı kendisi açıp kapatır (don gecesi Wi-Fi ya da bilgisayar giderse koruma sürer). Ekranda "Yerel termostat" ve eşikler görünür. Servis hiç eşik göndermediyse ya da panelde "Elle kapatma" açıksa ısıtıcı kapalı kalır. Eşikler karttta saklanır, bağlantı kesikken yeniden başlasa da korunur.
 - Sıcaklık sensörü okunamıyorsa ısıtıcı kapanır.
 - Sera içi 45 °C'ye ulaşırsa ısıtıcı kapanır.
 - Karttaki düğmeye (GPKEY) basınca ısıtıcı kapanır ve yeniden basılana kadar kilitli kalır. Düğmeyi kart açılırken basılı tutmayın.
@@ -108,6 +112,8 @@ Bağlantı koparsa kart dakikada bir okumayı saat damgasıyla hafızasında bir
 | `Anahtar hatali!` | `gizli.h`'deki `CIHAZ_ANAHTARI`, `.env`'deki `CIHAZ_API_ANAHTARI` ile birebir aynı olmalı. |
 | `Seraya bagla!` | Panelde Sera cihazı bölümünden bağlayın. |
 | `Ic sensoru YOK!` | Sıcaklık-nem ölçerin I2C kablosu. Isıtıcı bu durumda açılmaz. |
+| `Baglanti yok / Yerel termostat` | Normal: servise ulaşılamıyor, kart kendi eşikleriyle koruyor. Bağlantı gelince geçer. |
+| `Esik bekleniyor` | Kart servise hiç bağlanamadı, eşik alamadı. Bir kez bağlanınca eşikleri alıp saklar. |
 | Ampul hiç yanmıyor | Donanım testindeki röle adımını yineleyin; pil dolu mu; `ROLE_TETIK_DUSUK` doğru mu; panelde "Elle kapatma" kapalı mı; ekranda "ACIL KAPATMA!" yazıyor mu? |
 | Ampul sürekli yanıp sönüyor | Sensör ampule çok yakın; uzaklaştırın. |
 | Yükleme başlamıyor | Karttaki düğmeyi basılı tutup USB'yi takın, yükleme başlayınca bırakın. |

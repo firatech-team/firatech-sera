@@ -212,3 +212,32 @@ def test_maket_modunda_sensor_uyarisi_isaretli(monkeypatch):
     assert sensor.anlik_kontrol("biber", 25.0, None) == []
     # maket modu yalnızca gerçek cihaza (makete) uygulanır; simülasyon serası gerçek eşikle değerlendirilir
     assert sensor.anlik_kontrol("biber", 22.0, None, maket_cihazi=False) == []
+
+
+def test_tahmin_eski_mi(monkeypatch):
+    """Önbellekteki tahmin onbellek_azami_saat'ten eskiyse panel 'risk bilgisi eski' uyarısı gösterir."""
+    from app import hesaplama
+    monkeypatch.setitem(hesaplama._SON_TAHMIN_YASI, "saat", None)
+    assert hesaplama.tahmin_eski_mi() is None
+    monkeypatch.setitem(hesaplama._SON_TAHMIN_YASI, "saat", 2.0)
+    assert hesaplama.tahmin_eski_mi() is None                 # taze (varsayılan sınır 12 saat)
+    monkeypatch.setitem(hesaplama._SON_TAHMIN_YASI, "saat", 30.0)
+    assert hesaplama.tahmin_eski_mi() == {"saat": 30}
+
+
+def test_hesaplama_kilidi_ayni_anda_tek():
+    """İki hesap aynı anda çalışmaz (çift mesaj riskine karşı); ikincisi bekler."""
+    import threading, time
+    from app import hesaplama
+    sira = []
+    def yavas(*a, **k):
+        sira.append("giris"); time.sleep(0.3); sira.append("cikis"); return {}
+    orij = hesaplama._calistir
+    hesaplama._calistir = yavas
+    try:
+        t = [threading.Thread(target=hesaplama.calistir) for _ in range(2)]
+        for x in t: x.start()
+        for x in t: x.join()
+    finally:
+        hesaplama._calistir = orij
+    assert sira == ["giris", "cikis", "giris", "cikis"]       # iç içe değil, sırayla

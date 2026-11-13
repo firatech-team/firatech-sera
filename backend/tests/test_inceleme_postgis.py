@@ -256,8 +256,8 @@ def test_takipte_kalinirken_guven_artarsa_ikinci_not_gitmez(istemci, monkeypatch
     assert not {b["sera_id"] for b in ikinci} & domates                          # takip → takip: mesaj yok
 
 
-def test_cihaz_ucu_takip_penceresinde_tahmine_gore_isitmaz(istemci, monkeypatch):
-    """Bağlı seranın son kaydındaki kademe cihaz kararına taşınır; ekranda 'DON TAKIP' görünür."""
+def test_cihaz_ucu_olcume_gore_isitir_pencere_ekranda_gorunur(istemci, monkeypatch):
+    """Isıtıcıyı ölçüm açar; pencere (önlem/takip) yalnızca ekranda görünür. Açılış payı ürün eşiğinin üstünde."""
     from datetime import datetime
 
     from app import aksiyon, db, main
@@ -272,10 +272,15 @@ def test_cihaz_ucu_takip_penceresinde_tahmine_gore_isitmaz(istemci, monkeypatch)
     assert istemci.post("/api/cihazlar", json={"cihaz_id": "sera-t", "sera_id": 1}).status_code == 201
     istemci.post("/okumalar", json={"cihaz_id": "sera-t", "ic_sicaklik_c": 8.0})
     d = istemci.get("/cihaz/durum?cihaz_id=sera-t").json()
-    assert d["isitici"] == "kapali" and d["oled"][0] == "DON TAKIP: YUKSEK"
+    assert d["isitici"] == "kapali" and d["oled"][0] == "DON TAKIP: YUKSEK"      # 8 °C ılık: açılmaz
+    # önlem penceresine geçilse de içerisi ılıkken ısıtıcı açılmaz; yalnızca ekran "DON RISKI" olur
     with db.oturum() as s:
         s.add(db.RiskKaydi(sera_id=1, olay="don", en_yuksek_skor=0.8, seviye="yüksek", esik_c=-2.0, temsili_esik=False,
                            dinamik_esik_var=False, model_var=False, veri_kaynagi="canli",
                            pencereler=[{**pencere, "kademe": "onlem"}], saatlik=[]))
     d = istemci.get("/cihaz/durum?cihaz_id=sera-t").json()
-    assert d["isitici"] == "acik" and d["oled"][0] == "DON RISKI: YUKSEK"
+    assert d["isitici"] == "kapali" and d["oled"][0] == "DON RISKI: YUKSEK"
+    # sera içi domatesin açılış sıcaklığının (−2 + 3 = +1 °C) altına inince ölçümle açılır, eşikler karta gider
+    istemci.post("/okumalar", json={"cihaz_id": "sera-t", "ic_sicaklik_c": 0.5})
+    d = istemci.get("/cihaz/durum?cihaz_id=sera-t").json()
+    assert d["isitici"] == "acik" and d["isitici_ac_c"] == 1.0 and d["isitici_kapat_c"] == 3.0

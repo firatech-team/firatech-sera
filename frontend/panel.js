@@ -64,6 +64,7 @@
     const ds = $("durum-satiri"), dm = $("durum-metni");
     ds.className = "durum-satiri";
     if (o.senaryo) { ds.classList.add("uyari"); dm.textContent = `Demo: ${OLAY[o.senaryo].toLowerCase()} senaryosu etkin · "Demo senaryosu" menüsünden gerçek tahmine dönün`; }
+    else if (o.tahmin_eski) { ds.classList.add("hata-durum"); dm.textContent = `Dikkat: tahmin ${o.tahmin_eski.saat} saattir güncellenemedi · risk bilgisi eski, güvenmeyin`; }
     else if (o.cevrimdisi) { ds.classList.add("uyari"); dm.textContent = `İnternet yok · kayıtlı tahmin kullanılıyor${o.tahmin_onbellek_zamani ? " (" + gunSaat(o.tahmin_onbellek_zamani) + ")" : ""}`; }
     else if (!o.son_hesaplama) { ds.classList.add("uyari"); dm.textContent = "Henüz risk hesabı yapılmadı"; }
     else dm.textContent = `Sistem çalışıyor · son hesap ${saat(o.son_hesaplama)}${o.sonraki_calisma ? " · sonraki " + saat(o.sonraki_calisma) : ""}`;
@@ -322,7 +323,7 @@
     cihazlariYukle();
     const n = Object.keys(m.cihazlar).length, acik = Object.entries(m.cihazlar).filter(([, d]) => d.isitici_acik).map(([c]) => c);
     $("mod-not").textContent = n ? `${n} cihaz bağlı${acik.length ? " · ısıtıcı açık: " + acik.join(", ") : " · ısıtıcılar kapalı"}.`
-      : "Henüz bağlı cihaz yok. Sera içi ürün eşiğinin altına inerse otomatik mod kapalıyken de ısıtıcı açılır.";
+      : "Henüz bağlı cihaz yok. Otomatik ısıtma kapalıyken ısıtıcı yalnızca son çare olarak, sera içi ürünün don eşiğine inince açılır.";
   }
   const modDegistir = async (govde, kutu) => {
     kutu.disabled = true;

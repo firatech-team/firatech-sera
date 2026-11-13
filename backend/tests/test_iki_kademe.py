@@ -90,18 +90,30 @@ def _durum_okumali(ic=8.0):
     return d, simdi
 
 
-def test_otomatik_isitma_takip_penceresinde_tahmine_gore_acilmaz():
+def test_isitici_olcume_gore_acilir_pencere_tek_basina_acmaz():
+    """Isıtıcıyı ölçüm açar. Önlem penceresi içeri ılıkken tek başına açmaz (eskiden açıp hemen kapatıp 15 dk'da
+    bir yineliyordu); pencere yalnızca "hazır" gerekçesi düşer. Açılış payı: eşiğin üstünde."""
     from app import aksiyon
-    pencere = {"baslangic": "2026-01-15T02:00", "bitis": "2026-01-15T06:00", "guven": "yüksek"}
-    d, simdi = _durum_okumali()
-    assert aksiyon.isitici_karari(d, {"pencereler": [{**pencere, "kademe": "takip"}]}, 2.0, simdi) == "kapali"
-    d, simdi = _durum_okumali()
-    assert aksiyon.isitici_karari(d, {"pencereler": [{**pencere, "kademe": "onlem"}]}, 2.0, simdi) == "acik"
-    assert "önlem kademesi" in d.gerekceler[0]
-    d, simdi = _durum_okumali()                                                   # kademesiz eski kayıt → önlem
-    assert aksiyon.isitici_karari(d, {"pencereler": [pencere]}, 2.0, simdi) == "acik"
-    d, simdi = _durum_okumali(ic=1.0)                                             # ölçüme göre her zaman açılır
-    assert aksiyon.isitici_karari(d, {"pencereler": [{**pencere, "kademe": "takip"}]}, 2.0, simdi) == "acik"
+    pencere = {"baslangic": "2026-01-15T02:00", "bitis": "2026-01-15T06:00", "guven": "yüksek", "kademe": "onlem"}
+    d, simdi = _durum_okumali(ic=8.0)                                             # önlem penceresi, içerisi ılık
+    assert aksiyon.isitici_karari(d, {"pencereler": [pencere]}, 2.0, simdi, 3.0) == "kapali"
+    assert any("hazır" in g for g in d.gerekceler)
+    d, simdi = _durum_okumali(ic=4.0)                                             # eşik 2 + pay 3 = 5 °C altı → açılır
+    assert aksiyon.isitici_karari(d, {"pencereler": [pencere]}, 2.0, simdi, 3.0) == "acik"
+    d, simdi = _durum_okumali(ic=6.0)                                             # 5 °C üstü → açılmaz
+    assert aksiyon.isitici_karari(d, {"pencereler": [pencere]}, 2.0, simdi, 3.0) == "kapali"
+
+
+def test_isitici_acilis_payi_hasar_esiginin_ustunde():
+    """Domateste eşik −2 °C (hasar). Otomatik modda pay 3 → +1 °C'de açılır, +3 °C'de kapanır; hasardan önce.
+    Otomatik mod kapalıyken son çare: ancak hasar eşiğinde açılır."""
+    from app import aksiyon
+    assert aksiyon.isitici_esikleri(-2.0, 3.0, True) == (1.0, 3.0)
+    assert aksiyon.isitici_esikleri(-2.0, 3.0, False) == (-2.0, 0.0)
+    d, simdi = _durum_okumali(ic=0.5)                                             # +1 °C altında
+    assert aksiyon.isitici_karari(d, {"pencereler": []}, -2.0, simdi, 3.0) == "acik"
+    d, simdi = _durum_okumali(ic=0.5); d.otomatik_mod = False                     # otomatik kapalı: −2 beklenir
+    assert aksiyon.isitici_karari(d, {"pencereler": []}, -2.0, simdi, 3.0) == "kapali"
 
 
 def test_tek_konumlu_hesap_da_kademe_yazar(monkeypatch, tmp_path):

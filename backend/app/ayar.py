@@ -32,6 +32,13 @@ def esik(urun: str, olay: str = "don") -> tuple[float, bool]:
     return b["deger"], b["durum"] != "teyitli"
 
 
+def isitici_acilis_payi(urun: str) -> float:
+    """Isıtıcı, ürünün don (hasar) eşiğinin kaç °C üstünde açılsın? Ürün başına isitici_acilis_payi_c,
+    yoksa isitma.acilis_payi_c. Varsayılan 3 °C GEÇİCİDİR: ziraat mühendisi teyidi bekliyor."""
+    u = AYAR["urunler"].get(urun, {})
+    return float(u.get("isitici_acilis_payi_c", AYAR.get("isitma", {}).get("acilis_payi_c", 3.0)))
+
+
 def urun_tablosu() -> list[dict]:
     satirlar = []
     for kod, u in AYAR["urunler"].items():
@@ -40,6 +47,7 @@ def urun_tablosu() -> list[dict]:
         satirlar.append({
             "kod": kod, "ad": URUN_ADLARI.get(kod, kod),
             "don_esik_c": don["deger"], "sicak_esik_c": sicak["deger"],
+            "isitici_acilis_c": don["deger"] + isitici_acilis_payi(kod),
             "durum": "temsili" if "temsili" in durumlar else ("kaynakli" if "kaynakli" in durumlar else "teyitli"),
             "temsili": durumlar != {"teyitli"},
             "kaynak": u.get("kaynak"), "baglanti": u.get("baglanti"), "uzman_teyidi": u.get("uzman_teyidi"),

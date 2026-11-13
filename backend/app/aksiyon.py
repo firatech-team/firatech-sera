@@ -51,7 +51,25 @@ def pencerede_mi(simdi: datetime, risk: dict) -> dict | None:
     return None
 
 
-def isitici_karari(d: Durum, risk: dict, esik_c: float, simdi: datetime) -> str:
+def isitici_esikleri(esik_c: float, acilis_payi_c: float, otomatik_mod: bool) -> tuple[float, float]:
+    """(açılış °C, kapanış °C): sera içi açılışın altına inince ısıtıcı açılır, kapanışa ulaşınca kapanır.
+
+    Ürünün don eşiği hasar sıcaklığıdır (domates −2 °C: bitki tamamen zarar görür); ısıtıcı orada açılırsa geç
+    kalır. Otomatik modda eşiğin acilis_payi_c kadar ÜSTÜNDE açılır (esikler.yaml: isitma.acilis_payi_c, ürün
+    başına isitici_acilis_payi_c). Otomatik mod kapalıyken yalnızca son çare olarak hasar eşiğinde açılır.
+    Maket modunda eşik panelden gelir. Cihaz bu iki değeri saklar; bağlantı koparsa kendi termostatı olarak kullanır.
+    """
+    maket = maket_esigi()
+    if maket is not None:
+        return maket, maket + MAKET_HISTEREZIS_C
+    ac = esik_c + (max(0.0, acilis_payi_c) if otomatik_mod else 0.0)
+    return ac, ac + HISTEREZIS_C
+
+
+def isitici_karari(d: Durum, risk: dict, esik_c: float, simdi: datetime, acilis_payi_c: float = 0.0) -> str:
+    """Isıtıcı kararını ÖLÇÜM verir. Tahmindeki "önlem" penceresi ısıtıcıyı tek başına açmaz (içerisi ılıkken
+    açıp hemen kapatmak ve 15 dakikada bir yinelemek yakıt israfıydı); pencere yalnızca gerekçede "hazır" diye
+    belirtilir, çiftçiye hazırlık uyarısı zaten bildirimle gider."""
     d.gerekceler = []
     if d.elle_kapatma:
         d.gerekceler.append("elle kapatma açık")
@@ -60,14 +78,17 @@ def isitici_karari(d: Durum, risk: dict, esik_c: float, simdi: datetime) -> str:
         d.gerekceler.append("sensör verisi yok ya da eski")
         return _kapat(d, simdi)
     ic = d.son_okuma["ic_sicaklik_c"]
-    maket = maket_esigi()
-    histerezis, bekleme = HISTEREZIS_C, ISITICI_BEKLEME
-    if maket is not None:
-        esik_c, histerezis, bekleme = maket, MAKET_HISTEREZIS_C, MAKET_BEKLEME
-        d.gerekceler.append(f"maket modu: eşik {maket}°C")
+    ac, kapat = isitici_esikleri(esik_c, acilis_payi_c, d.otomatik_mod)
+    bekleme = ISITICI_BEKLEME
+    if maket_esigi() is not None:
+        bekleme = MAKET_BEKLEME
+        d.gerekceler.append(f"maket modu: eşik {ac:g}°C")
+    p = pencerede_mi(simdi, risk)
+    if p is not None and p.get("kademe", "onlem") == "onlem":
+        d.gerekceler.append("önlem penceresi: ısıtıcı hazır, ölçüme göre açılır")
     if d.isitici_acik:
-        if ic >= esik_c + histerezis:
-            d.gerekceler.append(f"iç sıcaklık {ic}°C, eşik + {histerezis} aşıldı")
+        if ic >= kapat:
+            d.gerekceler.append(f"iç sıcaklık {ic}°C, kapanış sıcaklığı {kapat:g}°C aşıldı")
             return _kapat(d, simdi)
         if simdi - d.isitici_acilis >= ISITICI_AZAMI:
             d.gerekceler.append("azami çalışma süresi doldu")
@@ -76,16 +97,8 @@ def isitici_karari(d: Durum, risk: dict, esik_c: float, simdi: datetime) -> str:
     if d.isitici_son_kapanis and simdi - d.isitici_son_kapanis < bekleme:
         d.gerekceler.append("bekleme süresinde")
         return "kapali"
-    p = pencerede_mi(simdi, risk)
-    # Tahmine göre açılış: otomatik mod + "önlem alın" kademesi + güven yüksek. "Takip edin" penceresinde
-    # (çiftçiye "şimdilik önlem gerekmiyor" denen gece) ısıtıcı tahmine göre açılmaz; ölçüme göre açılabilir.
-    # Kademesi olmayan eski kayıtlar önlem sayılır.
-    tahmine_gore = (d.otomatik_mod and p is not None and p["guven"] == "yüksek"
-                    and p.get("kademe", "onlem") == "onlem")
-    olcume_gore = ic < esik_c
-    if tahmine_gore or olcume_gore:
-        d.gerekceler.append("risk penceresi, önlem kademesi, güven yüksek" if tahmine_gore
-                            else f"iç sıcaklık {ic}°C eşiğin altında")
+    if ic < ac:
+        d.gerekceler.append(f"iç sıcaklık {ic}°C, açılış sıcaklığı {ac:g}°C altında")
         d.isitici_acik, d.isitici_acilis = True, simdi
         return "acik"
     return "kapali"

@@ -5,6 +5,8 @@ POST /api/hesapla ile elle de tetiklenebilir. Yakın seralar (≈1 km) tek tahmi
 """
 from __future__ import annotations
 
+import threading
+
 import logging
 import math
 import os
@@ -93,7 +95,7 @@ def _jsonla(sonuc: dict) -> tuple[list, list]:
     return pencereler, saatlik
 
 
-def _sera_listesi(s, sera_idleri: list[int] | None = None) -> list[dict]:
+def _sera_listesi(s, sera_idleri: list[int] | None = None, yalniz_ornek: bool = False) -> list[dict]:
     q = (
         select(db.Sera.id, db.Sera.ad, db.Sera.urun, db.Sera.ilce,
                func.ST_Y(db.Sera.konum), func.ST_X(db.Sera.konum),
@@ -101,6 +103,8 @@ def _sera_listesi(s, sera_idleri: list[int] | None = None) -> list[dict]:
         .join(db.Ciftci, db.Sera.ciftci_id == db.Ciftci.id))
     if sera_idleri:
         q = q.where(db.Sera.id.in_(sera_idleri))
+    if yalniz_ornek:
+        q = q.where(db.Sera.temsili.is_(True))
     satirlar = s.execute(q).all()
     return [dict(id=r[0], ad=r[1], urun=r[2], ilce=bolge_ilcesi(r[3], r[4], r[5]), enlem=r[4], boylam=r[5],
                  chat_id=r[6] if r[8] is not False else None, ciftci=r[7]) for r in satirlar]   # /durdur
@@ -181,8 +185,34 @@ def duzeltme_acik() -> bool:
     return bool(AYAR.get("veri", {}).get("tahmin_duzeltme", False))
 
 
+_KILIT = threading.Lock()
+_SON_TAHMIN_YASI: dict = {"saat": None, "zaman": None}
+
+
+def onbellek_azami_saat() -> float:
+    return float(AYAR.get("veri", {}).get("onbellek_azami_saat", 12))
+
+
+def tahmin_eski_mi() -> dict | None:
+    """Son hesap, onbellek_azami_saat'ten eski bir kayıtlı tahminle mi yapıldı? {"saat": yaş} ya da None.
+    İnternet uzun süre kesilince sistem eski tahminle sessizce "risk yok" demesin; panel bunu kırmızı gösterir."""
+    y = _SON_TAHMIN_YASI["saat"]
+    return {"saat": round(y)} if y is not None and y > onbellek_azami_saat() else None
+
+
 def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[int] | None = None) -> dict:
+    """Aynı anda tek hesap çalışır. Saatlik hesap, panelden elle tetikleme, demo senaryosu ve yeni sera hesabı
+    çakışırsa ikisi de aynı pencere için "bildirim yok" görüp aynı uyarıyı iki kez gönderebiliyordu
+    (Telegram mesajı veritabanı kaydından önce gider). Sonraki çağrı öncekinin bitmesini bekler."""
+    with _KILIT:
+        return _calistir(senaryo, bildir, sera_idleri)
+
+
+def _calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[int] | None = None) -> dict:
     """Seralar için (varsayılan: hepsi) risk skorlarını hesaplar ve yazar; risk penceresi için bildirim gönderir.
+
+    Demo senaryosu yalnızca örnek (temsili) seralara uygulanır: gerçek çiftçinin serasına sahte risk kaydı
+    yazılmaz, cihazı sahte riske göre davranmaz ve "DEMO" işaretli de olsa ona mesaj gitmez.
 
     Bildirim kuralı (bildirim_ayari): seviyesi en_dusuk_seviye ve üstü olan her pencere, güven etiketiyle
     bildirilir. Kademe (skor.olay_degerlendir): en az iki model eşiği dar payla aşıyorsa "önlem alın",
@@ -212,13 +242,14 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                 ozet["kuyruktan_gonderilen"] = kuyrugu_gonder(s)
             except Exception as e:
                 ozet["hatalar"].append(f"bekleyen bildirimler: {e}")
-        seralar = _sera_listesi(s, sera_idleri)
+        seralar = _sera_listesi(s, sera_idleri, yalniz_ornek=senaryo is not None)
         ozet["sera_sayisi"] = len(seralar)
         gruplar: dict[tuple, list[dict]] = {}
         for sera in seralar:
             gruplar.setdefault((round(sera["enlem"], 2), round(sera["boylam"], 2)), []).append(sera)
 
         uyarilacak = []
+        en_eski_yas = 0.0
         for (enlem, boylam), grup in gruplar.items():
             try:
                 v_ayar = AYAR.get("veri", {})
@@ -231,6 +262,11 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
             ozet["veri_kaynaklari"][f"{enlem},{boylam}"] = tahmin["kaynak"]
             if tahmin["kaynak"] == "onbellek":
                 ozet["onbellek_zamani"] = min(ozet.get("onbellek_zamani", "9999"), tahmin.get("onbellek_zamani", "9999"))
+                yas = (datetime.now() - datetime.fromisoformat(tahmin["onbellek_zamani"])).total_seconds() / 3600
+                en_eski_yas = max(en_eski_yas, yas)
+                if yas > onbellek_azami_saat():
+                    ozet["hatalar"].append(f"{enlem},{boylam}: tahmin {yas:.0f} saattir güncellenemedi; "
+                                           "risk bilgisi eski tahmine dayanıyor")
             # ham: ML modeli ham tahminle eğitildi; modeller: sistematik sapması düzeltilmiş tahmin (risk skoru için)
             ham = tahmin["modeller"]
             modeller = duzeltme.uygula(tahmin["saatler"], ham, duz_tablo)
@@ -331,6 +367,11 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
                                             "guven": p["guven"], "kademe": kademe, "guncelleme": var,
                                             "metin_kaynagi": u["kaynak"], "deneme": len(u["denemeler"])})
 
+    # yalnızca gerçek hesapta tahmin yaşını güncelle (demo senaryosu tahmini değiştirir)
+    if senaryo is None:
+        canli = any(k == "canli" for k in ozet["veri_kaynaklari"].values())
+        _SON_TAHMIN_YASI["saat"] = 0.0 if canli else (en_eski_yas if ozet["veri_kaynaklari"] else None)
+        _SON_TAHMIN_YASI["zaman"] = ozet.get("onbellek_zamani") if not canli else None
     try:
         gunluk.yaz("hesaplama", ozet)
     except Exception as e:  # günlük yazılamasa da hat durmaz
