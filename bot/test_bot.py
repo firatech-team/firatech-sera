@@ -165,3 +165,11 @@ def test_web_kodu(monkeypatch):
     sonuc["cevap"] = Cevap(200, {"durum": "hata"})
     bot.isle(mesaj("/web"))
     assert "gönderilemedi" in giden[-1][0]
+
+
+def test_start_kod_cakismasi_dogru_mesaj(monkeypatch):
+    """Kod başka Telegram'a bağlıysa (409) kullanıcıya doğru açıklama gider, "biraz sonra deneyin" değil."""
+    giden, istekler = kur(monkeypatch)
+    monkeypatch.setattr(bot, "api", lambda y, yol, **kw: Cevap(409, {}))
+    bot.isle(mesaj("/start ABC123"))
+    assert "zaten bir kayda bağlı" in giden[-1][0] and "biraz sonra" not in giden[-1][0]

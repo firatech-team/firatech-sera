@@ -196,6 +196,7 @@ def ozet(istek: Request):
         "senaryo": next((x for x in senaryolar if x), None),
         "veri_kaynaklari": sorted(k for k in kaynaklar if k),
         "temsili_esik": temsili, "dinamik_esik": dinamik, "model": model,
+        "model_etkin": model and float(AYAR.get("skor", {}).get("model_agirligi", 0)) > 0,
         "cevrimdisi": not _internet(),
         "llm": os.getenv("OLLAMA_MODEL", "gemma3:4b") if os.getenv("LLM_SAGLAYICI", "").lower() == "ollama" else None,
         "tahmin_onbellek_zamani": _tahmin_onbellek_zamani(),

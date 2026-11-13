@@ -439,7 +439,13 @@ bool durumCek() {
     }
     yerelEsikGecerli = true;
   } else {
-    yerelEsikGecerli = false;        // servis eşik göndermedi (elle kapatma): bağlantı koparsa da açma
+    // Servis eşik göndermedi (elle kapatma ya da veri yok): yerelde açma, ayrıca saklanan eşikleri de sil.
+    // Böylece elle kapatma açıkken bağlantı kopup kart yeniden başlarsa eski eşiklerle ısıtıcı açılmaz.
+    yerelEsikGecerli = false;
+    yerelAcC = NAN;
+    yerelKapatC = NAN;
+    depo.remove("ac");
+    depo.remove("kapat");
   }
   return true;
 }

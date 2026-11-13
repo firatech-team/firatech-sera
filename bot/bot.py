@@ -276,6 +276,9 @@ def isle(mesaj: dict) -> None:
                             "Don ve aşırı sıcak riskinde size buradan haber vereceğiz.\n/durum ile güncel durumu görebilirsiniz.")
         elif r.status_code == 404:
             gonder(chat_id, "❌ Bu kod bulunamadı. Kodu kontrol edin ya da /kayit ile kendiniz kaydolun.")
+        elif r.status_code == 409:
+            gonder(chat_id, "Bu kod ya da bu Telegram hesabı zaten bir kayda bağlı. "
+                            "Telefonunuz değiştiyse eski cihazdan sitede \"Telegram bağlantısını kaldır\" deyip yeni kod alın.")
         else:
             gonder(chat_id, "Şu an kayıt yapılamıyor, biraz sonra tekrar deneyin.")
     elif komut == "/start":

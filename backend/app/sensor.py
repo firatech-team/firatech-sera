@@ -61,7 +61,8 @@ def kalibrasyon_uygula(saatler: list[datetime], modeller: dict[str, list], kal: 
             for m, seri in modeller.items()}
 
 
-def anlik_kontrol(urun: str, ic_c: float | None, toprak: float | None, maket_cihazi: bool = True) -> list[tuple[str, str]]:
+def anlik_kontrol(urun: str, ic_c: float | None, toprak: float | None, maket_cihazi: bool = True,
+                  isitici_acik: bool | None = None) -> list[tuple[str, str]]:
     """[(olay, açıklama)] — ölçüme göre hemen bildirilecek durumlar.
     maket_cihazi: okuma gerçek cihazdan mı geldi? Maket modu yalnızca gerçek cihaza (makete) uygulanır;
     simülasyon seraları gerçek don eşiğiyle değerlendirilmeye devam eder."""
@@ -82,7 +83,8 @@ def anlik_kontrol(urun: str, ic_c: float | None, toprak: float | None, maket_cih
     elif ic_c is not None and ic_c <= don + max(pay, isitici_acilis_payi(urun)):
         # Uyarı, ısıtıcının açıldığı sıcaklıkta gider (hasar eşiği + açılış payı). Eskiden hasar eşiğinin 1 °C
         # üstünde gidiyordu: otomatik ısıtıcısı olmayan çiftçi, ısıtıcılı seradan 2 °C daha geç haber alıyordu.
-        sonuc.append(("ic_don", f"Sera içi sıcaklık {ic_c:.1f}°C; don eşiğine ({don:.1f}°C) yaklaşıyor. Isıtmayı şimdi başlatın."))
+        ek = ("Isıtıcı açıldı; sıcaklığı takip edin." if isitici_acik else "Isıtmayı şimdi başlatın.")
+        sonuc.append(("ic_don", f"Sera içi sıcaklık {ic_c:.1f}°C; don eşiğine ({don:.1f}°C) yaklaşıyor. {ek}"))
     if ic_c is not None and ic_c >= sicak:
         sonuc.append(("ic_sicak", f"Sera içi sıcaklık {ic_c:.1f}°C, aşırı sıcak eşiğini ({sicak:.1f}°C) aştı. Havalandırma ve gölgelemeyi açın."))
     if toprak is not None and toprak < a["toprak_nemi_esik_yuzde"]:
@@ -138,7 +140,7 @@ def anlik_uyarilari_gonder(s, sera_id: int, o: db.SensorOkuma) -> list[dict]:
     # tekrar penceresi: zaman uyari_tekrar_saat'lik dilimlere yuvarlanır → aynı dilimde ikinci mesaj yok
     dilim = datetime.fromtimestamp((zaman.timestamp() // tekrar.total_seconds()) * tekrar.total_seconds(), timezone.utc)
     gonderilen = []
-    for olay, aciklama in anlik_kontrol(sera.urun, o.ic_sicaklik_c, o.toprak_nemi_yuzde, maket_cihazi):
+    for olay, aciklama in anlik_kontrol(sera.urun, o.ic_sicaklik_c, o.toprak_nemi_yuzde, maket_cihazi, o.isitici_acik):
         if s.scalar(select(db.Bildirim.id).where(db.Bildirim.sera_id == sera_id, db.Bildirim.olay == olay,
                                                  db.Bildirim.pencere_baslangic == dilim)):
             continue

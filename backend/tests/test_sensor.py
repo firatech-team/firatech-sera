@@ -64,3 +64,11 @@ def test_sensor_don_uyarisi_isitici_acilis_sicakliginda():
     """Domates: hasar eşiği −2 °C, açılış payı 3 → uyarı +1 °C'de gider (ısıtıcının açıldığı sıcaklık)."""
     assert [o for o, _ in sensor.anlik_kontrol("domates", ic_c=0.8, toprak=None)] == ["ic_don"]
     assert sensor.anlik_kontrol("domates", ic_c=1.5, toprak=None) == []
+
+
+def test_don_uyarisi_isitici_durumuna_gore():
+    """Isıtıcı o an açıksa uyarı "Isıtıcı açıldı" der (otomatik serada "başlatın" demek çelişkiliydi)."""
+    _, acik = sensor.anlik_kontrol("domates", ic_c=0.8, toprak=None, isitici_acik=True)[0]
+    assert "Isıtıcı açıldı" in acik and "başlatın" not in acik
+    _, elle = sensor.anlik_kontrol("domates", ic_c=0.8, toprak=None, isitici_acik=False)[0]
+    assert "Isıtmayı şimdi başlatın" in elle

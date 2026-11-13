@@ -271,7 +271,9 @@
     if (o.sonraki_calisma) c.push(`<span class="cip">Sonraki ${saat(o.sonraki_calisma)}</span>`);
     (o.veri_kaynaklari || []).forEach((k) => c.push(`<span class="cip ${k === "canli" ? "iyi" : "uyari"}">Tahmin: ${k === "canli" ? "canlı" : "kayıtlı (önbellek)"}</span>`));
     c.push(`<span class="cip ${o.dinamik_esik ? "iyi" : ""}">Dinamik eşik ${o.dinamik_esik ? "açık" : "yok"}</span>`);
-    c.push(`<span class="cip">ML modeli ${o.model ? "açık" : "yok"}</span>`);
+    c.push(o.model_etkin ? `<span class="cip iyi">ML modeli skorda</span>`
+      : o.model ? `<span class="cip">ML modeli: eğitildi, skora girmiyor (doğrulama bekliyor)</span>`
+      : `<span class="cip">ML modeli yok</span>`);
     if (o.sensorlu_sera) c.push(`<span class="cip ${o.cevrimici_sensor ? "iyi" : "uyari"}">Sensör ${o.cevrimici_sensor}/${o.sensorlu_sera} çevrimiçi</span>`);
     if (o.simulasyon) c.push(`<span class="cip">Sensör simülasyonu</span>`);
     c.push(`<span class="cip ${o.temsili_esik ? "uyari" : "iyi"}">Ürün eşikleri ${o.temsili_esik ? "teyit bekliyor" : "uzman onaylı"}</span>`);
@@ -287,7 +289,8 @@
       $("esik-kaynak").innerHTML = kay.length ? "Kaynak: T.C. Tarım ve Orman Bakanlığı yayınları · " + kay.map((u) =>
         `<a href="${kacis(u.baglanti)}" target="_blank" rel="noopener">${kacis(u.ad)}</a>`).join(" · ") : "";
       const tarih = (x) => x ? new Date(x).toLocaleString("tr-TR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "–";
-      const satir = (o2) => { const m = model[o2]; return `<div><span>${OLAY[o2]} modeli</span><b>${m ? `${kacis(m.algoritma)} · PR-AUC ${m.metrikler.pr_auc}` : "yok (ürün eşiği ve dinamik eşik)"}</b></div>`; };
+      const satir = (o2) => { const m = model[o2]; const etkin = durum.ozet?.model_etkin;
+        return `<div><span>${OLAY[o2]} modeli</span><b>${m ? `${kacis(m.algoritma)} · PR-AUC ${m.metrikler.pr_auc}${etkin ? "" : " · skora girmiyor"}` : "yok (ürün eşiği ve dinamik eşik)"}</b></div>`; };
       $("model-durumu").innerHTML = (vd ? `<div><span>Tahmin</span><b>${vd.gecmis_gun} gün geri, ${vd.tahmin_gun} gün ileri · saatlik, 3 model</b></div>
           <div><span>Geçmiş veri</span><b>${vd.egitim_verisi_son ? vd.egitim_verisi_son.slice(0, 10) + " tarihine kadar" : "güncellenmedi"}</b></div>
           <div><span>Son / sıradaki güncelleme</span><b>${tarih(vd.son_guncelleme)} / ${tarih(vd.sonraki_guncelleme)}</b></div>` : "")
