@@ -201,6 +201,7 @@ def ozet(istek: Request):
         "llm": os.getenv("OLLAMA_MODEL", "gemma3:4b") if os.getenv("LLM_SAGLAYICI", "").lower() == "ollama" else None,
         "tahmin_onbellek_zamani": _tahmin_onbellek_zamani(),
         "tahmin_eski": hesaplama.tahmin_eski_mi(),
+        "demo_gercek_seralar": hesaplama.demo_gercek_seralar(),
         "sensorlu_sera": len(sensorler), "cevrimici_sensor": sum(1 for o in sensorler.values() if o["cevrimici"]),
         "simulasyon": any(o["kaynak"] == "simulasyon" for o in sensorler.values()),
         "bildirim_modu": "gercek" if bildirim.token() else "kuru_calisma",

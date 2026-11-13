@@ -123,10 +123,14 @@ def test_bot_ucları_anahtar_ister_ve_baglar(istemci):
     assert d["ciftci_id"] == k["ciftci_id"]
 
 
-def test_demo_senaryosu_isaretlenir(istemci):
+def test_demo_senaryosu_isaretlenir(istemci, monkeypatch):
+    monkeypatch.delenv("DEMO_GERCEK_SERALAR", raising=False)
     o = istemci.post("/api/hesapla?senaryo=don&bildir=false").json()
     assert o["senaryo"] == "don" and o["bildirimler"] == []
-    assert istemci.get("/api/ozet").json()["senaryo"] == "don"
+    ozet = istemci.get("/api/ozet").json()
+    assert ozet["senaryo"] == "don" and ozet["demo_gercek_seralar"] is False
+    monkeypatch.setenv("DEMO_GERCEK_SERALAR", "1")                # panel uyarı çipi bu alana bakar
+    assert istemci.get("/api/ozet").json()["demo_gercek_seralar"] is True
 
 
 def _okuma_gonder(istemci, cihaz, ic, toprak=50, zaman=None, isitici=False):
