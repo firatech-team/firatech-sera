@@ -173,3 +173,39 @@ def test_start_kod_cakismasi_dogru_mesaj(monkeypatch):
     monkeypatch.setattr(bot, "api", lambda y, yol, **kw: Cevap(409, {}))
     bot.isle(mesaj("/start ABC123"))
     assert "zaten bir kayda bağlı" in giden[-1][0] and "biraz sonra" not in giden[-1][0]
+
+
+def test_gonder_gecici_hatada_yeniden_dener(monkeypatch):
+    """İlk deneme ağ hatası verirse mesaj kaybolmaz: yeniden denenir (komutun ikinci yazışta çalışması hatası)."""
+    cagri = []
+
+    def sahte_tg(yontem, **veri):
+        cagri.append(yontem)
+        if len(cagri) == 1:
+            raise bot.httpx.ConnectError("kopuk")
+        return {"ok": True}
+
+    monkeypatch.setattr(bot, "tg", sahte_tg)
+    monkeypatch.setattr(bot.time, "sleep", lambda s: None)
+    assert bot.gonder(42, "selam") is True and len(cagri) == 2
+
+
+def test_api_baglanti_hatasinda_yeniden_dener(monkeypatch):
+    cagri = []
+
+    class SahteIstemci:
+        def request(self, yontem, adres, **kw):
+            cagri.append(adres)
+            if len(cagri) == 1:
+                raise bot.httpx.RemoteProtocolError("sunucu bağlantıyı kapattı")
+            return Cevap(200, {"tamam": True})
+
+    monkeypatch.setattr(bot, "_API", SahteIstemci())
+    monkeypatch.setattr(bot.time, "sleep", lambda s: None)
+    assert bot.api("GET", "/api/telegram/durum").status_code == 200 and len(cagri) == 2
+
+
+def test_islenemeyen_komutta_kullaniciya_haber_gider(monkeypatch):
+    giden, _ = kur(monkeypatch)
+    bot._hata_bildir({"message": mesaj("/seraekle")})
+    assert "yeniden gönderin" in giden[-1][0]

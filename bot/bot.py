@@ -88,21 +88,52 @@ AKIS: dict[int, dict] = {}
 
 
 # ------------------------------------------------------------------ Telegram ve API yardımcıları
+# Bağlantılar açık tutulur (keep-alive): her istekte yeniden TLS el sıkışması yapılmaz, yanıt hızlanır.
+_TG = httpx.Client(timeout=40)
+_API = httpx.Client(timeout=20)
+TEKRAR = 3            # geçici ağ hatasında deneme sayısı
+TEKRAR_BEKLEME = 0.6  # saniye; her denemede katlanır
+
+
 def tg(yontem: str, **veri) -> dict:
-    r = httpx.post(f"https://api.telegram.org/bot{TOKEN}/{yontem}", json=veri, timeout=40)
+    r = _TG.post(f"https://api.telegram.org/bot{TOKEN}/{yontem}", json=veri)
     r.raise_for_status()
     return r.json()
 
 
-def gonder(chat_id: int | str, metin: str, **ek) -> None:
-    try:
-        tg("sendMessage", chat_id=chat_id, text=metin, **ek)
-    except Exception as e:
-        log.warning("mesaj gönderilemedi: %s", e)
+def gonder(chat_id: int | str, metin: str, **ek) -> bool:
+    """Mesajı gönderir; geçici ağ hatasında yeniden dener. Eskiden tek deneme vardı ve hata sessizce yutuluyordu:
+    kullanıcı komutu yazıyor, yanıt gelmiyor, ikinci kez yazınca çalışıyordu."""
+    for deneme in range(TEKRAR):
+        try:
+            tg("sendMessage", chat_id=chat_id, text=metin, **ek)
+            return True
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code < 500 and e.response.status_code != 429:
+                log.warning("mesaj reddedildi (%s): %s", e.response.status_code, e.response.text[:200])
+                return False                       # 4xx: yeniden denemek sonucu değiştirmez
+            log.warning("mesaj gönderilemedi (deneme %s): %s", deneme + 1, e)
+        except Exception as e:
+            log.warning("mesaj gönderilemedi (deneme %s): %s", deneme + 1, e)
+        time.sleep(TEKRAR_BEKLEME * (deneme + 1))
+    return False
 
 
 def api(yontem: str, yol: str, **kw) -> httpx.Response:
-    return httpx.request(yontem, f"{API}{yol}", headers={"X-Bot-Anahtari": ANAHTAR}, timeout=20, **kw)
+    """Backend çağrısı. Bağlantı kurulamazsa (kopmuş keep-alive, backend yeniden başlıyor) yeniden dener; bu hata
+    istek sunucuya ulaşmadan oluştuğu için POST'ta da güvenlidir. Zaman aşımı yalnızca okumalarda (GET) yinelenir."""
+    for deneme in range(TEKRAR):
+        try:
+            return _API.request(yontem, f"{API}{yol}", headers={"X-Bot-Anahtari": ANAHTAR}, **kw)
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.RemoteProtocolError) as e:
+            hata = e
+        except httpx.TimeoutException as e:
+            if yontem.upper() != "GET":
+                raise
+            hata = e
+        log.warning("backend isteği başarısız (%s %s, deneme %s): %s", yontem, yol, deneme + 1, hata)
+        time.sleep(TEKRAR_BEKLEME * (deneme + 1))
+    raise hata
 
 
 def urun_klavyesi() -> dict:
@@ -342,6 +373,17 @@ def komutlari_tanit() -> None:
         log.warning("bot tanıtımı yazılamadı: %s", e)
 
 
+def _hata_bildir(g: dict) -> None:
+    """Komut işlenirken hata olduysa kullanıcıya haber verir (eskiden hiçbir yanıt gitmiyordu)."""
+    try:
+        m = g.get("message") or (g.get("callback_query") or {}).get("message") or {}
+        chat_id = (m.get("chat") or {}).get("id")
+        if chat_id:
+            gonder(chat_id, "Şu an yanıt veremedim, lütfen komutu yeniden gönderin.")
+    except Exception:
+        log.exception("hata bildirimi gönderilemedi")
+
+
 def calis() -> None:
     if not TOKEN or TOKEN.upper().startswith("DUMMY"):
         log.warning("TELEGRAM_BOT_TOKEN tanımlı değil (dummy). Bot beklemede; .env'e gerçek token yazıp yeniden başlatın.")
@@ -362,6 +404,7 @@ def calis() -> None:
                         geri_cagirim(g["callback_query"])
                 except Exception:
                     log.exception("güncelleme işlenemedi")
+                    _hata_bildir(g)                # kullanıcı sessizlikle karşılaşmasın
         except Exception as e:
             log.warning("getUpdates hatası: %s — 5 sn sonra tekrar", e)
             time.sleep(5)
