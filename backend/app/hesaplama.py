@@ -114,15 +114,23 @@ def bolge_ilcesi(ilce: str | None, enlem: float | None, boylam: float | None) ->
     """Kayıtta ilçe verilmezse pilot ilçe (Kumluca) yazılıyor. Sera pilot merkezinden konum.yaricap_km'den
     uzaksa (ör. Telegram'dan Elazığ'dan kaydedilen sera) yer adı konumdan bulunur ("Elazığ");
     bulunamazsa None döner ve mesajda yer adı geçmez."""
-    k = AYAR.get("konum", {})
-    if ilce != k.get("ilce") or enlem is None or boylam is None or "enlem" not in k:
-        return ilce
-    dy = (enlem - k["enlem"]) * 111.0
-    dx = (boylam - k["boylam"]) * 111.0 * math.cos(math.radians(k["enlem"]))
-    if math.hypot(dx, dy) <= float(k.get("yaricap_km", 40)):
+    if ilce != AYAR.get("konum", {}).get("ilce") or pilot_bolgede(ilce, enlem, boylam):
         return ilce
     from . import yer_adi
     return yer_adi.bul(enlem, boylam)
+
+
+def pilot_bolgede(ilce: str | None, enlem: float | None, boylam: float | None) -> bool:
+    """Sera pilot bölgede mi: ilçesi pilot ilçe (Kumluca) ve konumu merkezden konum.yaricap_km içinde
+    (konum yoksa ilçe yeterli). Panel başlığı yalnızca bütün seralar böyleyse pilot ilçe adını yazar."""
+    k = AYAR.get("konum", {})
+    if ilce != k.get("ilce"):
+        return False
+    if enlem is None or boylam is None or "enlem" not in k:
+        return True
+    dy = (enlem - k["enlem"]) * 111.0
+    dx = (boylam - k["boylam"]) * 111.0 * math.cos(math.radians(k["enlem"]))
+    return math.hypot(dx, dy) <= float(k.get("yaricap_km", 40))
 
 
 # ---------------------------------------------------------------- bildirim kuralları

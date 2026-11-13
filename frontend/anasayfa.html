@@ -94,7 +94,7 @@
     .sayac { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 18px; }
     .sayac div { border-radius: 10px; padding: 10px 12px; font-size: 12px; }
     .sayac b { display: block; font-size: 22px; font-weight: 800; }
-    .s-y { background: var(--onlem-zemin); color: var(--onlem-metin); } .s-o { background: var(--takip-zemin); color: var(--takip-metin); } .s-d { background: var(--marka-acik); color: var(--marka-koyu); }
+    .s-y { background: var(--onlem-zemin); color: var(--onlem-metin); } .s-o { background: var(--takip-zemin); color: var(--takip-metin); } .s-d { background: #EEF2EF; color: #3F5247; }
     .sensor { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
     .sensor .bas { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .cip-turuncu { padding: 5px 10px; border-radius: 999px; background: var(--takip-zemin); color: var(--takip-metin); font-size: 12px; font-weight: 700; }
@@ -170,7 +170,7 @@
         <span class="ust-etiket">Çiftçiler için · Telegram</span>
         <h1>Don gelmeden saatler önce telefonunuza haber</h1>
         <p>Seranızın konumu ve ürününe göre üç hava modelini her saat tarıyoruz. Domates, biber ya da salatalığınız için eşik aşılacaksa, hangi gün ve saatler arasında olduğunu Telegram'dan yazıyoruz.</p>
-        <div class="rozetler"><span>Ücretsiz</span><span>Uygulama kurmadan</span><span>/durum ile anlık sıcaklık</span></div>
+        <div class="rozetler"><span>Ücretsiz</span><span>Uygulama kurmadan</span><span>/durum ile güncel durum</span></div>
       </div>
       <div class="slayt-gorsel">
         <div class="telefon" role="img" aria-label="Telegram botundan gelen örnek don uyarısı">
@@ -191,13 +191,13 @@
       <div class="slayt-metin">
         <span class="ust-etiket">Kurumlar için · Risk haritası</span>
         <h2>Bölgedeki bütün seralar tek haritada</h2>
-        <p>İl ve ilçe müdürlükleri, kooperatifler ve sigorta kurumları riskli seraları kırmızı, güvenlileri yeşil görür. Önümüzdeki günlerde kaç seranın tehlikede olduğunu tek bakışta izler.</p>
+        <p>İl ve ilçe müdürlükleri, kooperatifler ve sigorta kurumları önlem gereken seraları kırmızı, takip edilecekleri turuncu görür. Önümüzdeki günlerde kaç seranın tehlikede olduğunu tek bakışta izler.</p>
         <div class="rozetler"><span>Saat başı güncellenir</span><span>7 gün ileri</span></div>
       </div>
       <div class="slayt-gorsel">
         <div class="kart-gorsel" role="img" aria-label="Seraları risk rengine göre gösteren örnek kurum paneli">
           <div class="kart-ust"><b>Sera Risk Paneli</b>
-            <div class="lejant"><span><i style="background:#B42318"></i>Yüksek</span><span><i style="background:#E9A23B"></i>Orta</span><span><i style="background:#1F9D55"></i>Düşük</span></div>
+            <div class="lejant"><span><i style="background:#B42318"></i>Önlem alın</span><span><i style="background:#E9A23B"></i>Takip</span><span><i style="background:#C5D0C8"></i>Risk yok</span></div>
           </div>
           <div class="harita">
             <svg viewBox="0 0 520 290" aria-hidden="true">
@@ -207,13 +207,13 @@
               <circle cx="150" cy="150" r="11" fill="#B42318" stroke="#fff" stroke-width="3"/>
               <circle cx="210" cy="128" r="11" fill="#B42318" stroke="#fff" stroke-width="3"/>
               <circle cx="268" cy="160" r="11" fill="#E9A23B" stroke="#fff" stroke-width="3"/>
-              <circle cx="330" cy="140" r="11" fill="#1F9D55" stroke="#fff" stroke-width="3"/>
-              <circle cx="380" cy="168" r="11" fill="#1F9D55" stroke="#fff" stroke-width="3"/>
-              <circle cx="420" cy="118" r="11" fill="#1F9D55" stroke="#fff" stroke-width="3"/>
+              <circle cx="330" cy="140" r="11" fill="#C5D0C8" stroke="#fff" stroke-width="3"/>
+              <circle cx="380" cy="168" r="11" fill="#C5D0C8" stroke="#fff" stroke-width="3"/>
+              <circle cx="420" cy="118" r="11" fill="#C5D0C8" stroke="#fff" stroke-width="3"/>
             </svg>
             <div class="etiket"><b>Sera 3 · domates</b><br><span style="color:#9B1C13">Önlem alın · Perşembe gecesi</span></div>
           </div>
-          <div class="sayac"><div class="s-y"><b>2</b>Yüksek risk</div><div class="s-o"><b>1</b>Orta</div><div class="s-d"><b>3</b>Düşük</div></div>
+          <div class="sayac"><div class="s-y"><b>2</b>Önlem alın</div><div class="s-o"><b>1</b>Takip</div><div class="s-d"><b>3</b>Risk yok</div></div>
         </div>
         <p class="kucuk-not">Örnek görünüm: sayılar temsilîdir.</p>
       </div>
@@ -284,7 +284,7 @@
   <div class="kimler">
     <div>
       <h3>Çiftçiler</h3>
-      <p>Telegram'dan kaydolun; seranız için uyarılar telefonunuza gelsin. Web hesabı açarsanız seralarınızı haritada da görürsünüz.</p>
+      <p>Telegram'dan kaydolun; seranız için uyarılar telefonunuza gelsin. Web hesabı açarsanız seralarınızı, saatlik tahmin grafiğini ve son uyarıları sitede de görürsünüz.</p>
       <div class="dugmeler"><a class="dugme ana" href="https://t.me/firatech_sera_bot" target="_blank" rel="noopener">Telegram'dan başla</a><a class="dugme gri" href="/kayit">Web hesabı aç</a></div>
     </div>
     <div>

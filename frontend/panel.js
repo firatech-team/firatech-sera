@@ -54,7 +54,8 @@
   function ozetCiz(liste) {
     const o = durum.ozet, say = { onlem: 0, takip: 0, yok: 0, veri_yok: 0 };
     liste.forEach((s) => say[s.durum]++);
-    $("baslik").textContent = o.ilce || "Kumluca";
+    // ilce yalnızca bütün seralar pilot bölgedeyse gelir; Telegram'dan başka ilde açılan sera varsa yansız başlık
+    $("baslik").textContent = o.ilce || "Tüm seralar";
     $("alt-baslik").textContent = `${o.sera_sayisi} sera · ${o.ciftci_sayisi} çiftçi · don ve aşırı sıcak takibi`;
     $("say-onlem").textContent = say.onlem; $("say-takip").textContent = say.takip; $("say-yok").textContent = say.yok;
     const olayAdi = durum.olay === "hepsi" ? "risk" : (durum.olay === "don" ? "don riski" : "aşırı sıcak riski");
@@ -295,7 +296,7 @@
       $("model-durumu").innerHTML = (vd ? `<div><span>Tahmin</span><b>${vd.gecmis_gun} gün geri, ${vd.tahmin_gun} gün ileri · saatlik, 3 model</b></div>
           <div><span>Geçmiş veri</span><b>${vd.egitim_verisi_son ? vd.egitim_verisi_son.slice(0, 10) + " tarihine kadar" : "güncellenmedi"}</b></div>
           <div><span>Son / sıradaki güncelleme</span><b>${tarih(vd.son_guncelleme)} / ${tarih(vd.sonraki_guncelleme)}</b></div>` : "")
-        + `<div><span>Tahmin düzeltme</span><b>${model.duzeltme ? "açık" : "kapalı (ham model tahmini)"}</b></div>` + satir("don") + satir("sicak");
+        + `<div><span>Tahmin düzeltme</span><b>${model.duzeltme_acik ? "açık" : model.duzeltme ? "kapalı (tablo hazır, doğrulama bekliyor; ham model tahmini)" : "kapalı (ham model tahmini)"}</b></div>` + satir("don") + satir("sicak");
     } catch (e) { $("model-durumu").innerHTML = `<p class="bos">Alınamadı: ${kacis(e.message)}</p>`; }
   };
   $("btn-veri-guncelle").onclick = async (e) => {

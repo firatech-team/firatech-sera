@@ -92,3 +92,32 @@ def test_panel_yer_adi_pilot_disinda_konumdan(monkeypatch):
     assert api._ilce("Kumluca", 36.36, 30.28) == "Kumluca"          # pilot bölge içinde değişmez
     monkeypatch.setattr(yer_adi, "bul", lambda e, b: None)
     assert api._ilce("Kumluca", 39.90, 41.27) == "39.90, 41.27"     # yer adı bulunamazsa koordinat
+
+
+def test_panel_basligi_pilot_disi_sera_varsa_kumluca_demez():
+    """Başlık (/api/ozet ilce) yalnızca bütün seralar pilot bölgedeyse "Kumluca"; Erzurum'da sera varsa None."""
+    from app import api
+    assert api._baslik_ilcesi([]) == "Kumluca"
+    assert api._baslik_ilcesi([("Kumluca", 36.36, 30.28), ("Kumluca", None, None)]) == "Kumluca"
+    assert api._baslik_ilcesi([("Kumluca", 36.36, 30.28), ("Kumluca", 39.90, 41.27)]) is None   # Erzurum
+    assert api._baslik_ilcesi([("Serik", 36.92, 31.10)]) is None                                 # başka ilçe
+
+
+def test_model_durumu_tablo_var_diye_duzeltme_acik_demez(monkeypatch):
+    """Düzeltme tablosu dosyada olsa da canlıda kapalıysa (varsayılan) panel "açık" göstermesin;
+    model eğitilmiş olsa da model_agirligi 0 iken skora_giriyor False."""
+    from app import api
+    from app.ayar import AYAR
+    from app.model import cikarim, duzeltme
+    monkeypatch.setattr(cikarim, "durum", lambda: {"don": None, "sicak": None})
+    monkeypatch.setattr(duzeltme, "yukle", lambda: {"tablo": 1})
+    monkeypatch.setitem(duzeltme._onbellek, "veri", {"test": {"ecmwf": {}}})
+    monkeypatch.delenv("TAHMIN_DUZELTME", raising=False)
+    d = api.model_durumu()
+    assert d["duzeltme"] == {"ecmwf": {}} and d["duzeltme_acik"] is False
+    monkeypatch.setenv("TAHMIN_DUZELTME", "1")
+    assert api.model_durumu()["duzeltme_acik"] is True
+    monkeypatch.setitem(AYAR["skor"], "model_agirligi", 0)
+    assert api.model_durumu()["skora_giriyor"] is False
+    monkeypatch.setitem(AYAR["skor"], "model_agirligi", 0.25)
+    assert api.model_durumu()["skora_giriyor"] is True

@@ -112,6 +112,15 @@ def _ilce(ilce: str | None, enlem: float | None, boylam: float | None) -> str:
     return f"{enlem:.2f}, {boylam:.2f}" if enlem is not None and boylam is not None else (ilce or "–")
 
 
+def _baslik_ilcesi(konumlar) -> str | None:
+    """Panel başlığındaki bölge adı: bütün seralar pilot bölgedeyse pilot ilçe (Kumluca), değilse None (panel
+    "Tüm seralar" yazar). Telegram'dan Erzurum'da açılan sera varken başlık "Kumluca" demesin.
+    konumlar: (ilçe, enlem, boylam) üçlüleri."""
+    if all(hesaplama.pilot_bolgede(i, e, b) for i, e, b in konumlar):
+        return AYAR["konum"]["ilce"]
+    return None
+
+
 def _sera_satirlari(s, ciftci_id: int | None = None, kapsam: set[int] | None = None):
     q = (select(db.Sera.id, db.Sera.ad, db.Sera.urun, db.Sera.ilce, db.Sera.temsili,
                 db.Ciftci.id, db.Ciftci.ad, db.Ciftci.telegram_chat_id.is_not(None),
@@ -158,11 +167,15 @@ def _tahmin_onbellek_zamani() -> str | None:
 
 @router.get("/model")
 def model_durumu():
-    """Etkin modeller (don / sıcak) ve tahmin düzeltme tablosunun test sonuçları. Yoksa null."""
+    """Etkin modeller (don / sıcak) ve tahmin düzeltme tablosunun test sonuçları. Yoksa null.
+    duzeltme_acik: tablo canlı risk hesabında kullanılıyor mu (hesaplama.duzeltme_acik; tablo olması yetmez).
+    skora_giriyor: model skora giriyor mu (skor.model_agirligi > 0); eğitilmiş model olması yetmez."""
     d = cikarim.durum()
     d["duzeltme"] = None
     if duzeltme.yukle() is not None:
         d["duzeltme"] = duzeltme._onbellek["veri"].get("test")
+    d["duzeltme_acik"] = d["duzeltme"] is not None and hesaplama.duzeltme_acik()
+    d["skora_giriyor"] = float(AYAR.get("skor", {}).get("model_agirligi", 0)) > 0
     return d
 
 
@@ -202,6 +215,10 @@ def ozet(istek: Request):
         if kapsam is not None:
             sq, bq = sq.where(db.Sera.id.in_(kapsam)), bq.where(db.Sera.id.in_(kapsam))
             cq = cq.where(db.Ciftci.id.in_(ciftciler))
+        kq = select(db.Sera.ilce, func.ST_Y(db.Sera.konum), func.ST_X(db.Sera.konum))
+        if kapsam is not None:
+            kq = kq.where(db.Sera.id.in_(kapsam))
+        ilce = _baslik_ilcesi(s.execute(kq).all())
         sera_sayisi, ciftci_sayisi = s.scalar(sq), s.scalar(cq)
         son_bildirimler = s.execute(bq).all()
     sayim = {o: {"yüksek": 0, "orta": 0, "düşük": 0} for o in ("don", "sicak")}
@@ -216,7 +233,7 @@ def ozet(istek: Request):
             dinamik |= r["dinamik_esik_var"]
             model |= bool(r["model_var"])
     return {
-        "ilce": AYAR["konum"]["ilce"], "sera_sayisi": sera_sayisi, "ciftci_sayisi": ciftci_sayisi,
+        "ilce": ilce, "pilot_ilce": AYAR["konum"]["ilce"], "sera_sayisi": sera_sayisi, "ciftci_sayisi": ciftci_sayisi,
         "tahmin_gun": AYAR.get("veri", {}).get("tahmin_gun", 3),
         "takip_en_fazla_gun": AYAR.get("bildirim", {}).get("takip_en_fazla_gun", 3),
         "seviyeler": sayim, "son_hesaplama": max(zamanlar, default=None),
