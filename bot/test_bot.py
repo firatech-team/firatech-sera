@@ -209,3 +209,13 @@ def test_islenemeyen_komutta_kullaniciya_haber_gider(monkeypatch):
     giden, _ = kur(monkeypatch)
     bot._hata_bildir({"message": mesaj("/seraekle")})
     assert "yeniden gönderin" in giden[-1][0]
+
+
+def test_akis_kaybolunca_urun_dugmesi_sessiz_kalmaz(monkeypatch):
+    """Bot yeniden başlayınca AKIS boşalır; eski ürün düğmesine basan kullanıcıya ne yapacağı söylenir."""
+    giden, istekler = kur(monkeypatch)
+    bot.geri_cagirim({"id": "1", "data": "urun:domates", "message": {"chat": {"id": 42}}})
+    assert "süresi doldu" in giden[-1][0] and "/seraekle" in giden[-1][0] and "/kayit" in giden[-1][0]
+    assert 42 not in bot.AKIS and istekler == []
+    bot.geri_cagirim({"id": "2", "data": "bilinmeyen", "message": {"chat": {"id": 42}}})
+    assert "artık geçerli değil" in giden[-1][0]

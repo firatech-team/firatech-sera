@@ -97,8 +97,9 @@ Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
 | `GET /api/seralar/yakin?enlem=&boylam=&km=` | PostGIS `ST_DWithin` ile yakındaki seralar |
 | `POST /api/register-farmer` | Çiftçi + seralar (nokta ya da GeoJSON poligon); bot eşleştirme kodu döner |
 | `POST /api/ciftciler/{id}/seralar`, `POST /api/kurumlar` | Sera ve kurum ekleme |
-| `POST /api/hesapla?senaryo=don\|sicak` | Hattı hemen çalıştırır; senaryo demo amaçlı yapay olay ekler (işaretli) |
-| `GET /api/ozet`, `GET /api/urunler`, `GET /api/saglik` | Panel özeti, ürün eşikleri, sağlık |
+| `POST /api/hesapla?senaryo=don\|sicak` | Hattı hemen çalıştırır; senaryo demo amaçlı yapay olay ekler (işaretli). Varsayılan yalnızca örnek seralar; `DEMO_GERCEK_SERALAR=1` gerçek seraları da katar ve bağlı çiftçilere "DEMO" mesajı gider (yalnızca sunum; ısıtıcı kararı ölçüme bağlı olduğu için cihaz çalışmaz) |
+| `GET /api/ozet`, `GET /api/urunler`, `GET /api/saglik` | Panel özeti (`demo_gercek_seralar` bayrağı dahil), ürün eşikleri, sağlık |
+| `GET /api/hesaplar/telegram` | Telegram'dan kaydolmuş, web hesabı olmayan çiftçiler (panelde Hesaplar tablosu, yalnızca yönetici); web hesabını bota `/web` yazarak açarlar |
 | `GET /api/zaman-cizelgesi` | Bölge zaman çizelgesi: saat başına yüksek riskli sera sayısı |
 | `GET /api/model` | Etkin modeller ve test metrikleri |
 | `POST /api/telegram/bagla`, `GET /api/telegram/durum` | Bot uçları (`X-Bot-Anahtari` başlığı) |

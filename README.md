@@ -75,6 +75,7 @@ docker compose up --build
 
 Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve hat hemen bir kez, sonra saat başı çalışır.
 Final demosu için panelde yönetici hesabıyla **Demo senaryosu → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir. Aynı menüdeki "Gerçek tahminle yeniden hesapla" demoyu bitirir.
+Senaryo varsayılan olarak yalnızca örnek seralara uygulanır (`DEMO_GERCEK_SERALAR=0`). `DEMO_GERCEK_SERALAR=1` olursa gerçek seralara da uygulanır ve bağlı çiftçilere "DEMO" etiketli Telegram mesajı gider; panelde "Demo kapsamı: gerçek seralar dahil" çipi görünür. Yalnızca sunum içindir, gerçek çiftçilerin olduğu kurulumda kapatın. Isıtıcı kararı ölçüme bağlı olduğundan sahte risk cihazı çalıştırmaz.
 
 Temel akış: Open-Meteo (ECMWF, GFS, ICON) → tahmin düzeltme ya da sensör kalibrasyonu → ürün eşiği (+ temkin payı) ile risk penceresi, dinamik eşik ve ML olasılığıyla 0–1 risk skoru → PostGIS → her risk penceresi güven etiketiyle Telegram'a, iki kademeli: en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, değilse "takip edin" notu (aynı gece için tekrar yok; takipten önleme geçerse ya da güven artarsa güncelleme; `esikler.yaml → bildirim`) → skor ≥ 0,6 haritada kırmızı.
 
@@ -152,7 +153,7 @@ Docker kurulumunda sitede hesap sistemi varsayılan olarak açıktır (`GIRIS_ZO
 
 - **Çiftçi:** telefonla kaydolur ve hesabı hemen açılır. Yalnızca kendi seralarını görür; sera ekler, ürününü değiştirir, siler. Hesabını kendisi silebilir; silince kaydı ve bütün verileri gider (KVKK). Kurumun verdiği kayıt koduyla kaydolursa mevcut kaydına bağlanır.
 - **Kurum:** e-postayla kaydolur, yönetici onaylayınca giriş yapar. Yalnızca kendi kurumuna bağlı çiftçileri ve seraları görür, yeni çiftçi ve sera kaydeder.
-- **Yönetici:** her şeyi görür ve yapar; kurum başvurularını onaylar, geçici şifre verir. Demo senaryoları ve cihaz ayarları yalnızca yöneticidedir.
+- **Yönetici:** her şeyi görür ve yapar; kurum başvurularını onaylar, geçici şifre verir. Demo senaryoları ve cihaz ayarları yalnızca yöneticidedir. Paneldeki Hesaplar tablosunda Telegram'dan kaydolmuş ama web hesabı olmayan çiftçiler de listelenir (`GET /api/hesaplar/telegram`, yalnızca yönetici); bunlar bota `/web` yazarak web hesabı açar.
 - **İzleyici:** `PANEL_KULLANICILAR`'daki izleyici, her şeyi görür, hiçbir şeyi değiştiremez.
 
 Telegram'dan kaydolmuş çiftçi bota `/web` yazar. Telegram'a 8 haneli tek kullanımlık bir kod gelir; çiftçi sitede bu kodu, telefonunu ve yeni şifresini girer. "Şifremi unuttum" da aynı yoldan çalışır: sitede telefon yazılınca kod Telegram'a gider. Kod 15 dakika geçerlidir, yanıtlarda hiç görünmez, veritabanında yalnızca özeti tutulur.

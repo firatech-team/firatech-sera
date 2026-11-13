@@ -276,6 +276,7 @@
       : `<span class="cip">ML modeli yok</span>`);
     if (o.sensorlu_sera) c.push(`<span class="cip ${o.cevrimici_sensor ? "iyi" : "uyari"}">Sensör ${o.cevrimici_sensor}/${o.sensorlu_sera} çevrimiçi</span>`);
     if (o.simulasyon) c.push(`<span class="cip">Sensör simülasyonu</span>`);
+    if (o.demo_gercek_seralar) c.push(`<span class="cip uyari" title="DEMO_GERCEK_SERALAR=1: demo senaryosu gerçek seralara uygulanır ve bağlı çiftçilere DEMO mesajı gider">Demo kapsamı: gerçek seralar dahil</span>`);
     c.push(`<span class="cip ${o.temsili_esik ? "uyari" : "iyi"}">Ürün eşikleri ${o.temsili_esik ? "teyit bekliyor" : "uzman onaylı"}</span>`);
     if (o.llm) c.push(`<span class="cip iyi" title="Metindeki her saat ve sıcaklık kodla doğrulanır">Uyarı metni: ${kacis(o.llm)} (yerel)</span>`);
     c.push(`<span class="cip ${o.bildirim_modu === "gercek" ? "iyi" : "uyari"}">Telegram ${o.bildirim_modu === "gercek" ? "aktif" : "deneme modu"}</span>`);

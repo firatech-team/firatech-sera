@@ -232,6 +232,12 @@ def geri_cagirim(cq: dict) -> None:
         a["urun"], a["adim"] = veri.split(":", 1)[1], "konum"
         gonder(chat_id, f"{URUNLER[a['urun']]} seçildi.\nŞimdi seranızın yanındayken aşağıdaki düğmeyle konumunuzu gönderin "
                         "(ya da 📎 → Konum).", reply_markup=konum_klavyesi())
+        return
+    # Akış bellekte tutulur; bot yeniden başlarsa eski klavyedeki düğme sessiz kalmasın.
+    if veri.startswith("urun:"):
+        gonder(chat_id, "Bu adımın süresi doldu. Yeni sera için /seraekle, henüz kayıtlı değilseniz /kayit yazın.")
+        return
+    gonder(chat_id, "Bu düğme artık geçerli değil. Komutlar için /yardim yazın.")
 
 
 def seralar_metni(chat_id: int) -> None:
