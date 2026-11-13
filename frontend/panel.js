@@ -323,7 +323,7 @@
     cihazlariYukle();
     const n = Object.keys(m.cihazlar).length, acik = Object.entries(m.cihazlar).filter(([, d]) => d.isitici_acik).map(([c]) => c);
     $("mod-not").textContent = n ? `${n} cihaz bağlı${acik.length ? " · ısıtıcı açık: " + acik.join(", ") : " · ısıtıcılar kapalı"}.`
-      : "Henüz bağlı cihaz yok. Sera içi ürün eşiğinin altına inerse otomatik mod kapalıyken de ısıtıcı açılır.";
+      : "Henüz bağlı cihaz yok. Otomatik ısıtma kapalıyken ısıtıcı yalnızca son çare olarak, sera içi ürünün don eşiğine inince açılır.";
   }
   const modDegistir = async (govde, kutu) => {
     kutu.disabled = true;

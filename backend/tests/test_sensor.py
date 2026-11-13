@@ -58,3 +58,9 @@ def test_simulasyon_modeli_makul():
     gece = sensor_sim.ic_sicaklik(5.0, 3, 0, r, 0)
     oglen = sensor_sim.ic_sicaklik(15.0, 13, 0, r, 0)
     assert 5.5 < gece < 8.5 and oglen - 15 > 6
+
+
+def test_sensor_don_uyarisi_isitici_acilis_sicakliginda():
+    """Domates: hasar eşiği −2 °C, açılış payı 3 → uyarı +1 °C'de gider (ısıtıcının açıldığı sıcaklık)."""
+    assert [o for o, _ in sensor.anlik_kontrol("domates", ic_c=0.8, toprak=None)] == ["ic_don"]
+    assert sensor.anlik_kontrol("domates", ic_c=1.5, toprak=None) == []

@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from . import bildirim, canli, db
-from .ayar import AYAR, esik
+from .ayar import AYAR, esik, isitici_acilis_payi
 
 log = logging.getLogger("firatech.sensor")
 TZ = ZoneInfo("Europe/Istanbul")
@@ -79,8 +79,10 @@ def anlik_kontrol(urun: str, ic_c: float | None, toprak: float | None, maket_cih
         if ic_c is not None and ic_c < maket:
             sonuc.append(("ic_don", f"🧪 MAKET DEMOSU (eşik {maket:g}°C, gerçek don eşiği {don:g}°C): sera içi sıcaklık "
                                     f"{ic_c:.1f}°C, eşiğin altına indi. Isıtıcı açılıyor."))
-    elif ic_c is not None and ic_c <= don + pay:
-        sonuc.append(("ic_don", f"Sera içi sıcaklık {ic_c:.1f}°C, don eşiğine ({don:.1f}°C) çok yakın. Isıtmayı şimdi başlatın."))
+    elif ic_c is not None and ic_c <= don + max(pay, isitici_acilis_payi(urun)):
+        # Uyarı, ısıtıcının açıldığı sıcaklıkta gider (hasar eşiği + açılış payı). Eskiden hasar eşiğinin 1 °C
+        # üstünde gidiyordu: otomatik ısıtıcısı olmayan çiftçi, ısıtıcılı seradan 2 °C daha geç haber alıyordu.
+        sonuc.append(("ic_don", f"Sera içi sıcaklık {ic_c:.1f}°C; don eşiğine ({don:.1f}°C) yaklaşıyor. Isıtmayı şimdi başlatın."))
     if ic_c is not None and ic_c >= sicak:
         sonuc.append(("ic_sicak", f"Sera içi sıcaklık {ic_c:.1f}°C, aşırı sıcak eşiğini ({sicak:.1f}°C) aştı. Havalandırma ve gölgelemeyi açın."))
     if toprak is not None and toprak < a["toprak_nemi_esik_yuzde"]:
