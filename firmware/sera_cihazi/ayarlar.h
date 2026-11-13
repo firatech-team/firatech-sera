@@ -37,7 +37,7 @@ const long TOPRAK_ISLAK_HAM = 0;
 // ---------------------------------------------------------------- zamanlama
 const uint32_t OLCUM_ARALIGI_MS = 2000UL;         // sensör okuma ve ekran yenileme
 const uint32_t GONDERIM_ARALIGI_MS = 15000UL;     // servise gönderme ve komut alma
-const uint32_t SERVIS_ZAMAN_ASIMI_MS = 120000UL;  // servisten bu kadar süre yanıt gelmezse ısıtıcı kapanır
+const uint32_t SERVIS_ZAMAN_ASIMI_MS = 120000UL;  // servisten bu kadar süre yanıt gelmezse YEREL TERMOSTATA geçilir
 const uint32_t KAYIT_ARALIGI_MS = 60000UL;        // bağlantı yokken hafızaya yazma sıklığı
 const uint32_t TARAMA_ARALIGI_MS = 90000UL;       // sunucu bulunamazsa ağ taramasını yineleme sıklığı
 const uint8_t TARAMA_ICIN_HATA = 3;               // art arda bu kadar başarısız istekten sonra sunucu yeniden aranır

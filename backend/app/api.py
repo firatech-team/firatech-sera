@@ -199,6 +199,7 @@ def ozet(istek: Request):
         "cevrimdisi": not _internet(),
         "llm": os.getenv("OLLAMA_MODEL", "gemma3:4b") if os.getenv("LLM_SAGLAYICI", "").lower() == "ollama" else None,
         "tahmin_onbellek_zamani": _tahmin_onbellek_zamani(),
+        "tahmin_eski": hesaplama.tahmin_eski_mi(),
         "sensorlu_sera": len(sensorler), "cevrimici_sensor": sum(1 for o in sensorler.values() if o["cevrimici"]),
         "simulasyon": any(o["kaynak"] == "simulasyon" for o in sensorler.values()),
         "bildirim_modu": "gercek" if bildirim.token() else "kuru_calisma",
@@ -457,7 +458,12 @@ def _otomatik_ad_mi(ad: str, urun: str) -> bool:
     return ad == temel or (ad.startswith(temel + " ") and ad[len(temel) + 1:].isdigit())
 
 
+SERA_SINIRI = 50      # çiftçi başına; her sera saatte bir hava tahmini isteği demek (Open-Meteo kotası)
+
+
 def _sera_ekle(s, ciftci: db.Ciftci, g: SeraGirdi) -> db.Sera:
+    if len(ciftci.seralar) >= SERA_SINIRI:
+        raise HTTPException(409, f"Bir çiftçi en çok {SERA_SINIRI} sera kaydedebilir")
     if g.poligon is None and (g.enlem is None or g.boylam is None):
         raise HTTPException(422, f"'{g.ad}': enlem/boylam ya da poligon gerekli")
     alan = func.ST_SetSRID(func.ST_GeomFromGeoJSON(json.dumps(g.poligon)), 4326) if g.poligon else None
@@ -597,6 +603,14 @@ def telegram_bagla(b: Baglama, x_bot_anahtari: str | None = Header(None)):
         c = s.scalars(select(db.Ciftci).where(db.Ciftci.kayit_kodu == b.kayit_kodu.strip().upper())).first()
         if not c:
             raise HTTPException(404, "Kayıt kodu bulunamadı")
+        # Kod, kayıt bir Telegram'a bağlanınca kullanılmış sayılır: kodu sonradan öğrenen biri /start KOD ile
+        # çiftçinin uyarılarını kendi sohbetine alamaz. Telefon değişirse çiftçi sitede Hesabım'dan bağlantıyı
+        # kaldırır (yeni kod üretilir). Bir sohbet de tek kayda bağlanır.
+        if c.telegram_chat_id and c.telegram_chat_id != b.chat_id:
+            raise HTTPException(409, "Bu kod başka bir Telegram hesabına bağlı")
+        baska = s.scalars(select(db.Ciftci).where(db.Ciftci.telegram_chat_id == b.chat_id, db.Ciftci.id != c.id)).first()
+        if baska:
+            raise HTTPException(409, "Bu Telegram hesabı başka bir kayda bağlı")
         c.telegram_chat_id = b.chat_id
         return {"ciftci_id": c.id, "ad": c.ad, "sera_sayisi": len(c.seralar)}
 

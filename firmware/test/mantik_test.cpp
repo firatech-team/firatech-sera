@@ -68,6 +68,14 @@ int main() {
   adresDuzelt(nullptr, a, sizeof a);                       assert(a[0] == '\0');
   adresDuzelt("http://cok-uzun-bir-adres-buraya-sigmayacak.example:8000", a, 10); assert(strlen(a) == 9);
 
+  // yerel termostat (bağlantı koptuğunda): açılış 1 °C, kapanış 3 °C
+  assert(!yerelTermostat(false, 5.0f, 1.0f, 3.0f, true));   // kapalı, ılık: kapalı kalır
+  assert(yerelTermostat(false, 0.5f, 1.0f, 3.0f, true));    // kapalı, 1 °C altı: açılır
+  assert(yerelTermostat(true, 2.0f, 1.0f, 3.0f, true));     // açık, henüz 3 °C'ye ulaşmadı: açık kalır
+  assert(!yerelTermostat(true, 3.0f, 1.0f, 3.0f, true));    // açık, 3 °C'ye ulaştı: kapanır
+  assert(!yerelTermostat(false, -5.0f, 1.0f, 3.0f, false)); // eşik yok (servisten alınmadı): açmaz
+  assert(!yerelTermostat(false, NAN, 1.0f, 3.0f, true));    // sensör yok: açmaz
+
   puts("mantik.h: butun testler gecti");
   return 0;
 }

@@ -7,7 +7,7 @@ Roller
     ciftci    yalnızca kendi seraları; sera ekler, ürün değiştirir, siler; hesabını siler (KVKK)
 
 Telegram'dan kaydolmuş çiftçinin web hesabı: bota /web yazar (ya da sitede telefonunu girip kod ister),
-Telegram'a tek kullanımlık 6 haneli kod gelir, sitede kod + telefon + yeni şifre ile hesabını açar.
+Telegram'a tek kullanımlık 8 haneli kod gelir, sitede kod + telefon + yeni şifre ile hesabını açar.
 Kod 15 dakika geçerlidir, bir kez kullanılır, veritabanında özeti tutulur.
 
 Komut satırı:  python -m app.hesap sifre KIMLIK [YENI_SIFRE]   (KIMLIK: telefon ya da e-posta)
@@ -34,6 +34,7 @@ from . import db, yetki
 
 log = logging.getLogger("firatech.hesap")
 KOD_SURE_DK = 15
+KOD_HANE = 8        # 15 dakikada en çok 100 yanlış deneme (genel sınır) ile tahmin olasılığı milyonda bir
 SIFRE_EN_AZ = 8
 DEMO_KURUM_EPOSTA = "kurum@ornek.test"
 DEMO_TELEFONLAR = ("5000000001", "5000000002", "5000000003")    # Örnek Çiftçi A, B, C
@@ -215,12 +216,16 @@ def _kimlik_anahtari(kimlik: str) -> str:
     return telefon_normal(kimlik) or eposta_normal(kimlik) or (kimlik or "").strip().lower()[:200]
 
 
-def sinirlar(tur: str, istek: Request, kimlik: str, adet: int = 10, genel: int = 100) -> list[str]:
-    """Deneme sınırı anahtarları: IP + kimlik başına `adet`, tür başına toplam `genel` (15 dakikada).
-    Docker'da bütün istemciler aynı IP'den görünebilir; yalnızca IP'ye bağlı sınır herkesi birden kilitlerdi."""
-    a = [f"{tur}:{_ip(istek)}:{_kimlik_anahtari(kimlik)}", f"{tur}:genel"]
+def sinirlar(tur: str, istek: Request, kimlik: str, adet: int = 10, genel: int | None = None) -> list[str]:
+    """Deneme sınırı anahtarları (15 dakikada): IP + kimlik başına `adet`; `genel` verilirse tür başına toplam.
+    Docker'da bütün istemciler aynı IP'den görünebilir; yalnızca IP'ye bağlı sınır herkesi birden kilitlerdi.
+    Genel sınır herkesi etkilediği için (biri doldurursa kimse giremez/kaydolamaz) yalnızca kimliği
+    değiştirerek aşılabilen KOD TAHMİNİ uçlarında kullanılır: Telegram kodu ve kurum kayıt kodu."""
+    a = [f"{tur}:{_ip(istek)}:{_kimlik_anahtari(kimlik)}"]
     sinir(a[0], adet)
-    sinir(a[1], genel)
+    if genel is not None:
+        a.append(f"{tur}:genel")
+        sinir(a[1], genel)
     return a
 
 
@@ -241,7 +246,7 @@ def kod_uret(s, ciftci: db.Ciftci) -> str:
         eski.kullanildi = True
     simdi = datetime.now(timezone.utc)
     while True:
-        kod = f"{secrets.randbelow(10 ** 6):06d}"
+        kod = f"{secrets.randbelow(10 ** KOD_HANE):0{KOD_HANE}d}"
         ayni = s.scalars(select(db.DogrulamaKodu).where(db.DogrulamaKodu.kod_ozet == _kod_ozet(kod),
                                                         db.DogrulamaKodu.kullanildi.is_(False),
                                                         db.DogrulamaKodu.son_gecerlilik > simdi)).first()
@@ -254,7 +259,7 @@ def kod_uret(s, ciftci: db.Ciftci) -> str:
 
 def kod_kullan(s, kod: str) -> db.Ciftci | None:
     kod = re.sub(r"\D", "", kod or "")
-    if len(kod) != 6:
+    if len(kod) != KOD_HANE:
         return None
     k = s.scalars(select(db.DogrulamaKodu).where(db.DogrulamaKodu.kod_ozet == _kod_ozet(kod),
                                                  db.DogrulamaKodu.kullanildi.is_(False),
@@ -321,8 +326,8 @@ def _hesap_bilgileri_yaz(satirlar: list[str]) -> None:
         os.chmod(yol, 0o600)
     except OSError:
         pass
-    for sat in satirlar:
-        log.warning("Yeni hesap: %s  (şifre %s dosyasında da var)", sat, yol)
+    # şifreler log'a yazılmaz (log dosyaları ve "docker logs" çıktısı paylaşılabiliyor); yalnızca bu dosyada
+    log.warning("%s yeni hesap oluşturuldu; giriş bilgileri: %s", len(satirlar), yol)
 
 
 def ilk_kurulum() -> None:
@@ -387,7 +392,7 @@ async def giris(g: GirisGirdi, istek: Request, yanit: Response):
     """kullanici: telefon, e-posta ya da PANEL_KULLANICILAR adı."""
     import asyncio
     from . import gunluk
-    anahtarlar = sinirlar("giris", istek, g.kullanici, genel=300)
+    anahtarlar = sinirlar("giris", istek, g.kullanici)
     rol = yetki.dogrula(g.kullanici, g.sifre)
     if rol:
         yanit.set_cookie(yetki.CEREZ, yetki.cerez_uret(g.kullanici, rol), max_age=yetki.SURE_SN, httponly=True,
@@ -447,7 +452,7 @@ def kayit(g: KayitGirdi, istek: Request, yanit: Response):
     """Çiftçi: hesap hemen açılır ve oturum başlar. Kurum: yönetici onayından sonra giriş yapılabilir."""
     _db_gerekli()
     # sahte hesap yağmuruna karşı: aynı telefon/e-posta için 15 dakikada 5, toplamda 30 kayıt denemesi
-    hatalari_say(sinirlar("kayit", istek, g.telefon or g.eposta or "", adet=5, genel=30))
+    hatalari_say(sinirlar("kayit", istek, g.telefon or g.eposta or "", adet=5))
     if not g.kvkk:
         raise HTTPException(422, "Devam etmek için aydınlatma metnini onaylayın")
     _sifre_kontrol(g.sifre)
@@ -460,7 +465,7 @@ def kayit(g: KayitGirdi, istek: Request, yanit: Response):
             if s.scalars(select(db.Kullanici).where(db.Kullanici.telefon == tel)).first():
                 raise HTTPException(409, "Bu telefonla zaten bir hesap var. Giriş yapın ya da şifrenizi yenileyin.")
             if g.kayit_kodu:
-                anahtarlar = sinirlar("kayitkodu", istek, tel)
+                anahtarlar = sinirlar("kayitkodu", istek, tel, genel=100)
                 c = s.scalars(select(db.Ciftci).where(db.Ciftci.kayit_kodu == g.kayit_kodu.strip().upper())).first()
                 if not c or s.scalars(select(db.Kullanici).where(db.Kullanici.ciftci_id == c.id)).first():
                     hatalari_say(anahtarlar)
@@ -500,7 +505,7 @@ def kod_iste(g: KodIste, istek: Request):
     """Şifremi unuttum: telefonu kayıtlı ve Telegram'ı bağlı çiftçiye kod gönderir. Yanıt her durumda aynıdır
     (hangi numaranın kayıtlı olduğu anlaşılmasın)."""
     _db_gerekli()
-    hatalari_say(sinirlar("kodiste", istek, g.telefon, adet=3, genel=60))   # her istek sayılır
+    hatalari_say(sinirlar("kodiste", istek, g.telefon, adet=3))   # her istek sayılır
     tel = telefon_normal(g.telefon)
     if tel:
         with db.oturum() as s:
@@ -523,7 +528,7 @@ class TelegramSifre(BaseModel):
 def telegram_sifre(g: TelegramSifre, istek: Request, yanit: Response):
     """Telegram'a gelen kodla web hesabı açar (yoksa) ya da şifreyi yeniler; oturum başlar."""
     _db_gerekli()
-    anahtarlar = sinirlar("kod", istek, g.telefon)
+    anahtarlar = sinirlar("kod", istek, g.telefon, genel=100)
     _sifre_kontrol(g.sifre)
     tel = telefon_normal(g.telefon)
     if not tel:
@@ -577,6 +582,7 @@ def hesabim(istek: Request):
 class HesapGuncelle(BaseModel):
     ad: str | None = Field(None, min_length=2, max_length=200)
     bildirim_acik: bool | None = None
+    telegram_ayir: bool = False        # Telegram bağlantısını kaldırır ve yeni bağlama kodu üretir
 
 
 @router.patch("/hesap")
@@ -593,6 +599,11 @@ def hesap_guncelle(g: HesapGuncelle, istek: Request):
             if not k.ciftci:
                 raise HTTPException(400, "Bildirim ayarı yalnızca çiftçi hesaplarında var")
             k.ciftci.bildirim_acik = g.bildirim_acik
+        if g.telegram_ayir:
+            if not k.ciftci:
+                raise HTTPException(400, "Telegram bağlantısı yalnızca çiftçi hesaplarında var")
+            # telefon değişti ya da uyarılar yanlış sohbete gidiyor: bağlantı kalkar, eski kod geçersizleşir
+            k.ciftci.telegram_chat_id, k.ciftci.kayit_kodu = None, db.kayit_kodu_uret()
     onbellek_temizle()
     return {"tamam": True}
 

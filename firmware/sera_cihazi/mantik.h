@@ -81,6 +81,16 @@ inline bool saatGecerli(uint32_t epoch) {
   return epoch >= 1767225600UL && epoch < 4102444800UL;   // 2026-01-01 … 2100-01-01
 }
 
+// Yerel termostat: servisle bağlantı koptuğunda kart, servisin EN SON gönderdiği açılış/kapanış sıcaklıklarıyla
+// kendi kararını verir (don gecesi Wi-Fi ya da bilgisayar giderse koruma sürsün). Histerezis servise aittir:
+// açılış < kapanış. esikGecerli: servisten en az bir kez eşik alındı mı? Alınmadıysa ya da servis elle kapatma
+// yüzünden eşik göndermediyse kart açmaz. Üst güvenlik sınırı (45 °C) ve sensör/düğme kontrolü ayrıca uygulanır.
+inline bool yerelTermostat(bool suAnAcik, float ic, float acC, float kapatC, bool esikGecerli) {
+  if (!esikGecerli || isnan(ic) || isnan(acC) || isnan(kapatC)) return false;
+  if (suAnAcik) return ic < kapatC;     // açıkken kapanış sıcaklığına ulaşınca kapanır
+  return ic < acC;                      // kapalıyken açılış sıcaklığının altına inince açılır
+}
+
 // Bağlantı yokken biriktirilen okuma (küçük tutulur: 120 okuma ≈ 1,4 KB)
 struct KayitliOkuma {
   uint32_t epoch;        // UTC

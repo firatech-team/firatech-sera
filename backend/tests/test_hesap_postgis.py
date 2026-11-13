@@ -178,10 +178,10 @@ def test_telegram_kodu_ile_web_hesabi(istemci, monkeypatch):
     r = istemci.post("/api/telegram/web-kodu", headers=H, json={"chat_id": "777"})
     assert r.status_code == 200 and r.json() == {"durum": "gonderildi", "web_hesabi_var": False}
     assert giden[-1][0] == "777"
-    kod = re.search(r"\b(\d{6})\b", giden[-1][1]).group(1)
+    kod = re.search(r"\b(\d{8})\b", giden[-1][1]).group(1)
     assert kod not in r.text                                                   # kod yanıtta dönmez
     istemci.post("/api/cikis")
-    yanlis = "000000" if kod != "000000" else "111111"
+    yanlis = "00000000" if kod != "00000000" else "11111111"
     assert istemci.post("/api/hesap/telegram-sifre", json={"kod": yanlis, "telefon": "0534 000 00 00",
                                                            "sifre": "yeni-sifre-1"}).status_code == 400
     r = istemci.post("/api/hesap/telegram-sifre", json={"kod": kod, "telefon": "0534 000 00 00", "sifre": "yeni-sifre-1"})
@@ -195,7 +195,7 @@ def test_telegram_kodu_ile_web_hesabi(istemci, monkeypatch):
     istemci.post("/api/cikis")
     r = istemci.post("/api/hesap/kod-iste", json={"telefon": "0534 000 00 00"})
     assert r.status_code == 200 and giden[-1][0] == "777"
-    kod2 = re.search(r"\b(\d{6})\b", giden[-1][1]).group(1)
+    kod2 = re.search(r"\b(\d{8})\b", giden[-1][1]).group(1)
     n = len(giden)
     assert istemci.post("/api/hesap/kod-iste", json={"telefon": "0599 999 99 99"}).json() == r.json()   # aynı yanıt
     assert len(giden) == n
@@ -383,3 +383,92 @@ def test_maket_cihazi_uctan_uca(istemci, monkeypatch):
     assert komut()["isitici"] == "kapali"
     assert istemci.delete("/api/cihazlar/sera-01").json() == {"silindi": True}
     assert istemci.get("/api/cihazlar").json() == []
+
+
+def test_demo_senaryosu_yalniz_ornek_seralara(istemci, monkeypatch):
+    """Demo senaryosu gerçek çiftçinin serasına sahte risk yazmamalı ve ona mesaj gitmemeli."""
+    from app import bildirim
+    giden = []
+    monkeypatch.setattr(bildirim, "telegram_gonder", lambda c, m: giden.append((c, m)) or "gonderildi")
+    r = istemci.post("/api/register-farmer", headers=H, json={"ad": "Gerçek", "telegram_chat_id": "700", "seralar": [
+        {"ad": "Gerçek sera", "urun": "biber", "enlem": 36.36, "boylam": 30.28}]})
+    gercek = r.json()["sera_idleri"][0]
+    giden.clear()
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    ozet = istemci.post("/api/hesapla?senaryo=don").json()
+    assert ozet["senaryo"] == "don"
+    from sqlalchemy import select
+    from app import db
+    with db.oturum() as s:
+        # örnek seralara senaryo kaydı yazılır, gerçek seraya hiç senaryo kaydı yazılmaz
+        ornek = s.scalars(select(db.RiskKaydi).where(db.RiskKaydi.senaryo == "don")).all()
+        assert ornek and all(r.sera_id != gercek for r in ornek)
+        assert not s.scalars(select(db.RiskKaydi).where(db.RiskKaydi.sera_id == gercek, db.RiskKaydi.senaryo == "don")).all()
+    assert all(c != "700" for c, _ in giden)                                          # gerçek çiftçiye demo mesajı yok
+
+
+def test_start_kod_tek_kullanimlik(istemci):
+    k = istemci.post("/api/register-farmer", headers=H, json={"ad": "Veli", "seralar": [
+        {"ad": "V1", "urun": "biber", "enlem": 36.35, "boylam": 30.29}]}).json()["kayit_kodu"]
+    assert istemci.post("/api/telegram/bagla", headers=H, json={"kayit_kodu": k, "chat_id": "aaa"}).status_code == 200
+    assert istemci.post("/api/telegram/bagla", headers=H, json={"kayit_kodu": k, "chat_id": "aaa"}).status_code == 200   # aynı sohbet: olur
+    r = istemci.post("/api/telegram/bagla", headers=H, json={"kayit_kodu": k, "chat_id": "kotu"})
+    assert r.status_code == 409                                                       # kodu çalan başka sohbet: ret
+    # ikinci çiftçi, aynı sohbete bağlanamaz
+    k2 = istemci.post("/api/register-farmer", headers=H, json={"ad": "Ece", "seralar": [
+        {"ad": "E1", "urun": "biber", "enlem": 36.35, "boylam": 30.29}]}).json()["kayit_kodu"]
+    assert istemci.post("/api/telegram/bagla", headers=H, json={"kayit_kodu": k2, "chat_id": "aaa"}).status_code == 409
+
+
+def test_hesabim_telegram_ayir_yeni_kod(istemci):
+    ciftci_kaydol(istemci, "0540 000 00 00")
+    cid = istemci.get("/api/ben").json()["ciftci_id"]
+    istemci.post("/api/telegram/bagla", headers=H, json={"kayit_kodu":
+        istemci.post("/api/telegram/web-kodu", headers=H, json={"chat_id": "zzz"}).status_code and _kayit_kodu(istemci, cid), "chat_id": "zzz"})
+    gir(istemci, "0540 000 00 00", "ali-sifre-1")
+    assert istemci.get("/api/hesap").json()["ciftci"]["telegram_bagli"] is True
+    eski = istemci.get("/api/hesap").json()["ciftci"]["kayit_kodu"]
+    assert istemci.patch("/api/hesap", json={"telegram_ayir": True}).status_code == 200
+    h = istemci.get("/api/hesap").json()["ciftci"]
+    assert h["telegram_bagli"] is False and h["kayit_kodu"] != eski
+    assert istemci.post("/api/telegram/bagla", headers=H, json={"kayit_kodu": eski, "chat_id": "zzz"}).status_code == 404
+
+
+def test_sera_siniri(istemci, monkeypatch):
+    from app import api
+    monkeypatch.setattr(api, "SERA_SINIRI", 2)
+    ciftci_kaydol(istemci, "0541 000 00 00")
+    cid = istemci.get("/api/ben").json()["ciftci_id"]
+    sera = lambda n: istemci.post(f"/api/ciftciler/{cid}/seralar", json={"ad": n, "urun": "biber", "enlem": 36.36, "boylam": 30.28})
+    assert sera("a").status_code == 201 and sera("b").status_code == 201
+    assert sera("c").status_code == 409
+
+
+def _kayit_kodu(istemci, ciftci_id):
+    from app import db
+    with db.oturum() as s:
+        return s.get(db.Ciftci, ciftci_id).kayit_kodu
+
+
+def test_cihaz_durumu_yerel_termostat_esikleri_gonderir(istemci, monkeypatch):
+    """Kart bağlantı koparsa kullanmak üzere açılış/kapanış eşiklerini alır; elle kapatmada null gelir."""
+    from app import aksiyon
+    from app import main as ana
+    monkeypatch.setenv("CIHAZ_API_ANAHTARI", "cihaz-gizli")
+    monkeypatch.delenv("MAKET_ESIK_C", raising=False)
+    monkeypatch.setitem(aksiyon.MAKET, "esik_c", None)
+    ana.CIHAZ_DURUMLARI.clear()
+    monkeypatch.setattr(ana, "DURUM", aksiyon.Durum())
+    K = {"X-Cihaz-Anahtari": "cihaz-gizli"}
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    # domatesli bir örnek serayı bul ve cihazı bağla
+    f = [x["properties"] for x in istemci.get("/api/risk-map").json()["features"] if x["properties"]["urun"] == "domates"][0]
+    assert istemci.post("/api/cihazlar", json={"cihaz_id": "sera-y", "sera_id": f["id"]}).status_code == 201
+    istemci.post("/okumalar", headers=K, json={"cihaz_id": "sera-y", "ic_sicaklik_c": 10.0})
+    d = istemci.get("/cihaz/durum", params={"cihaz_id": "sera-y"}, headers=K).json()
+    # domates eşiği −2, açılış payı 3 → açılış +1, kapanış +3
+    assert d["isitici_ac_c"] == 1.0 and d["isitici_kapat_c"] == 3.0
+    # elle kapatma: eşikler null (kart bağlantı koparsa da açmaz)
+    istemci.post("/mod", json={"elle_kapatma": True})
+    d = istemci.get("/cihaz/durum", params={"cihaz_id": "sera-y"}, headers=K).json()
+    assert d["isitici_ac_c"] is None and d["isitici_kapat_c"] is None and d["isitici"] == "kapali"

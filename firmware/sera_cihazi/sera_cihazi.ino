@@ -9,7 +9,9 @@
 //   • Bağlantı kesilirse okumaları saat damgasıyla hafızada biriktirir, bağlantı gelince gönderir.
 //
 // Güvenlik (servis ne derse desin kartın kendi uyguladığı kurallar):
-//   • Servisten 2 dakika yanıt gelmezse ısıtıcı kapanır.
+//   • Servisten 2 dakika yanıt gelmezse kart YEREL TERMOSTATA geçer: servisin en son gönderdiği açılış/kapanış
+//     sıcaklıklarıyla ısıtıcıyı kendi açıp kapatır (don gecesi Wi-Fi/bilgisayar giderse koruma sürer). Eşik hiç
+//     alınmadıysa ya da panelden "elle kapatma" açıksa ısıtıcı kapalı kalır.
 //   • Sıcaklık sensörü okunamıyorsa ısıtıcı kapanır.
 //   • Sera içi 45 °C'ye ulaşırsa ısıtıcı kapanır.
 //   • Karttaki düğmeye basılınca ısıtıcı kapanır ve yeniden basılana kadar kilitli kalır.
@@ -57,6 +59,9 @@ uint8_t ardArdaSensorHatasi = 0;
 
 bool isiticiIstenen = false;     // servisin son kararı
 bool isiticiAcik = false;        // rölenin şu anki durumu
+float yerelAcC = NAN, yerelKapatC = NAN;   // servisin en son gönderdiği eşikler (bağlantı koparsa kullanılır)
+bool yerelEsikGecerli = false;   // servisten en az bir kez eşik alındı ve elle kapatma kapalı mı
+bool yerelModda = false;         // şu an yerel termostatla mı karar veriliyor (ekran için)
 bool acilKapali = false;         // düğmeyle kilit
 uint32_t pompaBitis = 0;         // 0: çalışmıyor
 
@@ -121,14 +126,26 @@ void roleYaz(int pin, bool ac) {
 #endif
 }
 
-// Isıtıcının gerçekte açık olup olmayacağı: servisin isteği VE bütün güvenlik koşulları.
+// Isıtıcının gerçekte açık olup olmayacağı. Güvenlik önce: acil düğme, sensör ve 45 °C sınırı her yolu keser.
+// Servis tazeyse servisin kararı; bağlantı koptuysa yerel termostat son bilinen eşiklerle karar verir.
 void isiticiUygula() {
   bool servisTaze = servisBagli && !sureDoldu(millis(), sonBasarili, SERVIS_ZAMAN_ASIMI_MS);
-  bool ac = isiticiIstenen && servisTaze && !acilKapali && olcumGecerli && icSicaklik < ISITICI_AZAMI_C;
+  bool ac;
+  if (acilKapali || !olcumGecerli) {
+    ac = false;
+    yerelModda = false;
+  } else if (servisTaze) {
+    ac = isiticiIstenen;
+    yerelModda = false;
+  } else {
+    ac = yerelTermostat(isiticiAcik, icSicaklik, yerelAcC, yerelKapatC, yerelEsikGecerli);
+    yerelModda = true;
+  }
+  if (icSicaklik >= ISITICI_AZAMI_C) ac = false;   // üst güvenlik sınırı her durumda
   if (ac != isiticiAcik) {
     isiticiAcik = ac;
     roleYaz(PIN_ISITICI, ac);
-    Serial.printf("[isitici] %s\n", ac ? "ACIK" : "kapali");
+    Serial.printf("[isitici] %s%s\n", ac ? "ACIK" : "kapali", yerelModda ? " (yerel termostat)" : "");
   }
 }
 
@@ -267,10 +284,16 @@ void ekranCiz() {
 
   if (servisTaze) {
     for (uint8_t i = 0; i < 3; i++) satirYaz(5 + i, servisSatiri[i]);
+  } else if (yerelModda && yerelEsikGecerli) {
+    satirYaz(5, "Baglanti yok");
+    satirYaz(6, "Yerel termostat");
+    char t[40];
+    snprintf(t, sizeof t, "Ac %.0f Kapat %.0f", yerelAcC, yerelKapatC);
+    satirYaz(7, t);
   } else {
     satirYaz(5, "");
     satirYaz(6, WiFi.status() == WL_CONNECTED ? "Servise ulasilmi" : "Baglanti bekleni");
-    satirYaz(7, "Isitici kapali");
+    satirYaz(7, yerelEsikGecerli ? "Isitici kapali" : "Esik bekleniyor");
   }
 }
 
@@ -405,6 +428,19 @@ bool durumCek() {
   }
   saatAyarla(doc["saat"] | 0UL);
   pompaCalistir(doc["pompa_sn"] | 0);
+  // Yerel termostat için açılış/kapanış eşikleri. null (elle kapatma ya da veri yok) → yerelde de açma.
+  if (doc["isitici_ac_c"].is<float>() && doc["isitici_kapat_c"].is<float>()) {
+    float yeniAc = doc["isitici_ac_c"], yeniKapat = doc["isitici_kapat_c"];
+    if (yeniAc != yerelAcC || yeniKapat != yerelKapatC || !yerelEsikGecerli) {
+      yerelAcC = yeniAc;
+      yerelKapatC = yeniKapat;
+      depo.putFloat("ac", yerelAcC);
+      depo.putFloat("kapat", yerelKapatC);
+    }
+    yerelEsikGecerli = true;
+  } else {
+    yerelEsikGecerli = false;        // servis eşik göndermedi (elle kapatma): bağlantı koparsa da açma
+  }
   return true;
 }
 
@@ -467,6 +503,10 @@ void setup() {
   Serial.println("\n=== Firatech sera cihazi: " CIHAZ_ID " ===");
   for (uint8_t i = 0; i < 8; i++) ekranOnbellek[i][0] = '\0';
   depo.begin("firatech", false);
+  // Bağlantı kesikken yeniden başlarsa en son eşikleri hatırla (koruma sürsün)
+  yerelAcC = depo.getFloat("ac", NAN);
+  yerelKapatC = depo.getFloat("kapat", NAN);
+  yerelEsikGecerli = !isnan(yerelAcC) && !isnan(yerelKapatC);
 
   sensorleriBaslat();
   satirYaz(0, "FIRATECH");

@@ -86,7 +86,7 @@
     sifre.addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = sifre.elements, hata = sifre.querySelector(".hata");
-      if (!/^\d{6}$/.test(f.kod.value.replace(/\D/g, ""))) { hata.textContent = "Telegram'a gelen 6 haneli kodu yazın."; return; }
+      if (!/^\d{8}$/.test(f.kod.value.replace(/\D/g, ""))) { hata.textContent = "Telegram'a gelen 8 haneli kodu yazın."; return; }
       if (f.sifre.value.length < 8) { hata.textContent = "Şifre en az 8 karakter olmalı."; return; }
       const v = await gonder(sifre, "/api/hesap/telegram-sifre", { kod: f.kod.value, telefon: f.telefon.value, sifre: f.sifre.value });
       if (v) location.href = v.yonlendir;

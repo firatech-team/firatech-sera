@@ -30,6 +30,13 @@ urunler:
     baglanti_don: "https://isparta.tarimorman.gov.tr/Belgeler/Faydal%C4%B1%20Bilgiler/%E2%80%8BBitkisel%20Yeti%C5%9Ftiricilik/Sebze%20Yeti%C5%9Ftiricili%C4%9Fi/H%C4%B1yar%20Yeti%C5%9Ftiricili%C4%9Fi.pdf"   # don eşiğinin kaynağı (#3)
     uzman_teyidi: "Ziraat mühendisi, 11.11.2026 — domates −2/35 °C, biber 0/35 °C, salatalık 0/30 °C eşikleri onaylandı"
 
+# Isıtıcı, ürünün don eşiğinin (hasar sıcaklığı) bu kadar ÜSTÜNDE açılır; 2 °C daha ısınınca kapanır.
+# Örn. 3 → domates +1 °C'de, biber ve salatalık 3 °C'de. GEÇİCİ DEĞER: ziraat mühendisine sorulacak
+# ("ısıtıcı ürün eşiğinin kaç derece üstünde devreye girsin?"). Ürüne özel değer için o ürünün altına
+# isitici_acilis_payi_c yazılır.
+isitma:
+  acilis_payi_c: 3.0
+
 # Yalnızca demo ve test için; çıktıda "temsili" olarak işaretlenir.
 temsili_esik_c: 2.0
 temsili_sicak_esik_c: 35.0
@@ -44,7 +51,9 @@ ayarlar:
 skor:
   urun_agirligi: 0.7        # ürün eşiğine yakınlık
   iklim_agirligi: 0.3       # dinamik (yüzdelik) eşiğe göre ekstremlik
-  model_agirligi: 0.25      # eğitilmiş modelin olay olasılığı (backend/modeller/{olay}.joblib varsa)
+  model_agirligi: 0         # 0 = model skora girmez. Model, #4'te gece donu için güvenilmez bulunan Kumluca
+                            # ızgara verisiyle eğitildi ve her konuma uygulanıyordu; istasyon verisiyle
+                            # yeniden eğitilip doğrulanana kadar kapalı (eski değer 0.25).
   rampa_c: 3.0              # eşik + temkin payının bu kadar uzağından itibaren skor artmaya başlar
   seviye_yuksek: 0.6        # bu ve üstü: "yüksek" (haritada kırmızı)
   seviye_orta: 0.3
