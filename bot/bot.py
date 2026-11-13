@@ -157,6 +157,17 @@ def kayitli_mi(chat_id: int) -> dict | None:
 
 
 # ------------------------------------------------------------------ metinler
+def _anlik_satiri(a: dict) -> str | None:
+    """Şu anki sıcaklık satırı. Sera içi yalnızca taze sensör okuması varsa; dış hava tahminden gelir (ölçüm değil)."""
+    parcalar = []
+    if a.get("ic_c") is not None:
+        kaynak = "simülasyon" if a.get("ic_kaynak") == "simulasyon" else "sensör"
+        parcalar.append(f"sera içi {a['ic_c']:.1f}°C ({kaynak})")
+    if a.get("dis_c") is not None:
+        parcalar.append(f"dış hava {a['dis_c']:.1f}°C ({'demo senaryosu' if a.get('demo') else 'tahmin'})")
+    return "  🌡 Şu an: " + " · ".join(parcalar) if parcalar else None
+
+
 def durum_metni(veri: dict) -> str:
     satirlar = [f"Merhaba {veri['ciftci']}, seralarınızın durumu:"]
     if veri.get("bildirim_acik") is False:
@@ -165,6 +176,9 @@ def durum_metni(veri: dict) -> str:
         satirlar.append("\nKayıtlı seranız yok. /seraekle ile ekleyin.")
     for s in veri["seralar"]:
         satirlar.append(f"\n🏡 {s['ad']} ({s['urun']})")
+        anlik = _anlik_satiri(s.get("anlik") or {})
+        if anlik:
+            satirlar.append(anlik)
         for o in ("don", "sicak"):
             r = s.get(o)
             if not r:

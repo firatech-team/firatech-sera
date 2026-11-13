@@ -219,3 +219,16 @@ def test_akis_kaybolunca_urun_dugmesi_sessiz_kalmaz(monkeypatch):
     assert 42 not in bot.AKIS and istekler == []
     bot.geri_cagirim({"id": "2", "data": "bilinmeyen", "message": {"chat": {"id": 42}}})
     assert "artık geçerli değil" in giden[-1][0]
+
+
+def test_durum_metni_anlik_sicaklik():
+    """/durum her sera için şu anki sıcaklığı da verir: dış hava (tahmin) ve varsa taze sensör okuması."""
+    sera = {"ad": "Sera 1", "urun": "domates", "don": None, "sicak": None}
+    m = bot.durum_metni({"ciftci": "Ayşe", "seralar": [{**sera, "anlik": {"dis_c": 7.4, "ic_c": None}}]})
+    assert "🌡 Şu an: dış hava 7.4°C (tahmin)" in m
+    m = bot.durum_metni({"ciftci": "Ayşe", "seralar": [{**sera, "anlik": {"dis_c": 7.4, "ic_c": 12.13, "ic_kaynak": "cihaz"}}]})
+    assert "sera içi 12.1°C (sensör) · dış hava 7.4°C (tahmin)" in m
+    m = bot.durum_metni({"ciftci": "Ayşe", "seralar": [{**sera, "anlik": {"dis_c": -2.5, "demo": True}}]})
+    assert "dış hava -2.5°C (demo senaryosu)" in m
+    # veri yoksa (henüz hesap yapılmadı, eski backend) satır hiç çıkmaz
+    assert "Şu an" not in bot.durum_metni({"ciftci": "Ayşe", "seralar": [sera, {**sera, "anlik": {}}]})
