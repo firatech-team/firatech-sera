@@ -103,6 +103,15 @@ def _son_okumalar(s, kapsam: set[int] | None = None) -> dict[int, dict]:
     return sonuc
 
 
+def _ilce(ilce: str | None, enlem: float | None, boylam: float | None) -> str:
+    """Panelde ve botta gösterilen yer adı. Kayıtta ilçe verilmezse "Kumluca" yazılıyordu; pilot bölge dışındaki
+    seralarda (ör. Erzurum) yer adı konumdan bulunur (hesaplama.bolge_ilcesi, önbellekli). Bulunamazsa koordinat."""
+    ad = hesaplama.bolge_ilcesi(ilce, enlem, boylam)
+    if ad:
+        return ad
+    return f"{enlem:.2f}, {boylam:.2f}" if enlem is not None and boylam is not None else (ilce or "–")
+
+
 def _sera_satirlari(s, ciftci_id: int | None = None, kapsam: set[int] | None = None):
     q = (select(db.Sera.id, db.Sera.ad, db.Sera.urun, db.Sera.ilce, db.Sera.temsili,
                 db.Ciftci.id, db.Ciftci.ad, db.Ciftci.telegram_chat_id.is_not(None),
@@ -252,7 +261,7 @@ def risk_haritasi(istek: Request, olay: Literal["hepsi", "don", "sicak"] = "heps
             "type": "Feature",
             "geometry": json.loads(geojson),
             "properties": {
-                "id": sid, "ad": ad, "urun": urun, "urun_adi": URUN_ADLARI.get(urun, urun), "ilce": ilce,
+                "id": sid, "ad": ad, "urun": urun, "urun_adi": URUN_ADLARI.get(urun, urun), "ilce": _ilce(ilce, enlem, boylam),
                 "ciftci": cad, "ciftci_id": cid, "temsili_konum": temsili, "telegram_bagli": tg_bagli,
                 "durum": durum,
                 "merkez": [enlem, boylam],
@@ -316,8 +325,11 @@ def sera_riski(sera_id: int, istek: Request):
     o = hesap.istek_oturumu(istek)
     with db.oturum() as s:
         sera = hesap.sera_erisimi(s, o, sera_id)
+        enlem, boylam = s.execute(select(func.ST_Y(db.Sera.konum), func.ST_X(db.Sera.konum))
+                                  .where(db.Sera.id == sera_id)).one()
         cevap = {"id": sera.id, "ad": sera.ad, "urun": sera.urun,
-                 "urun_adi": URUN_ADLARI.get(sera.urun, sera.urun), "ilce": sera.ilce, "olaylar": {}}
+                 "urun_adi": URUN_ADLARI.get(sera.urun, sera.urun), "ilce": _ilce(sera.ilce, enlem, boylam),
+                 "olaylar": {}}
         for olay in ("don", "sicak"):
             k = s.scalars(select(db.RiskKaydi).where(db.RiskKaydi.sera_id == sera_id, db.RiskKaydi.olay == olay)
                           .order_by(db.RiskKaydi.hesaplama_zamani.desc(), db.RiskKaydi.id.desc()).limit(1)).first()
@@ -672,7 +684,7 @@ def telegram_durum(chat_id: str, x_bot_anahtari: str | None = Header(None)):
             o = okumalar.get(x[0])
             # sera içi: yalnızca taze (çevrimiçi) okuma; eski ölçüm "şu an" diye gösterilmez
             ic = o if o and o.get("cevrimici") and o.get("ic_sicaklik_c") is not None else None
-            seralar.append({"id": x[0], "ad": x[1], "urun": URUN_ADLARI.get(x[2], x[2]), "ilce": x[3],
+            seralar.append({"id": x[0], "ad": x[1], "urun": URUN_ADLARI.get(x[2], x[2]), "ilce": _ilce(x[3], x[9], x[10]),
                             "don": riskler.get(x[0], {}).get("don"), "sicak": riskler.get(x[0], {}).get("sicak"),
                             "anlik": {"dis_c": dis.get(x[0], {}).get("dis_c"), "demo": dis.get(x[0], {}).get("demo", False),
                                       "ic_c": ic["ic_sicaklik_c"] if ic else None,

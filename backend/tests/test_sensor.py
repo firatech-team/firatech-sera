@@ -81,3 +81,14 @@ def test_demo_gercek_seralar_anahtari(monkeypatch):
     assert hesaplama.demo_gercek_seralar() is False
     monkeypatch.setenv("DEMO_GERCEK_SERALAR", "1")
     assert hesaplama.demo_gercek_seralar() is True
+
+
+
+def test_panel_yer_adi_pilot_disinda_konumdan(monkeypatch):
+    """Telegram'dan Erzurum'da açılan sera panelde "Kumluca" değil konumdan bulunan yer adıyla görünür."""
+    from app import api, yer_adi
+    monkeypatch.setattr(yer_adi, "bul", lambda e, b: "Erzurum")
+    assert api._ilce("Kumluca", 39.90, 41.27) == "Erzurum"
+    assert api._ilce("Kumluca", 36.36, 30.28) == "Kumluca"          # pilot bölge içinde değişmez
+    monkeypatch.setattr(yer_adi, "bul", lambda e, b: None)
+    assert api._ilce("Kumluca", 39.90, 41.27) == "39.90, 41.27"     # yer adı bulunamazsa koordinat
