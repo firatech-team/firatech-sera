@@ -155,7 +155,7 @@ Docker kurulumunda sitede hesap sistemi varsayılan olarak açıktır (`GIRIS_ZO
 - **Yönetici:** her şeyi görür ve yapar; kurum başvurularını onaylar, geçici şifre verir. Demo senaryoları ve cihaz ayarları yalnızca yöneticidedir.
 - **İzleyici:** `PANEL_KULLANICILAR`'daki izleyici, her şeyi görür, hiçbir şeyi değiştiremez.
 
-Telegram'dan kaydolmuş çiftçi bota `/web` yazar. Telegram'a 6 haneli tek kullanımlık bir kod gelir; çiftçi sitede bu kodu, telefonunu ve yeni şifresini girer. "Şifremi unuttum" da aynı yoldan çalışır: sitede telefon yazılınca kod Telegram'a gider. Kod 15 dakika geçerlidir, yanıtlarda hiç görünmez, veritabanında yalnızca özeti tutulur.
+Telegram'dan kaydolmuş çiftçi bota `/web` yazar. Telegram'a 8 haneli tek kullanımlık bir kod gelir; çiftçi sitede bu kodu, telefonunu ve yeni şifresini girer. "Şifremi unuttum" da aynı yoldan çalışır: sitede telefon yazılınca kod Telegram'a gider. Kod 15 dakika geçerlidir, yanıtlarda hiç görünmez, veritabanında yalnızca özeti tutulur.
 
 İlk açılışta hiç yönetici yoksa `yonetici@firatech.local` hesabı açılır. `ORNEK_VERI=1` ise demo hesapları da açılır: kurum `kurum@ornek.test`, çiftçiler `0500 000 00 01`–`03`. Şifreler `YONETICI_SIFRESI` ve `DEMO_SIFRESI`'nden gelir; boşsa rastgele üretilir ve `docker compose exec backend cat /veri/hesaplar.txt` ile görülür. Şifre değiştirmek için: `docker compose exec backend python -m app.hesap sifre <telefon|e-posta>`. Hatalı giriş, kod ve kayıt kodu denemeleri aynı hesap için 15 dakikada 10 ile sınırlıdır (bir hesabın kilitlenmesi diğerlerini etkilemez); ayrıca tür başına genel bir üst sınır vardır.
 

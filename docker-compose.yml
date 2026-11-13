@@ -11,7 +11,7 @@ services:
     volumes:
       - db_veri:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:${DB_PORT:-5432}:5432"   # yalnızca bu bilgisayardan; aynı Wi-Fi'daki başkaları bağlanamaz
+      - "127.0.0.1:${DB_PORT:-5433}:5432"   # yalnızca bu bilgisayardan; 5433: kurulu Postgres (5432) ile çakışmasın
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-firatech} -d ${POSTGRES_DB:-firatech}"]
       interval: 5s
