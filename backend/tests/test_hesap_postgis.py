@@ -472,3 +472,26 @@ def test_cihaz_durumu_yerel_termostat_esikleri_gonderir(istemci, monkeypatch):
     istemci.post("/mod", json={"elle_kapatma": True})
     d = istemci.get("/cihaz/durum", params={"cihaz_id": "sera-y"}, headers=K).json()
     assert d["isitici_ac_c"] is None and d["isitici_kapat_c"] is None and d["isitici"] == "kapali"
+
+
+def test_otomatik_isiticili_serada_ilk_uyari_otomatik_der(istemci, monkeypatch):
+    """Reviewer bulgusu: kart önce okumayı (ısıtıcı kapalı) gönderir, açma kararı sonraki adımda verilir, uyarı
+    6 saat yinelenmez. Uyarı anlık duruma değil seranın otomatik moduna bağlı olmalı: ilk uyarı 'otomatik açılıyor'."""
+    from app import bildirim
+    from app import main as ana
+    monkeypatch.setenv("CIHAZ_API_ANAHTARI", "cihaz-gizli")
+    ana.CIHAZ_DURUMLARI.clear()
+    monkeypatch.setattr(ana, "DURUM", __import__("app.aksiyon", fromlist=["Durum"]).Durum())
+    giden = []
+    monkeypatch.setattr(bildirim, "telegram_gonder", lambda c, m: giden.append(m) or "gonderildi")
+    K = {"X-Cihaz-Anahtari": "cihaz-gizli"}
+    r = istemci.post("/api/register-farmer", headers=H, json={"ad": "Oto", "telegram_chat_id": "811", "seralar": [
+        {"ad": "Oto sera", "urun": "domates", "enlem": 36.36, "boylam": 30.28}]})
+    sid = r.json()["sera_idleri"][0]
+    gir(istemci, "yonetici@firatech.local", "yonetici-sifre")
+    istemci.post("/api/cihazlar", json={"cihaz_id": "oto-1", "sera_id": sid})
+    giden.clear()
+    # kartın gönderdiği ilk okuma: ısıtıcı HENÜZ KAPALI, ama sıcaklık açılış sıcaklığının (−2+3=+1) altında
+    r = istemci.post("/okumalar", headers=K, json={"cihaz_id": "oto-1", "ic_sicaklik_c": 0.5, "isitici_acik": False})
+    assert [u["olay"] for u in r.json()["kayit"]["uyarilar"]] == ["ic_don"]
+    assert "otomatik açılıyor" in giden[-1] and "başlatın" not in giden[-1]
