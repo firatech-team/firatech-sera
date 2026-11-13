@@ -185,6 +185,14 @@ def duzeltme_acik() -> bool:
     return bool(AYAR.get("veri", {}).get("tahmin_duzeltme", False))
 
 
+def demo_gercek_seralar() -> bool:
+    """Demo senaryosu gerçek (örnek olmayan) seralara da uygulansın mı? DEMO_GERCEK_SERALAR=1 (varsayılan 0).
+    Sunum için: ekibin telefonu bir örnek çiftçiye değil kendi serasına bağlıysa demo mesajı ancak böyle gider.
+    Isıtıcı kararı ölçüme bağlı olduğu için sahte risk kaydı cihazı çalıştırmaz; yalnızca panel ve mesaj etkilenir.
+    Gerçek çiftçilerin olduğu bir kurulumda açık bırakmayın."""
+    return os.getenv("DEMO_GERCEK_SERALAR", "0").strip().lower() in ("1", "true", "evet")
+
+
 _KILIT = threading.Lock()
 _SON_TAHMIN_YASI: dict = {"saat": None, "zaman": None}
 
@@ -211,8 +219,9 @@ def calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[
 def _calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list[int] | None = None) -> dict:
     """Seralar için (varsayılan: hepsi) risk skorlarını hesaplar ve yazar; risk penceresi için bildirim gönderir.
 
-    Demo senaryosu yalnızca örnek (temsili) seralara uygulanır: gerçek çiftçinin serasına sahte risk kaydı
-    yazılmaz, cihazı sahte riske göre davranmaz ve "DEMO" işaretli de olsa ona mesaj gitmez.
+    Demo senaryosu varsayılan olarak yalnızca örnek (temsili) seralara uygulanır: gerçek çiftçinin serasına sahte
+    risk kaydı yazılmaz ve "DEMO" işaretli de olsa ona mesaj gitmez. Sunumda ekibin kendi Telegram'ı gerçek bir
+    seraya bağlıysa DEMO_GERCEK_SERALAR=1 ile senaryo bütün seralara uygulanır (bkz. demo_gercek_seralar).
 
     Bildirim kuralı (bildirim_ayari): seviyesi en_dusuk_seviye ve üstü olan her pencere, güven etiketiyle
     bildirilir. Kademe (skor.olay_degerlendir): en az iki model eşiği dar payla aşıyorsa "önlem alın",
@@ -242,7 +251,7 @@ def _calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list
                 ozet["kuyruktan_gonderilen"] = kuyrugu_gonder(s)
             except Exception as e:
                 ozet["hatalar"].append(f"bekleyen bildirimler: {e}")
-        seralar = _sera_listesi(s, sera_idleri, yalniz_ornek=senaryo is not None)
+        seralar = _sera_listesi(s, sera_idleri, yalniz_ornek=senaryo is not None and not demo_gercek_seralar())
         ozet["sera_sayisi"] = len(seralar)
         gruplar: dict[tuple, list[dict]] = {}
         for sera in seralar:
