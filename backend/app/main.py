@@ -348,7 +348,8 @@ app.include_router(api_router)
 
 @app.get("/", include_in_schema=False)
 def kok():
-    return RedirectResponse("/panel/")
+    """Karşılama sayfası: ne yaptığımız (slaytlar), sağ üstte Giriş yap / Kayıt ol. Herkese açık."""
+    return FileResponse(FRONTEND / "anasayfa.html")
 
 
 if FRONTEND.exists():

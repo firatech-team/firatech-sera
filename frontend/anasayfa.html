@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fıratech Sera · Don ve Aşırı Sıcak Erken Uyarı</title>
+  <meta name="description" content="Seranızın konumu ve ürününe göre don ve aşırı sıcak riskini saatler önce Telegram'dan haber veren erken uyarı sistemi.">
+  <link rel="icon" href="/assets/logo/firatech_ikon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* Karşılama sayfası: tek dosya, dış bağımlılık yok (yalnız Inter yazı tipi; gelmezse sistem yazı tipi). */
+    :root { --marka: #157A42; --marka-koyu: #0E5A30; --marka-acik: #EEF6F0; --logo: #1F9D55;
+            --zemin: #F5F6F3; --kart: #FFFFFF; --kenar: #E3E6E0; --kenar-2: #CBD2C9;
+            --metin: #18211C; --soluk: #5B665F; --soluk-2: #4D5A52;
+            --hero: #0F3D26; --hero-2: #1A5236; --hero-cizgi: #3E7A58; --hero-metin: #D6E7DC; --nane: #8FE3B0;
+            --onlem: #B42318; --onlem-zemin: #FDE8E6; --onlem-metin: #9B1C13;
+            --takip: #E9A23B; --takip-zemin: #FEF1DA; --takip-metin: #8A4B00; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--metin);
+           background: var(--zemin); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    a { color: var(--marka); } a:hover { color: var(--marka-koyu); }
+    h1, h2, h3, p { margin: 0; }
+    :focus-visible { outline: 3px solid color-mix(in srgb, var(--marka) 55%, transparent); outline-offset: 2px; }
+    .kap { max-width: 1280px; margin: 0 auto; padding-left: 32px; padding-right: 32px; }
+
+    /* üst çubuk */
+    .ust { background: var(--kart); border-bottom: 1px solid var(--kenar); position: sticky; top: 0; z-index: 10; }
+    .ust .kap { padding-top: 14px; padding-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center;
+                justify-content: space-between; gap: 14px; }
+    .marka { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--metin); }
+    .marka svg { width: 52px; height: 52px; flex: none; }
+    .marka-ad { font-size: 20px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
+    .marka-ad b { color: var(--marka); }
+    .marka-alt { display: block; font-size: 13px; color: var(--soluk); font-weight: 500; }
+    nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .bag { padding: 10px 12px; font-size: 15px; font-weight: 600; text-decoration: none; color: var(--soluk-2); border-radius: 8px; }
+    .bag:hover { background: var(--marka-acik); color: var(--marka-koyu); }
+    .dugme { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 22px;
+             border-radius: 10px; font-size: 16px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+    .dugme.ana { background: var(--marka); color: #fff; border: 1.5px solid var(--marka); }
+    .dugme.ana:hover { background: var(--marka-koyu); border-color: var(--marka-koyu); color: #fff; }
+    .dugme.cizgi { border: 1.5px solid var(--marka); color: var(--marka); background: transparent; }
+    .dugme.cizgi:hover { background: var(--marka-acik); }
+    .dugme.gri { border: 1.5px solid var(--kenar-2); color: var(--metin); background: transparent; }
+    .dugme.gri:hover { background: var(--zemin); color: var(--metin); }
+
+    /* slayt alanı */
+    .hero { background: var(--hero); color: #fff; }
+    .slayt { display: none; flex-wrap: wrap; align-items: center; gap: 48px; min-height: 520px; padding-top: 56px; padding-bottom: 40px; }
+    .slayt.aktif { display: flex; }
+    .slayt-metin { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+    .ust-etiket { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--nane); }
+    .slayt h1, .slayt h2 { font-size: clamp(32px, 4.2vw, 46px); line-height: 1.08; font-weight: 800; letter-spacing: -.02em; }
+    .slayt-metin p { font-size: 18px; line-height: 1.55; color: var(--hero-metin); max-width: 520px; }
+    .rozetler { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+    .rozetler span { padding: 7px 12px; border-radius: 999px; background: var(--hero-2); font-size: 14px; color: var(--hero-metin); }
+    .slayt-gorsel { flex: 0 1 520px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+    .kucuk-not { margin-top: 10px; font-size: 12px; color: #A9C7B5; align-self: flex-start; }
+    .kontrol { display: flex; align-items: center; justify-content: center; gap: 16px; padding-bottom: 28px; }
+    .ok { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--hero-cizgi); background: transparent;
+          color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .ok:hover { background: var(--hero-2); }
+    .ok svg, .ikon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .nokta { width: 10px; height: 10px; border-radius: 999px; border: 0; padding: 0; cursor: pointer; background: var(--hero-cizgi);
+             transition: width .2s; }
+    .nokta[aria-current="true"] { width: 28px; background: var(--nane); }
+    /* noktaların dokunma alanı 44px olsun */
+    .nokta-kap { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+    /* telefon görseli */
+    .telefon { width: 290px; height: 420px; border-radius: 40px; background: #0A0F0C; padding: 12px; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+    .ekran { width: 100%; height: 100%; border-radius: 30px; background: #DCE7DF; overflow: hidden; display: flex; flex-direction: column; color: var(--metin); }
+    .tg-ust { background: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--kenar); }
+    .tg-ust .av { width: 34px; height: 34px; border-radius: 50%; background: var(--logo); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .tg-ust b { display: block; font-size: 14px; } .tg-ust small { font-size: 12px; color: var(--soluk); }
+    .tg-akis { flex: 1; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; justify-content: flex-end; }
+    .balon { max-width: 92%; background: #fff; border-radius: 14px 14px 14px 4px; padding: 10px 12px; font-size: 13px; line-height: 1.45; box-shadow: 0 1px 2px rgba(0,0,0,.08); align-self: flex-start; }
+    .balon.ben { align-self: flex-end; background: #D2F2C5; border-radius: 14px 14px 4px 14px; }
+    .balon .saat { text-align: right; font-size: 11px; color: var(--soluk); margin-top: 4px; }
+    .kirmizi { color: var(--onlem); }
+
+    /* panel / sensör kartları */
+    .kart-gorsel { width: 100%; background: #fff; border-radius: 18px; overflow: hidden; color: var(--metin); box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+    .kart-ust { padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--kenar); }
+    .kart-ust b { font-size: 15px; }
+    .lejant { display: flex; gap: 12px; font-size: 12px; color: var(--soluk-2); }
+    .lejant span { display: flex; align-items: center; gap: 5px; }
+    .lejant i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .harita { position: relative; background: #DCE8E0; }
+    .harita svg { display: block; width: 100%; height: auto; }
+    .harita .etiket { position: absolute; left: 23%; top: 30%; background: #fff; border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.4; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+    .sayac { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 18px; }
+    .sayac div { border-radius: 10px; padding: 10px 12px; font-size: 12px; }
+    .sayac b { display: block; font-size: 22px; font-weight: 800; }
+    .s-y { background: var(--onlem-zemin); color: var(--onlem-metin); } .s-o { background: var(--takip-zemin); color: var(--takip-metin); } .s-d { background: var(--marka-acik); color: var(--marka-koyu); }
+    .sensor { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .sensor .bas { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .cip-turuncu { padding: 5px 10px; border-radius: 999px; background: var(--takip-zemin); color: var(--takip-metin); font-size: 12px; font-weight: 700; }
+    .olcum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .olcum div { background: #F1F3EF; border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--soluk); }
+    .olcum b { display: block; font-size: 22px; font-weight: 800; color: var(--metin); }
+    .sensor svg { display: block; width: 100%; height: auto; }
+
+    /* alt bölümler */
+    .ozet { background: var(--kart); border-bottom: 1px solid var(--kenar); }
+    .ozet .kap { padding-top: 28px; padding-bottom: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
+    .ozet b { display: block; font-size: 18px; font-weight: 800; }
+    .ozet span { font-size: 14px; color: var(--soluk); }
+    section.bolum { padding-top: 72px; padding-bottom: 24px; }
+    .bolum h2 { font-size: 36px; font-weight: 800; letter-spacing: -.02em; margin: 8px 0 32px; }
+    .izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+    .adim { background: var(--kart); border: 1px solid var(--kenar); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+    .ikon { width: 44px; height: 44px; border-radius: 12px; background: var(--marka-acik); color: var(--marka); display: flex; align-items: center; justify-content: center; }
+    .adim small { font-size: 13px; font-weight: 700; color: var(--soluk); }
+    .adim h3 { font-size: 19px; font-weight: 700; }
+    .adim p { font-size: 15px; line-height: 1.55; color: var(--soluk-2); }
+    .kimler { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; padding-bottom: 80px; }
+    .kimler > div { background: var(--kart); border: 1px solid var(--kenar); border-radius: 18px; padding: 32px; display: flex; flex-direction: column; gap: 14px; }
+    .kimler h3 { font-size: 24px; font-weight: 800; }
+    .kimler p { font-size: 16px; line-height: 1.6; color: var(--soluk-2); }
+    .kimler .dugmeler { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+    footer { background: var(--kart); border-top: 1px solid var(--kenar); }
+    footer .kap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--soluk); }
+
+    @media (max-width: 640px) {
+      .kap { padding-left: 18px; padding-right: 18px; }
+      nav .bag { display: none; }
+      .slayt { gap: 28px; padding-top: 36px; }
+      .dugme { padding: 0 16px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .nokta { transition: none; } }
+  </style>
+</head>
+<body>
+
+<header class="ust">
+  <div class="kap">
+    <a class="marka" href="/" aria-label="Fıratech Sera ana sayfa">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <rect x="4" y="4" width="112" height="112" rx="28" fill="#1F9D55"/>
+        <path d="M60 18 C 88 30, 92 62, 60 86 C 28 62, 32 30, 60 18 Z" fill="#fff"/>
+        <path d="M60 80 L60 34" stroke="#1F9D55" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <path d="M60 64 L72 52" stroke="#1F9D55" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        <path d="M60 50 L48 40" stroke="#1F9D55" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        <circle cx="72" cy="52" r="4.5" fill="#1F9D55"/><circle cx="48" cy="40" r="4.5" fill="#1F9D55"/><circle cx="60" cy="34" r="4.5" fill="#1F9D55"/>
+        <path d="M22 98 C 32 90, 40 90, 50 98 S 68 106, 78 98 S 92 90, 98 96" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>
+      </svg>
+      <span class="marka-ad">Fıratech <b>Sera</b><span class="marka-alt">Don ve Aşırı Sıcak Erken Uyarı</span></span>
+    </a>
+    <nav aria-label="Ana menü">
+      <a class="bag" href="#nasil">Nasıl çalışır</a>
+      <a class="bag" href="https://t.me/firatech_sera_bot" target="_blank" rel="noopener">Telegram botu</a>
+      <span id="oturum-yok" style="display:contents">
+        <a class="dugme cizgi" href="/giris">Giriş yap</a>
+        <a class="dugme ana" href="/kayit">Kayıt ol</a>
+      </span>
+      <a class="dugme ana" id="panele-git" href="/panel/" hidden>Panele git</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="hero" aria-roledescription="slayt gösterisi" aria-label="Ne yapıyoruz">
+  <div class="kap">
+
+    <div class="slayt aktif" id="slayt-1" role="group" aria-roledescription="slayt" aria-label="1 / 3">
+      <div class="slayt-metin">
+        <span class="ust-etiket">Çiftçiler için · Telegram</span>
+        <h1>Don gelmeden saatler önce telefonunuza haber</h1>
+        <p>Seranızın konumu ve ürününe göre üç hava modelini her saat tarıyoruz. Domates, biber ya da salatalığınız için eşik aşılacaksa, hangi gün ve saatler arasında olduğunu Telegram'dan yazıyoruz.</p>
+        <div class="rozetler"><span>Ücretsiz</span><span>Uygulama kurmadan</span><span>/durum ile anlık sıcaklık</span></div>
+      </div>
+      <div class="slayt-gorsel">
+        <div class="telefon" role="img" aria-label="Telegram botundan gelen örnek don uyarısı">
+          <div class="ekran">
+            <div class="tg-ust"><div class="av">F</div><div><b>firatech_sera_bot</b><small>bot</small></div></div>
+            <div class="tg-akis">
+              <div class="balon"><b class="kirmizi">Don riski · önlem alın</b><br>Kumluca'daki domates seranızda <b>Perşembe 02:00–06:00</b> arası sıcaklık −2 °C'ye düşebilir. 3 hava modeli eşiği aşıyor.<br>Isıtmayı geceden hazırlayın, kapakları kapatın.<div class="saat">21:04</div></div>
+              <div class="balon ben">/durum</div>
+              <div class="balon">Domates serası<br>Şu an: dış hava 7,4 °C (tahmin)<br>Don: <b class="kirmizi">yüksek</b> · Aşırı sıcak: düşük</div>
+            </div>
+          </div>
+        </div>
+        <p class="kucuk-not">Örnek mesaj.</p>
+      </div>
+    </div>
+
+    <div class="slayt" id="slayt-2" role="group" aria-roledescription="slayt" aria-label="2 / 3">
+      <div class="slayt-metin">
+        <span class="ust-etiket">Kurumlar için · Risk haritası</span>
+        <h2>Bölgedeki bütün seralar tek haritada</h2>
+        <p>İl ve ilçe müdürlükleri, kooperatifler ve sigorta kurumları riskli seraları kırmızı, güvenlileri yeşil görür. Önümüzdeki günlerde kaç seranın tehlikede olduğunu tek bakışta izler.</p>
+        <div class="rozetler"><span>Saat başı güncellenir</span><span>7 gün ileri</span></div>
+      </div>
+      <div class="slayt-gorsel">
+        <div class="kart-gorsel" role="img" aria-label="Seraları risk rengine göre gösteren örnek kurum paneli">
+          <div class="kart-ust"><b>Sera Risk Paneli</b>
+            <div class="lejant"><span><i style="background:#B42318"></i>Yüksek</span><span><i style="background:#E9A23B"></i>Orta</span><span><i style="background:#1F9D55"></i>Düşük</span></div>
+          </div>
+          <div class="harita">
+            <svg viewBox="0 0 520 290" aria-hidden="true">
+              <path d="M0 210 C 60 190, 110 230, 170 205 S 260 170, 320 195 S 430 230, 520 200 L520 290 L0 290 Z" fill="#B9D3E3"/>
+              <path d="M0 210 C 60 190, 110 230, 170 205 S 260 170, 320 195 S 430 230, 520 200" fill="none" stroke="#8FB4C9" stroke-width="2"/>
+              <path d="M40 60 L120 40 L210 70 L300 50 L400 80 L480 60" fill="none" stroke="#C5D6CB" stroke-width="2" stroke-dasharray="4 6"/>
+              <circle cx="150" cy="150" r="11" fill="#B42318" stroke="#fff" stroke-width="3"/>
+              <circle cx="210" cy="128" r="11" fill="#B42318" stroke="#fff" stroke-width="3"/>
+              <circle cx="268" cy="160" r="11" fill="#E9A23B" stroke="#fff" stroke-width="3"/>
+              <circle cx="330" cy="140" r="11" fill="#1F9D55" stroke="#fff" stroke-width="3"/>
+              <circle cx="380" cy="168" r="11" fill="#1F9D55" stroke="#fff" stroke-width="3"/>
+              <circle cx="420" cy="118" r="11" fill="#1F9D55" stroke="#fff" stroke-width="3"/>
+            </svg>
+            <div class="etiket"><b>Sera 3 · domates</b><br><span style="color:#9B1C13">Önlem alın · Perşembe gecesi</span></div>
+          </div>
+          <div class="sayac"><div class="s-y"><b>2</b>Yüksek risk</div><div class="s-o"><b>1</b>Orta</div><div class="s-d"><b>3</b>Düşük</div></div>
+        </div>
+        <p class="kucuk-not">Örnek görünüm: sayılar temsilîdir.</p>
+      </div>
+    </div>
+
+    <div class="slayt" id="slayt-3" role="group" aria-roledescription="slayt" aria-label="3 / 3">
+      <div class="slayt-metin">
+        <span class="ust-etiket">Serada · Sensör ve ısıtıcı</span>
+        <h2>Sera içini ölçer, gerekince ısıtıcıyı açar</h2>
+        <p>Seraya konan küçük bir kart iç sıcaklığı ve nemi ölçer. Sıcaklık ürünün don eşiğine yaklaşınca ısıtıcıyı açar, güvenli değere çıkınca kapatır. İnternet kesilse bile kart kendi başına çalışmaya devam eder.</p>
+        <div class="rozetler"><span>Eşik + 3 °C'de açılır</span><span>45 °C güvenlik sınırı</span><span>Acil durdurma düğmesi</span></div>
+      </div>
+      <div class="slayt-gorsel">
+        <div class="kart-gorsel">
+          <div class="sensor">
+            <div class="bas"><b>Domates serası · sensör</b><span class="cip-turuncu">Isıtıcı açık</span></div>
+            <div class="olcum"><div>Sera içi<b>0,6 °C</b></div><div>Dışarısı<b>−3,1 °C</b></div><div>Nem<b>%82</b></div></div>
+            <svg viewBox="0 0 420 150" role="img" aria-label="Gece boyunca sera içi sıcaklık eğrisi; eşiğe yaklaşınca ısıtıcı açılıyor ve sıcaklık yeniden yükseliyor">
+              <line x1="0" y1="118" x2="420" y2="118" stroke="#B42318" stroke-width="1.5" stroke-dasharray="5 5"/>
+              <text x="4" y="112" font-size="11" fill="#9B1C13">Don eşiği −2 °C</text>
+              <line x1="0" y1="80" x2="420" y2="80" stroke="#E9A23B" stroke-width="1.5" stroke-dasharray="5 5"/>
+              <text x="4" y="74" font-size="11" fill="#8A4B00">Isıtıcı açılır +1 °C</text>
+              <rect x="215" y="0" width="120" height="150" fill="#FEF1DA" opacity=".6"/>
+              <path d="M0 30 C 60 40, 120 55, 180 70 S 215 82, 225 84 C 250 76, 280 60, 330 58 S 390 56, 420 54" fill="none" stroke="#157A42" stroke-width="3"/>
+            </svg>
+            <small style="font-size:12px;color:#5B665F">Örnek gece: 22:00 → 06:00</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="kontrol">
+      <button type="button" class="ok" id="onceki" aria-label="Önceki slayt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <span class="nokta-kap"><button type="button" class="nokta" data-no="1" aria-label="1. slayt" aria-current="true"></button></span>
+      <span class="nokta-kap"><button type="button" class="nokta" data-no="2" aria-label="2. slayt" aria-current="false"></button></span>
+      <span class="nokta-kap"><button type="button" class="nokta" data-no="3" aria-label="3. slayt" aria-current="false"></button></span>
+      <button type="button" class="ok" id="sonraki" aria-label="Sonraki slayt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<section class="ozet" aria-label="Öne çıkanlar">
+  <div class="kap">
+    <div><b>3 hava modeli</b><span>ECMWF, GFS ve ICON birlikte; tek modele güvenilmez</span></div>
+    <div><b>7 gün ileri, saatlik</b><span>Tahmin her saat başı yenilenir</span></div>
+    <div><b>Uzman onaylı eşikler</b><span>Domates, biber, salatalık; Bakanlık yayınlarından</span></div>
+    <div><b>Ücretsiz Telegram uyarısı</b><span>Uygulama kurmadan, sohbetten</span></div>
+  </div>
+</section>
+
+<section class="bolum kap" id="nasil" aria-labelledby="nasil-baslik">
+  <span class="ust-etiket" style="color:var(--marka)">Nasıl çalışır</span>
+  <h2 id="nasil-baslik">Dört adımda erken uyarı</h2>
+  <div class="izgara">
+    <div class="adim"><div class="ikon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+      <small>1</small><h3>Seranızı kaydedin</h3><p>Telegram botuna konumunuzu gönderin ve ürününüzü seçin. Bir dakika sürer.</p></div>
+    <div class="adim"><div class="ikon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z"/></svg></div>
+      <small>2</small><h3>Hava her saat taranır</h3><p>Open-Meteo'dan üç modelin saatlik tahmini, seranızın tam konumu için alınır.</p></div>
+    <div class="adim"><div class="ikon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4v10.5a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0z"/></svg></div>
+      <small>3</small><h3>Ürüne göre risk</h3><p>Tahmin, ürününüzün don ve sıcak eşiğiyle karşılaştırılır; 0 ile 1 arası risk skoru çıkar.</p></div>
+    <div class="adim"><div class="ikon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l6 2.5M21 4l-4 16-8-6.5M21 4L9 13.5V19l3-3"/></svg></div>
+      <small>4</small><h3>Size yazarız</h3><p>Risk varsa hangi gün ve saatlerde olduğunu, ne yapmanız gerektiğiyle birlikte Telegram'dan göndeririz.</p></div>
+  </div>
+</section>
+
+<section class="bolum kap" aria-labelledby="kimler-baslik">
+  <h2 id="kimler-baslik" style="margin-top:0">Kimler için</h2>
+  <div class="kimler">
+    <div>
+      <h3>Çiftçiler</h3>
+      <p>Telegram'dan kaydolun; seranız için uyarılar telefonunuza gelsin. Web hesabı açarsanız seralarınızı haritada da görürsünüz.</p>
+      <div class="dugmeler"><a class="dugme ana" href="https://t.me/firatech_sera_bot" target="_blank" rel="noopener">Telegram'dan başla</a><a class="dugme gri" href="/kayit">Web hesabı aç</a></div>
+    </div>
+    <div>
+      <h3>Kurumlar</h3>
+      <p>İl ve ilçe tarım müdürlükleri, kooperatifler ve sigorta kurumları bölgedeki bütün seraların riskini haritadan izler.</p>
+      <div class="dugmeler"><a class="dugme ana" href="/kayit?tur=kurum">Kurum başvurusu</a><a class="dugme gri" href="/giris">Giriş yap</a></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="kap">
+    <span>Fıratech · COP31 İklim Teknolojileri Creathonu · Kumluca pilot</span>
+    <span>Hava verisi: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · Ürün eşikleri: T.C. Tarım ve Orman Bakanlığı yayınları · <a href="/panel/aydinlatma.html">Aydınlatma metni</a></span>
+  </div>
+</footer>
+
+<script>
+  // Slaytlar: oklar, noktalar, klavye (←/→ slayt alanındayken) ve 7 sn'de bir otomatik geçiş.
+  // Kullanıcı bir kez dokununca ya da "hareketi azalt" açıksa otomatik geçiş durur.
+  (function () {
+    var aktif = 1, toplam = 3, zaman = null;
+    var hareketsiz = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function goster(no) {
+      aktif = no;
+      for (var i = 1; i <= toplam; i++) {
+        document.getElementById("slayt-" + i).classList.toggle("aktif", i === no);
+      }
+      document.querySelectorAll(".nokta").forEach(function (n) {
+        n.setAttribute("aria-current", String(Number(n.dataset.no) === no));
+      });
+    }
+    function dur() { if (zaman) { clearInterval(zaman); zaman = null; } }
+    function git(no) { dur(); goster(no); }
+    document.getElementById("onceki").onclick = function () { git(aktif === 1 ? toplam : aktif - 1); };
+    document.getElementById("sonraki").onclick = function () { git(aktif === toplam ? 1 : aktif + 1); };
+    document.querySelectorAll(".nokta").forEach(function (n) { n.onclick = function () { git(Number(n.dataset.no)); }; });
+    document.querySelector(".hero").addEventListener("keydown", function (e) {
+      if (e.key === "ArrowLeft") git(aktif === 1 ? toplam : aktif - 1);
+      if (e.key === "ArrowRight") git(aktif === toplam ? 1 : aktif + 1);
+    });
+    if (!hareketsiz) zaman = setInterval(function () { goster(aktif === toplam ? 1 : aktif + 1); }, 7000);
+
+    // Oturum açıksa sağ üstte "Giriş yap / Kayıt ol" yerine "Panele git".
+    fetch("/api/ben", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
+      // Giriş zorunlu değilse herkes "yönetici" sayılır; o durumda giriş/kayıt düğmeleri yine görünür.
+      if (b && b.giris_gerekli && b.rol) {
+        var p = document.getElementById("panele-git");
+        if (b.yonlendir) p.href = b.yonlendir;
+        document.getElementById("oturum-yok").style.display = "none";
+        p.hidden = false;
+      }
+    }).catch(function () {});
+  })();
+</script>
+</body>
+</html>
