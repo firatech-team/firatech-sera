@@ -38,7 +38,7 @@ Güvenlik özelliği: skor temelde ürün eşiği ve iklim terimine dayanır; mo
 | `model/ozellikler.py` | Saatlik çok modelli tahminden özellikler (model ortalaması, modeller arası std, ileriye bakan 3/6/12/24 saatlik min-maks, eğilim, saat/ay döngüsü, dinamik eşiğe uzaklık) ve 24 saat ufuklu etiket. Eğitim ve canlı çıkarım aynı fonksiyonu kullanır. |
 | `model/egitim.py` | Lojistik regresyon, LightGBM (tekdüzelik kısıtlı: daha uç tahmin olasılığı düşüremez), 1D-CNN. Zamana göre bölme, PR-AUC, kazanç, ROC-AUC, Brier. |
 | `model/cnn.py` | PyTorch 1D-CNN; her saat için ileriye 24 saatlik özellik dizisi |
-| `model/duzeltme.py` | Tahmin düzeltme (MOS): model × ay × saat sistematik sapması öğrenilir, canlı tahminden risk hesabı öncesi çıkarılır. ML modeli ham tahminle eğitildiği için olasılık ham tahminden, skor düzeltilmiş tahminden hesaplanır. |
+| `model/duzeltme.py` | Tahmin düzeltme (MOS): model × ay × saat sistematik sapması öğrenilir, canlı tahminden risk hesabı öncesi çıkarılır (canlıda şu an kapalı: `veri.tahmin_duzeltme: false`; panel tablo hazır olsa da "kapalı" gösterir). ML modeli ham tahminle eğitildiği için olasılık ham tahminden, skor düzeltilmiş tahminden hesaplanır. |
 | `model/cikarim.py` | `MODEL_DIZINI/{olay}.joblib` varsa yükler (dosya değişince yeniden), yoksa `None` |
 | `model/veri_hazirla.py` | Open-Meteo geçmiş tahmin (3 model) + arşiv analizi (ECMWF IFS 9 km) → eğitim CSV'si |
 
@@ -52,7 +52,7 @@ Güvenlik özelliği: skor temelde ürün eşiği ve iklim terimine dayanır; mo
 
 `backend/app/sensor.py`, `canli.py`, `sensor_sim.py`. Tablolar: `cihazlar` (CIHAZ_ID ↔ sera), `sensor_okumalari` (iç sıcaklık/nem, toprak nemi, okuma anındaki canlı dış sıcaklık, ısıtıcı/pompa, kaynak: cihaz | simulasyon).
 
-Kalibrasyon: `fark(dilim) = ortalama(iç − dış)` son 14 gün, 3 saatlik dilimler, ısıtıcı kapalı okumalar; az örnekli dilim genel ortalamaya çekilir; en az 36 okuma. Hesaplamada `sera içi tahmin = ham dış tahmin + fark(saat)`: fark, okuma anındaki ham canlı dış sıcaklığa göre öğrenildiği için ham tahmine eklenir (düzeltilmiş tahmine eklenirse modelin gece sapması iki kez çıkarılır). Sensör yoksa risk, tahmin düzeltme uygulanmış dış tahminle hesaplanır. ML olasılığı dış ham tahminden kalır. **Bilinen sınırlama:** kalibrasyon yalnızca don (soğuk) yönünde yapılır; aşırı sıcak riski, sensörsüz serada dış hava tahminiyle hesaplanır. Güneşli günde sera içi dışarıdan belirgin daha sıcak olduğundan sensörsüz serada sıcak riski geç yakalanabilir; sensörlü serada anlık ölçüm (`anlik_kontrol`) gerçek iç sıcaklıkla uyarır. `risk_kayitlari.kalibrasyon` hangi farkın kullanıldığını saklar, `saatlik[].dis_c` dış tahmini tutar.
+Kalibrasyon: `fark(dilim) = ortalama(iç − dış)` son 14 gün, 3 saatlik dilimler, ısıtıcı kapalı okumalar; az örnekli dilim genel ortalamaya çekilir; en az 36 okuma. Hesaplamada `sera içi tahmin = ham dış tahmin + fark(saat)`: fark, okuma anındaki ham canlı dış sıcaklığa göre öğrenildiği için ham tahmine eklenir (düzeltilmiş tahmine eklenirse modelin gece sapması iki kez çıkarılır). Sensör yoksa risk dış tahminle hesaplanır (tahmin düzeltme açıksa düzeltilmiş tahminle). ML olasılığı dış ham tahminden kalır. **Bilinen sınırlama:** kalibrasyon yalnızca don (soğuk) yönünde yapılır; aşırı sıcak riski, sensörsüz serada dış hava tahminiyle hesaplanır. Güneşli günde sera içi dışarıdan belirgin daha sıcak olduğundan sensörsüz serada sıcak riski geç yakalanabilir; sensörlü serada anlık ölçüm (`anlik_kontrol`) gerçek iç sıcaklıkla uyarır. `risk_kayitlari.kalibrasyon` hangi farkın kullanıldığını saklar, `saatlik[].dis_c` dış tahmini tutar.
 
 | Uç nokta | Ne yapar |
 | --- | --- |
@@ -98,11 +98,12 @@ Otomatik kararları dil modeli değil, aşağıdaki kurallar verir.
 | `POST /api/register-farmer` | Çiftçi + seralar (nokta ya da GeoJSON poligon); bot eşleştirme kodu döner |
 | `POST /api/ciftciler/{id}/seralar`, `POST /api/kurumlar` | Sera ve kurum ekleme |
 | `POST /api/hesapla?senaryo=don\|sicak` | Hattı hemen çalıştırır; senaryo demo amaçlı yapay olay ekler (işaretli). Varsayılan yalnızca örnek seralar; `DEMO_GERCEK_SERALAR=1` gerçek seraları da katar ve bağlı çiftçilere "DEMO" mesajı gider (yalnızca sunum; ısıtıcı kararı ölçüme bağlı olduğu için cihaz çalışmaz) |
-| `GET /api/ozet`, `GET /api/urunler`, `GET /api/saglik` | Panel özeti (`demo_gercek_seralar` bayrağı dahil), ürün eşikleri, sağlık |
+| `GET /api/ozet`, `GET /api/urunler`, `GET /api/saglik` | Panel özeti (`demo_gercek_seralar` bayrağı dahil; `ilce` yalnızca bütün seralar pilot bölgedeyse dolu, değilse `null`), ürün eşikleri, sağlık. Pilot bölge dışındaki seraların yer adı (`/api/risk-map`, `/api/seralar/{id}/risk`, bot) koordinattan bulunur (`hesaplama.bolge_ilcesi`) |
 | `GET /api/hesaplar/telegram` | Telegram'dan kaydolmuş, web hesabı olmayan çiftçiler (panelde Hesaplar tablosu, yalnızca yönetici); web hesabını bota `/web` yazarak açarlar |
 | `GET /api/zaman-cizelgesi` | Bölge zaman çizelgesi: saat başına yüksek riskli sera sayısı |
-| `GET /api/model` | Etkin modeller ve test metrikleri |
-| `POST /api/telegram/bagla`, `GET /api/telegram/durum` | Bot uçları (`X-Bot-Anahtari` başlığı) |
+| `GET /api/model` | Etkin modeller ve test metrikleri; `skora_giriyor` (model ağırlığı > 0) ve `duzeltme_acik` (tahmin düzeltme canlıda kullanılıyor mu) |
+| `POST /api/telegram/bagla`, `GET /api/telegram/durum` | Bot uçları (`X-Bot-Anahtari` başlığı). `durum` her sera için `anlik` alanı döner: `dis_c` şu anki saatin dış hava tahmini (ölçüm değil; `demo` senaryo kaydıysa işaretli), `ic_c`/`ic_kaynak` yalnızca taze sensör okuması (`cihaz` ya da `simulasyon`) |
+| `GET /` | Karşılama sayfası (`frontend/anasayfa.html`, herkese açık); panel `/panel/` altında |
 
 ## Veri formatları
 
@@ -166,6 +167,6 @@ OLED'de Türkçe karakter sorunu yaşamamak için cihaza giden metin ASCII'ye ç
 | Ajan çerçevesi | Yok; düz Python fonksiyonları | Her adım ayrı test edilir, 24 saatte hata ayıklamak kolay |
 | Zamanlama | APScheduler, saatte bir + açılışta bir kez (`backend/app/zamanlayici.py`) | Ek altyapı gerektirmez |
 | Veritabanı | PostgreSQL/PostGIS (Docker Compose); cihaz günlüğü SQLite'ta kalır | Sera poligonları ve mekânsal sorgular; tek komutla kurulum |
-| Dil modeli | Bulut API + yerel yedek (Ollama) + sabit şablon | İnternet kesilse de demo durmaz |
+| Dil modeli | Yerel Ollama (`LLM_SAGLAYICI=ollama`) + sabit şablon; bulut API bağlanmadı | İnternet kesilse de demo durmaz |
 | Cihaz iletişimi | HTTP, 60 saniyede bir | MQTT'den basit |
 | Final günü | Telefon hotspot'u, önbellekte son tahmin, kayıtlı bir çalıştırma | Her şey çökerse kayıt oynatılır |

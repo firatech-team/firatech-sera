@@ -84,7 +84,7 @@ async function ozetiYukle() {
     const t = (sev) => olaylar.reduce((a, k) => a + (o.seviyeler[k]?.[sev] || 0), 0);
     $("say-yuksek").textContent = t("yüksek"); $("say-orta").textContent = t("orta"); $("say-dusuk").textContent = t("düşük");
   }
-  $("ilce-baslik").textContent = `${o.ilce} · ${o.sera_sayisi} sera · ${o.ciftci_sayisi} çiftçi`;
+  $("ilce-baslik").textContent = `${o.ilce ? o.ilce + " · " : ""}${o.sera_sayisi} sera · ${o.ciftci_sayisi} çiftçi`;
   const bant = $("cevrimdisi-bant");
   if (o.cevrimdisi) {
     bant.innerHTML = `<b>Çevrim dışı mod</b> — tahminler ${o.tahmin_onbellek_zamani ? gunSaat(o.tahmin_onbellek_zamani) : "son kayıt"} önbelleğinden; ` +
@@ -99,7 +99,10 @@ async function ozetiYukle() {
   if (o.sonraki_calisma) cipler.push(`<span class="cip">Sonraki ${saat(o.sonraki_calisma)}</span>`);
   o.veri_kaynaklari.forEach((k) => cipler.push(`<span class="cip ${k === "canli" ? "iyi" : "uyari"}">Tahmin: ${k === "canli" ? "canlı" : "önbellek"}</span>`));
   cipler.push(`<span class="cip ${o.dinamik_esik ? "iyi" : "uyari"}">Dinamik eşik ${o.dinamik_esik ? "açık" : "yok"}</span>`);
-  cipler.push(`<span class="cip ${o.model ? "iyi" : ""}">ML modeli ${o.model ? "açık" : "yok"}</span>`);
+  // yeni panelle aynı: model eğitilmiş olsa da model_agirligi 0 iken skora girmez
+  cipler.push(o.model_etkin ? `<span class="cip iyi">ML modeli skorda</span>`
+    : o.model ? `<span class="cip">ML modeli: eğitildi, skora girmiyor (doğrulama bekliyor)</span>`
+    : `<span class="cip">ML modeli yok</span>`);
   if (o.sensorlu_sera) cipler.push(`<span class="cip ${o.cevrimici_sensor ? "iyi" : "uyari"}">Sensör ${o.cevrimici_sensor}/${o.sensorlu_sera} çevrimiçi</span>`);
   if (o.simulasyon) cipler.push(`<span class="cip demo">Sensör simülasyonu</span>`);
   if (o.temsili_esik) cipler.push(`<span class="cip uyari">Eşik uzman teyidi bekliyor</span>`);
@@ -380,12 +383,12 @@ async function esikleriYukle() {
     const m = model[o];
     if (!m) return `<div>${OLAY_ADI[o]}: <b>model yok</b> — skor ürün eşiği ve dinamik eşikle hesaplanıyor.</div>`;
     const k = m.metrikler;
-    return `<div>${OLAY_ADI[o]}: <b>${kacis(m.algoritma)}</b> · PR-AUC ${k.pr_auc} (rastgeleye göre ${k.kazanc}×) · veri: ${kacis(m.egitim.kaynak)}</div>`;
+    return `<div>${OLAY_ADI[o]}: <b>${kacis(m.algoritma)}</b> · PR-AUC ${k.pr_auc} (rastgeleye göre ${k.kazanc}×) · veri: ${kacis(m.egitim.kaynak)}${model.skora_giriyor ? "" : " · <b>skora girmiyor</b>"}</div>`;
   };
   const dz = model.duzeltme;
-  const duz = dz ? `<div>Tahmin düzeltme: <b>açık</b> · gece sapması ${Object.entries(dz).map(([m, r]) =>
+  const duz = dz && model.duzeltme_acik ? `<div>Tahmin düzeltme: <b>açık</b> · gece sapması ${Object.entries(dz).map(([m, r]) =>
       `${m} ${r.gece_sapma_once > 0 ? "+" : ""}${r.gece_sapma_once}→${r.gece_sapma_sonra > 0 ? "+" : ""}${r.gece_sapma_sonra}°C`).join(", ")}</div>`
-    : `<div>Tahmin düzeltme: <b>yok</b> — ham model tahmini kullanılıyor.</div>`;
+    : `<div>Tahmin düzeltme: <b>kapalı</b>${dz ? " (tablo hazır, doğrulama bekliyor)" : ""} — ham model tahmini kullanılıyor.</div>`;
   $("model-durumu").innerHTML = duz + satir("don") + satir("sicak");
 }
 

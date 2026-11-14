@@ -95,6 +95,17 @@ def test_hat_risk_yazar_ve_bildirim_bir_kez_gider(istemci):
     assert ozet["seviyeler"]["don"]["yüksek"] == 9 and ozet["bildirim_modu"] == "kuru_calisma"
 
 
+def test_ozet_basligi_pilot_disi_serada_kumluca_demez(istemci, monkeypatch):
+    """Örnek seralar Kumluca'da → başlık "Kumluca"; Telegram'dan Erzurum'da sera açılınca ilce null."""
+    from app import yer_adi
+    monkeypatch.setattr(yer_adi, "bul", lambda enlem, boylam: "Erzurum")
+    assert istemci.get("/api/ozet").json()["ilce"] == "Kumluca"
+    istemci.post("/api/register-farmer", json={"ad": "Uzak", "seralar": [
+        {"ad": "E1", "urun": "biber", "enlem": 39.90, "boylam": 41.27}]})
+    o = istemci.get("/api/ozet").json()
+    assert o["ilce"] is None and o["pilot_ilce"] == "Kumluca"
+
+
 def test_poligonla_kayit_ve_mekansal_sorgu(istemci):
     poligon = {"type": "Polygon", "coordinates": [[[30.30, 36.35], [30.3007, 36.35], [30.3007, 36.3502],
                                                     [30.30, 36.3502], [30.30, 36.35]]]}

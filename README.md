@@ -10,7 +10,7 @@
 
 COP31 İklim Teknolojileri Creathonu finalist projesi. Final: 17–18 Kasım 2026, Antalya.
 
-Fıratech, seracılara zirai don riskini olaydan saatler önce, bölge ve ürün bazında haber veren bir erken uyarı sistemi. Uyarı metnini bir dil modeli yazıyor, ama metindeki her saat ve sıcaklık değeri kodla doğrulanmadan çiftçiye gitmiyor. Sera içine koyduğumuz sensörle sistem kendini kalibre ediyor; güven yüksek olduğunda ısıtma ve sulama gibi önlemleri otomatik başlatabiliyor.
+Fıratech, seracılara zirai don riskini olaydan saatler önce, bölge ve ürün bazında haber veren bir erken uyarı sistemi. Uyarı metnini bir dil modeli yazıyor, ama metindeki her saat ve sıcaklık değeri kodla doğrulanmadan çiftçiye gitmiyor. Sera içine koyduğumuz sensörle sistem kendini kalibre ediyor; sera içi ölçüm eşiğe yaklaşınca ısıtmayı, toprak kuruyunca sulamayı açık kurallarla otomatik başlatabiliyor (tahmin tek başına ısıtıcı açmaz).
 
 Sistemin çekirdeği donanımsız çalışır. Sensörler ve otomasyon, çekirdeğin üstüne eklenen katmanlardır.
 
@@ -69,6 +69,7 @@ docker compose up --build
 
 | Adres | Ne |
 | --- | --- |
+| http://localhost:8000/ | Karşılama sayfası (herkese açık): sistemin ne yaptığı, sağ üstte Giriş yap / Kayıt ol |
 | http://localhost:8000/giris | Giriş ve kayıt (Docker'da giriş zorunlu; demo hesapları `CALISTIR.bat` sonunda yazılır) |
 | http://localhost:8000/panel/ | Kurum paneli: harita, dikkat gereken seralar, sera tablosu ve detay, demo senaryoları (yönetici) |
 | http://localhost:8000/docs | API dokümantasyonu |
@@ -77,9 +78,9 @@ Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve ha
 Final demosu için panelde yönetici hesabıyla **Demo senaryosu → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir. Aynı menüdeki "Gerçek tahminle yeniden hesapla" demoyu bitirir.
 Senaryo varsayılan olarak yalnızca örnek seralara uygulanır (`DEMO_GERCEK_SERALAR=0`). `DEMO_GERCEK_SERALAR=1` olursa gerçek seralara da uygulanır ve bağlı çiftçilere "DEMO" etiketli Telegram mesajı gider; panelde "Demo kapsamı: gerçek seralar dahil" çipi görünür. Yalnızca sunum içindir, gerçek çiftçilerin olduğu kurulumda kapatın. Isıtıcı kararı ölçüme bağlı olduğundan sahte risk cihazı çalıştırmaz.
 
-Temel akış: Open-Meteo (ECMWF, GFS, ICON) → tahmin düzeltme ya da sensör kalibrasyonu → ürün eşiği (+ temkin payı) ile risk penceresi, dinamik eşik ve ML olasılığıyla 0–1 risk skoru → PostGIS → her risk penceresi güven etiketiyle Telegram'a, iki kademeli: en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, değilse "takip edin" notu (aynı gece için tekrar yok; takipten önleme geçerse ya da güven artarsa güncelleme; `esikler.yaml → bildirim`) → skor ≥ 0,6 haritada kırmızı.
+Temel akış: Open-Meteo (ECMWF, GFS, ICON) → sensör kalibrasyonu (tahmin düzeltme canlıda kapalı) → ürün eşiği (+ temkin payı) ile risk penceresi, ürün eşiği ve dinamik eşikle 0–1 risk skoru (ML modeli eğitilir ama `skor.model_agirligi: 0` iken skora girmez) → PostGIS → her risk penceresi güven etiketiyle Telegram'a, iki kademeli: en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, değilse "takip edin" notu (aynı gece için tekrar yok; takipten önleme geçerse ya da güven artarsa güncelleme; `esikler.yaml → bildirim`) → skor ≥ 0,6 haritada kırmızı.
 
-Panelden **Sera ekle** ile çiftçi ve sera kaydedilir (konum haritadan seçilir); verilen kodla çiftçi Telegram'a bağlanır, sitede kaydolurken de bu kodu yazarsa seraları hesabına gelir. Çiftçi kendi serasını telefondan da ekleyebilir. Yeni seranın riski kayıt anında hesaplanır.
+Panelden **Sera ekle** ile çiftçi ve sera kaydedilir (konum haritadan seçilir); verilen kodla çiftçi Telegram'a bağlanır, sitede kaydolurken de bu kodu yazarsa seraları hesabına gelir. Çiftçi kendi serasını telefondan da ekleyebilir. Yeni seranın riski kayıt anında hesaplanır. Pilot bölge dışındaki seralarda (`esikler.yaml → konum.yaricap_km` dışı, ör. Telegram'dan Erzurum'da açılan sera) panel, bot ve mesajlardaki yer adı koordinattan bulunur; panel başlığı yalnızca bütün seralar pilot bölgedeyse "Kumluca", değilse "Tüm seralar" yazar.
 
 ### Telegram botu
 
@@ -88,7 +89,7 @@ Panelden **Sera ekle** ile çiftçi ve sera kaydedilir (konum haritadan seçilir
 | `/kayit` | Ad → ürün (düğme) → 📍 konum paylaş; kayıt Telegram'dan tamamlanır |
 | `/seraekle` | Kayıtlı çiftçiye yeni sera |
 | `/start KOD` | Kurumun panelden yaptığı kaydı sohbete bağlar |
-| `/durum` | Seraların güncel don ve aşırı sıcak riski |
+| `/durum` | Seraların güncel don ve aşırı sıcak riski; "Şu an" satırı `GET /api/telegram/durum` yanıtındaki `anlik` alanından gelir: taze sensör okuması (simülasyonsa "simülasyon" yazar) ve şu anki saatin dış hava tahmini ("tahmin", ölçüm değil) |
 
 `.env` içine BotFather token'ını yazıp `docker compose up -d` yeterli; token `DUMMY` iken bot bekler, backend mesajları yalnızca kaydeder.
 
