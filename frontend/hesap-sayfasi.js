@@ -46,7 +46,7 @@
       kayit.querySelectorAll("[data-tur]").forEach((el) => { el.hidden = el.dataset.tur !== tur; });
     };
     kayit.querySelectorAll("input[name=tur]").forEach((r) => r.addEventListener("change", turGuncelle));
-    if (new URLSearchParams(location.search).get("tur") === "kurum") kayit.elements.tur.value = "kurum";
+    if (["kooperatif", "kurum"].includes(new URLSearchParams(location.search).get("tur"))) kayit.elements.tur.value = "kooperatif";
     turGuncelle();
     kayit.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -55,7 +55,7 @@
       if (f.sifre.value.length < 8) { hata.textContent = "Şifre en az 8 karakter olmalı."; return; }
       const govde = { tur, ad: f.ad.value.trim(), sifre: f.sifre.value, kvkk: true };
       if (tur === "ciftci") Object.assign(govde, { telefon: f.telefon.value, kayit_kodu: f.kayit_kodu.value.trim() || null });
-      else Object.assign(govde, { eposta: f.eposta.value.trim(), kurum_adi: f.kurum_adi.value.trim(), kurum_turu: f.kurum_turu.value });
+      else Object.assign(govde, { eposta: f.eposta.value.trim(), kurum_adi: f.kurum_adi.value.trim() });
       const v = await gonder(kayit, "/api/hesap/kayit", govde);
       if (!v) return;
       if (v.onay_bekliyor) {

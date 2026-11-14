@@ -420,7 +420,7 @@ def cihaz_ayir(cihaz_id: str):
 
 @router.get("/cihazlar")
 def cihazlar(istek: Request):
-    """Bağlı cihazlar: hangi seraya bağlı, en son ne zaman okuma gönderdi (yönetici, izleyici)."""
+    """Bağlı cihazlar: hangi seraya bağlı, en son ne zaman okuma gönderdi (yalnızca yönetici)."""
     hesap.tum_okuma_gerekli(hesap.istek_oturumu(istek))
     with db.oturum() as s:
         satirlar = s.execute(select(db.Cihaz.cihaz_id, db.Cihaz.tur, db.Cihaz.son_gorulme, db.Sera.id, db.Sera.ad)
@@ -540,11 +540,11 @@ def _ilk_hesap(sera_idleri: list[int]) -> None:
 @router.post("/register-farmer", status_code=201)
 def ciftci_kaydet(k: CiftciKayit, arka: BackgroundTasks, istek: Request):
     """Çiftçi ve seralarını kaydeder. Dönen kayit_kodu ile çiftçi Telegram'da /start KOD yazar.
-    Kurum hesabı yalnızca kendi kurumuna kaydeder; çiftçi hesabı bu ucu kullanamaz (sera ekleme ucunu kullanır)."""
+    Kooperatif hesabı yalnızca kendi kooperatifine kaydeder; çiftçi hesabı bu ucu kullanamaz (sera ekleme ucunu kullanır)."""
     o = hesap.istek_oturumu(istek)
     if o.rol == "ciftci":
         raise HTTPException(403, "Çiftçi hesabı yeni çiftçi kaydedemez; seranızı \"sera ekle\" ile ekleyin")
-    if o.rol == "kurum":
+    if o.rol == "kooperatif":
         k.kurum_id = o.kurum_id
     with db.oturum() as s:
         if k.kurum_id is not None and not s.get(db.Kurum, k.kurum_id):

@@ -171,7 +171,7 @@ def test_kademesiz_v2_tablosu_gocu(istemci):
 
 
 def test_panel_girisi_acikken_bot_kayit_yapabilir(istemci, monkeypatch):
-    monkeypatch.setenv("PANEL_KULLANICILAR", "yon:s:yonetici")
+    monkeypatch.setenv("GIRIS_ZORUNLU", "1")
     govde = {"ad": "A", "telegram_chat_id": "5", "seralar": [{"ad": "S", "urun": "domates", "enlem": 36.36, "boylam": 30.29}]}
     assert istemci.post("/api/register-farmer", json=govde).status_code == 401                 # anahtarsız: giriş gerekli
     assert istemci.post("/api/register-farmer", json=govde, headers={"X-Bot-Anahtari": "yanlis"}).status_code == 401

@@ -72,7 +72,7 @@ docker compose up --build
 | http://localhost:8000/ | Karşılama sayfası (herkese açık): sistemin ne yaptığı, sağ üstte Giriş yap / Kayıt ol |
 | http://localhost:8000/giris | Giriş ve kayıt (Docker'da giriş zorunlu; demo hesapları `CALISTIR.bat` sonunda yazılır) |
 | http://localhost:8000/panel/ | Kurum paneli: harita, dikkat gereken seralar, sera tablosu ve detay, demo senaryoları (yönetici) |
-| http://localhost:8000/docs | API dokümantasyonu |
+| http://localhost:8000/docs | API dokümantasyonu (giriş açıkken yalnızca yönetici) |
 
 Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve hat hemen bir kez, sonra saat başı çalışır.
 Final demosu için panelde yönetici hesabıyla **Demo senaryosu → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir. Aynı menüdeki "Gerçek tahminle yeniden hesapla" demoyu bitirir.
@@ -144,22 +144,27 @@ Tahmin: son 2 gün + önümüzdeki 7 gün, saatlik, 3 model, saat başı yenilen
 
 Panel açık ve koyu temayı destekler: varsayılan işletim sistemi tercihi, sağ üstteki düğmeyle değiştirilir ve hatırlanır; `?tema=koyu` bağlantısı sunum için.
 
-### Panel girişi ve roller
-
-`.env`'de `PANEL_KULLANICILAR=admin:<şifre>:yonetici,belediye:<şifre>:izleyici` tanımlanınca panel ve API giriş ister (`/giris`). **yonetici** her şeyi yapar; **izleyici** (belediye, kooperatif) yalnızca görür — kayıt, hesaplama ve demo düğmeleri gizlenir, yazma istekleri 403 döner. Oturum imzalı, HttpOnly çerezle 12 saat sürer. Şifre özeti: `docker compose exec backend python -m app.yetki sifre`. Cihaz ve bot uçları oturum istemez, kendi anahtarlarıyla korunur.
-
 ### Web hesapları (kayıt ve giriş)
 
-Docker kurulumunda sitede hesap sistemi varsayılan olarak açıktır (`GIRIS_ZORUNLU=1`, kapatmak için `0`; kod: `backend/app/hesap.py`). Sayfalar: `/giris`, `/kayit`, `/sifre` (Telegram koduyla şifre), `/panel/` (kurum paneli), `/panel/ciftci.html` (çiftçi ekranları, telefona göre), `/panel-eski` (önceki panel, yedek). `CALISTIR.bat` sonunda giriş bilgilerini ekrana yazar. Roller:
+Docker kurulumunda sitede hesap sistemi varsayılan olarak açıktır (`GIRIS_ZORUNLU=1`, kapatmak için `0`; kod: `backend/app/hesap.py`, `backend/app/yetki.py`). Sayfalar: `/giris`, `/kayit`, `/sifre` (Telegram koduyla şifre), `/panel/` (yönetim paneli), `/panel/ciftci.html` (çiftçi ekranları, telefona göre), `/panel-eski` (önceki panel, yedek). `CALISTIR.bat` sonunda giriş bilgilerini ekrana yazar. Üç rol var:
 
-- **Çiftçi:** telefonla kaydolur ve hesabı hemen açılır. Yalnızca kendi seralarını görür; sera ekler, ürününü değiştirir, siler. Hesabını kendisi silebilir; silince kaydı ve bütün verileri gider (KVKK). Kurumun verdiği kayıt koduyla kaydolursa mevcut kaydına bağlanır.
-- **Kurum:** e-postayla kaydolur, yönetici onaylayınca giriş yapar. Yalnızca kendi kurumuna bağlı çiftçileri ve seraları görür, yeni çiftçi ve sera kaydeder.
-- **Yönetici:** her şeyi görür ve yapar; kurum başvurularını onaylar, geçici şifre verir. Demo senaryoları ve cihaz ayarları yalnızca yöneticidedir. Paneldeki Hesaplar tablosunda Telegram'dan kaydolmuş ama web hesabı olmayan çiftçiler de listelenir (`GET /api/hesaplar/telegram`, yalnızca yönetici); bunlar bota `/web` yazarak web hesabı açar.
-- **İzleyici:** `PANEL_KULLANICILAR`'daki izleyici, her şeyi görür, hiçbir şeyi değiştiremez.
+- **Çiftçi:** telefonla kaydolur ve hesabı hemen açılır. Yalnızca kendi seralarını görür; sera ekler, ürününü değiştirir, siler. Hesabını kendisi silebilir; silince kaydı ve bütün verileri gider (KVKK). Kooperatifin verdiği kayıt koduyla kaydolursa mevcut kaydına bağlanır.
+- **Kooperatif:** e-postayla kaydolur, yönetici onaylayınca giriş yapar. Yalnızca kendi kooperatifine bağlı çiftçileri ve seraları görür, yeni çiftçi ve sera kaydeder.
+- **Yönetici:** tek hesaptır (`yonetici@firatech.local`); sitede kayıtla açılamaz, silinemez. Her şeyi görür ve yapar; kooperatif başvurularını onaylar, geçici şifre verir. Demo senaryoları ve cihaz ayarları yalnızca yöneticidedir. Paneldeki Hesaplar tablosunda Telegram'dan kaydolmuş ama web hesabı olmayan çiftçiler de listelenir (`GET /api/hesaplar/telegram`, yalnızca yönetici); bunlar bota `/web` yazarak web hesabı açar.
 
 Telegram'dan kaydolmuş çiftçi bota `/web` yazar. Telegram'a 8 haneli tek kullanımlık bir kod gelir; çiftçi sitede bu kodu, telefonunu ve yeni şifresini girer. "Şifremi unuttum" da aynı yoldan çalışır: sitede telefon yazılınca kod Telegram'a gider. Kod 15 dakika geçerlidir, yanıtlarda hiç görünmez, veritabanında yalnızca özeti tutulur.
 
-İlk açılışta hiç yönetici yoksa `yonetici@firatech.local` hesabı açılır. `ORNEK_VERI=1` ise demo hesapları da açılır: kurum `kurum@ornek.test`, çiftçiler `0500 000 00 01`–`03`. Şifreler `YONETICI_SIFRESI` ve `DEMO_SIFRESI`'nden gelir; boşsa rastgele üretilir ve `docker compose exec backend cat /veri/hesaplar.txt` ile görülür. Şifre değiştirmek için: `docker compose exec backend python -m app.hesap sifre <telefon|e-posta>`. Hatalı giriş, kod ve kayıt kodu denemeleri aynı hesap için 15 dakikada 10 ile sınırlıdır (bir hesabın kilitlenmesi diğerlerini etkilemez); ayrıca tür başına genel bir üst sınır vardır.
+Hesaplar açılışta hazırlanır: yönetici `yonetici@firatech.local`, `ORNEK_VERI=1` ise örnek kooperatif `kooperatif@ornek.test` ve örnek çiftçi `0500 000 00 01` (Örnek Çiftçi A). Şifreler `.env`'deki `YONETICI_SIFRESI`, `KOOPERATIF_SIFRESI`, `CIFTCI_SIFRESI`'nden gelir (son ikisi boşsa `DEMO_SIFRESI`). Doluysa her açılışta hesaba yazılır ve sitede değiştirilemez; şifreyi değiştirmek için `.env`'i düzenleyip servisi yeniden başlatın. Boşsa ilk açılışta rastgele üretilir ve `docker compose exec backend cat /veri/hesaplar.txt` ile görülür. Diğer hesaplar için: `docker compose exec backend python -m app.hesap sifre <telefon|e-posta>`. Önceki sürümden geçerken `kurum` rolü `kooperatif` olur, `kurum@ornek.test` hesabı `kooperatif@ornek.test` adını alır, fazladan yönetici ve örnek çiftçi (0500 000 00 02/03) web hesapları kaldırılır; çiftçi kayıtları ve seralar yerinde kalır. Hatalı giriş, kod ve kayıt kodu denemeleri aynı hesap için 15 dakikada 10 ile sınırlıdır (bir hesabın kilitlenmesi diğerlerini etkilemez); ayrıca tür başına genel bir üst sınır vardır.
+
+### Güvenlik
+
+- Şifreler PBKDF2-SHA256 (200.000 tur, tuzlu) ile saklanır. Çok bilinen ve tahmin edilebilir şifreler kabul edilmez. Giriş yanıt süresi hesabın var olup olmadığını ele vermez.
+- Oturum: HMAC imzalı, HttpOnly, SameSite=Lax çerez, 12 saat. Şifre değişince diğer cihazlardaki oturumlar düşer. HTTPS arkasında `OTURUM_GUVENLI=1` ile çerez yalnızca HTTPS'te gider ve HSTS başlığı eklenir.
+- Her yanıtta güvenlik başlıkları var: Content-Security-Policy (dış kaynaktan betik yok, çerçeveye gömülemez), X-Frame-Options, nosniff, Referrer-Policy; hesap ve sera verisi önbelleğe alınmaz.
+- Başka bir siteden gelen yazma istekleri (CSRF) Origin başlığına bakılarak reddedilir; 256 KB'tan büyük istek gövdeleri kabul edilmez.
+- Giriş zorunluyken cihaz ve bot uçları anahtarsız çalışmaz: `CIHAZ_API_ANAHTARI` ya da `BOT_API_ANAHTARI` boşsa (veya eski varsayılan "degistir-beni" ise) bu uçlar kapalıdır. `CALISTIR.bat` ve `GUNCELLE.bat` boş anahtarları rastgele üretir.
+- API dokümantasyonu (`/docs`) giriş zorunluyken yalnızca yönetici oturumuyla açılır.
+- Container'lar root olarak çalışmaz (`uygulama` kullanıcısı, `no-new-privileges`); bot container'ının dosya sistemi salt okunurdur. Veritabanı kapısı yalnızca bu bilgisayara açıktır.
 
 ### Çevrim dışı çalışma ve demo yedeği
 

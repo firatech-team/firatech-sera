@@ -16,7 +16,7 @@ docker compose up -d 2>&1 | ForEach-Object { "$_" } | Add-Content $Log -Encoding
 for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod "http://localhost:8000/api/saglik" -TimeoutSec 5 | Out-Null; break } catch { Start-Sleep 3 } }
 foreach ($olay in "don", "sicak") {
     Yaz "2/3 1D-CNN eğitimi: $olay"
-    docker compose exec -T backend python -m app.model.egitim --veri veri/kumluca.csv --olay $olay --algoritma cnn --dizin /veri/modeller_aday 2>&1 |
+    docker compose exec -T -u uygulama backend python -m app.model.egitim --veri veri/kumluca.csv --olay $olay --algoritma cnn --dizin /veri/modeller_aday 2>&1 |
         ForEach-Object { "$_" } | Out-File (Join-Path $Sonuc "model_cnn_$olay.txt") -Encoding utf8
 }
 Yaz "3/3 BITTI — sonuçlar: kurulum\sonuc\model_cnn_*.txt"

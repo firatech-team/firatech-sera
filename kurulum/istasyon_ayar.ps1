@@ -23,7 +23,7 @@ foreach ($t in @(@("don", "istasyon_ayar_taramasi.md"), @("sicak", "istasyon_aya
     Yaz ("{0}/4 ayarlar taranıyor: {1} (veri önbellekte yoksa indirilir)" -f $adim, $olay)
     $adim++
     $Rapor = Join-Path $Kok ("backtest\" + $dosya)
-    $cikti = & docker compose exec -T -e PYTHONIOENCODING=utf-8 backend python /tmp/backtest/istasyon_ayar_taramasi.py --olay $olay --rapor - 2>&1
+    $cikti = & docker compose exec -T -u uygulama -e PYTHONIOENCODING=utf-8 backend python /tmp/backtest/istasyon_ayar_taramasi.py --olay $olay --rapor - 2>&1
     $kod = $LASTEXITCODE
     $hatalar = @($cikti | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() })
     $metin = @($cikti | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })

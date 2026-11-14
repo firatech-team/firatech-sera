@@ -1,10 +1,14 @@
 """Web hesapları: kayıt, giriş, oturum, rol bazlı erişim (kapsam) ve Telegram koduyla şifre.
 
 Roller
-    yonetici  her şey (PANEL_KULLANICILAR'daki yönetici ya da veritabanındaki yönetici)
-    izleyici  her şeyi görür, hiçbir şeyi değiştiremez (yalnızca PANEL_KULLANICILAR)
-    kurum     kendi kurumuna bağlı çiftçileri ve seraları görür; çiftçi/sera ekler. Yönetici onayıyla açılır.
-    ciftci    yalnızca kendi seraları; sera ekler, ürün değiştirir, siler; hesabını siler (KVKK)
+    yonetici    tek hesap (yonetici@firatech.local), her şey. Sitede kayıtla açılamaz, silinemez.
+    kooperatif  kendi kooperatifine bağlı çiftçileri ve seraları görür; çiftçi/sera ekler. Yönetici onayıyla açılır.
+    ciftci      yalnızca kendi seraları; sera ekler, ürün değiştirir, siler; hesabını siler (KVKK)
+
+Örnek hesaplar (ORNEK_VERI açıkken): kooperatif@ornek.test ve 0500 000 00 01 (Örnek Çiftçi A).
+Şifreler .env'den: YONETICI_SIFRESI, KOOPERATIF_SIFRESI, CIFTCI_SIFRESI (son ikisi boşsa DEMO_SIFRESI).
+Tanımlıysa her açılışta hesaba yazılır ve sitede değiştirilemez; boşsa ilk açılışta rastgele üretilip
+veri klasöründeki hesaplar.txt'ye yazılır.
 
 Telegram'dan kaydolmuş çiftçinin web hesabı: bota /web yazar (ya da sitede telefonunu girip kod ister),
 Telegram'a tek kullanımlık 8 haneli kod gelir, sitede kod + telefon + yeni şifre ile hesabını açar.
@@ -36,8 +40,16 @@ log = logging.getLogger("firatech.hesap")
 KOD_SURE_DK = 15
 KOD_HANE = 8        # 15 dakikada en çok 100 yanlış deneme (genel sınır) ile tahmin olasılığı milyonda bir
 SIFRE_EN_AZ = 8
-DEMO_KURUM_EPOSTA = "kurum@ornek.test"
-DEMO_TELEFONLAR = ("5000000001", "5000000002", "5000000003")    # Örnek Çiftçi A, B, C
+YONETICI_EPOSTA = "yonetici@firatech.local"
+DEMO_KOOPERATIF_EPOSTA = "kooperatif@ornek.test"
+DEMO_CIFTCI_TELEFON = "5000000001"                                 # Örnek Çiftçi A
+ESKI_DEMO = ("kurum@ornek.test", "5000000002", "5000000003")      # önceki sürümün örnek hesapları
+ROLLER = ("yonetici", "kooperatif", "ciftci")
+# en sık kullanılan şifreler ve projeye özgü tahmin edilebilir sözcükler (küçük harfle karşılaştırılır)
+ZAYIF_SIFRELER = frozenset("""12345678 123456789 1234567890 87654321 11111111 00000000 12341234 qwertyui qwerty123
+password password1 parola123 sifre123 şifre123 abcd1234 asdf1234 1q2w3e4r q1w2e3r4 iloveyou admin123 yonetici
+yonetici123 firatech firatech1 firatech123 sera1234 sera12345 kooperatif ciftci123 cop31cop31 antalya07
+deneme123 test1234 qwertyuiop""".split())
 
 
 # ------------------------------------------------------------------ biçimler
@@ -65,6 +77,8 @@ def _sifre_kontrol(s: str) -> str:
         raise HTTPException(422, f"Şifre en az {SIFRE_EN_AZ} karakter olmalı")
     if len(s) > 128:
         raise HTTPException(422, "Şifre en fazla 128 karakter olabilir")
+    if s.lower() in ZAYIF_SIFRELER or len(set(s)) < 4:
+        raise HTTPException(422, "Bu şifre çok kolay tahmin edilir. Daha az bilinen bir şifre seçin.")
     return s
 
 
@@ -81,8 +95,8 @@ def _rastgele_sifre(n: int = 12) -> str:
 # ------------------------------------------------------------------ oturum ve kapsam
 @dataclass
 class Oturum:
-    rol: str                      # yonetici | izleyici | kurum | ciftci
-    kimlik: str = ""              # gösterim: telefon, e-posta ya da PANEL_KULLANICILAR adı
+    rol: str                      # yonetici | kooperatif | ciftci
+    kimlik: str = ""              # gösterim: telefon ya da e-posta
     ad: str = ""
     kullanici_id: int | None = None
     kurum_id: int | None = None
@@ -91,7 +105,7 @@ class Oturum:
     @property
     def tum(self) -> bool:
         """Bütün seraları görür mü?"""
-        return self.rol in ("yonetici", "izleyici")
+        return self.rol == "yonetici"
 
     def sozluk(self) -> dict:
         return {"r": self.rol, "k": self.kimlik}
@@ -113,8 +127,6 @@ def oturum_coz(cerez: str | None) -> Oturum | None:
     v = yetki.cerez_coz(cerez)
     if not v:
         return None
-    if v.get("u") is None:
-        return Oturum(rol=v["r"], kimlik=v["k"], ad=v["k"])
     simdi = time.monotonic()
     o = _ONBELLEK.get(cerez)
     if o and simdi - o[0] < ONBELLEK_SN:
@@ -124,7 +136,7 @@ def oturum_coz(cerez: str | None) -> Oturum | None:
         try:
             with db.oturum() as s:
                 k = s.get(db.Kullanici, v["u"])
-                if k and k.onayli and _damga(k) == v.get("p"):
+                if k and k.onayli and k.rol in ROLLER and hmac.compare_digest(_damga(k), str(v.get("p"))):
                     sonuc = Oturum(rol=k.rol, kimlik=telefon_goster(k.telefon) or k.eposta or "", ad=k.ad,
                                    kullanici_id=k.id, kurum_id=k.kurum_id, ciftci_id=k.ciftci_id)
         except Exception:
@@ -160,7 +172,7 @@ def ciftci_kapsami(s, o: Oturum) -> set[int] | None:
     """Görebileceği çiftçi kimlikleri; None = hepsi."""
     if o.tum:
         return None
-    if o.rol == "kurum" and o.kurum_id is not None:
+    if o.rol == "kooperatif" and o.kurum_id is not None:
         return set(s.scalars(select(db.Ciftci.id).where(db.Ciftci.kurum_id == o.kurum_id)))
     if o.rol == "ciftci" and o.ciftci_id is not None:
         return {o.ciftci_id}
@@ -205,7 +217,13 @@ def sinir(anahtar: str, adet: int = 10, sure_sn: int = 900) -> None:
 
 
 def hata_say(anahtar: str) -> None:
-    _DENEMELER.setdefault(anahtar, []).append(time.time())
+    simdi = time.time()
+    if len(_DENEMELER) > 20000:         # rastgele kimliklerle belleği şişirmeye karşı: süresi geçenleri at
+        for k in [k for k, v in _DENEMELER.items() if not v or simdi - v[-1] > 900]:
+            _DENEMELER.pop(k, None)
+        if len(_DENEMELER) > 20000:
+            _DENEMELER.clear()
+    _DENEMELER.setdefault(anahtar, []).append(simdi)
 
 
 def _ip(istek: Request) -> str:
@@ -220,7 +238,7 @@ def sinirlar(tur: str, istek: Request, kimlik: str, adet: int = 10, genel: int |
     """Deneme sınırı anahtarları (15 dakikada): IP + kimlik başına `adet`; `genel` verilirse tür başına toplam.
     Docker'da bütün istemciler aynı IP'den görünebilir; yalnızca IP'ye bağlı sınır herkesi birden kilitlerdi.
     Genel sınır herkesi etkilediği için (biri doldurursa kimse giremez/kaydolamaz) yalnızca kimliği
-    değiştirerek aşılabilen KOD TAHMİNİ uçlarında kullanılır: Telegram kodu ve kurum kayıt kodu."""
+    değiştirerek aşılabilen KOD TAHMİNİ uçlarında kullanılır: Telegram kodu ve kooperatif kayıt kodu."""
     a = [f"{tur}:{_ip(istek)}:{_kimlik_anahtari(kimlik)}"]
     sinir(a[0], adet)
     if genel is not None:
@@ -308,7 +326,7 @@ def _yonlendir(rol: str) -> str:
 
 def hesap_bilgisi(k: db.Kullanici) -> dict:
     return {"id": k.id, "ad": k.ad, "rol": k.rol, "telefon": telefon_goster(k.telefon), "eposta": k.eposta,
-            "onayli": k.onayli,
+            "onayli": k.onayli, "sunucu_sifreli": env_yonetimli(k),
             "kurum": k.kurum.ad if k.kurum else (k.ciftci.kurum.ad if k.ciftci and k.ciftci.kurum else None),
             "kurum_id": k.kurum_id,
             "ciftci_id": k.ciftci_id, "olusturma": k.olusturma.isoformat(timespec="minutes") if k.olusturma else None,
@@ -330,38 +348,89 @@ def _hesap_bilgileri_yaz(satirlar: list[str]) -> None:
     log.warning("%s yeni hesap oluşturuldu; giriş bilgileri: %s", len(satirlar), yol)
 
 
+def _env_sifresi(rol: str) -> str | None:
+    """Rolün .env'deki şifresi (boşsa None). Örnek hesaplarda DEMO_SIFRESI yedek."""
+    ad = {"yonetici": "YONETICI_SIFRESI", "kooperatif": "KOOPERATIF_SIFRESI", "ciftci": "CIFTCI_SIFRESI"}[rol]
+    v = (os.getenv(ad) or "").strip()
+    if not v and rol != "yonetici":
+        v = (os.getenv("DEMO_SIFRESI") or "").strip()
+    return v or None
+
+
+def env_yonetimli(k: db.Kullanici) -> bool:
+    """Şifresi .env'den gelen hesap mı (yönetici ya da örnek hesaplar)? Bunların şifresi sitede değiştirilemez."""
+    if k.rol == "yonetici":
+        return _env_sifresi("yonetici") is not None
+    if k.eposta == DEMO_KOOPERATIF_EPOSTA:
+        return _env_sifresi("kooperatif") is not None
+    if k.telefon == DEMO_CIFTCI_TELEFON and k.rol == "ciftci":
+        return _env_sifresi("ciftci") is not None
+    return False
+
+
+def _hesap_ayarla(s, k: db.Kullanici | None, rol: str, kimlik: str, yeni: dict, notlar: list[str]) -> db.Kullanici:
+    """Hesap yoksa açar; .env'de şifre varsa her açılışta onu yazar (değiştirildiyse eşitler)."""
+    env = _env_sifresi(rol)
+    if k is None:
+        sifre = env or _rastgele_sifre()
+        k = db.Kullanici(rol=rol, sifre_ozet=yetki.sifre_ozeti(sifre), **yeni)
+        s.add(k)
+        s.flush()
+        notlar.append(f"{rol:<10}  {kimlik}  {'(.env)' if env else sifre}")
+    elif env and not yetki.sifre_dogru(env, k.sifre_ozet):
+        k.sifre_ozet = yetki.sifre_ozeti(env)
+        log.info("%s hesabının şifresi .env'deki değerle eşitlendi", rol)
+    return k
+
+
+def rolleri_tasi(s) -> None:
+    """Eski sürümden geçiş: kurum → kooperatif, izleyici hesapları kaldırılır, tek yönetici kalır,
+    önceki sürümün fazladan örnek hesapları (kurum@ornek.test, 0500 000 00 02/03) silinir."""
+    from sqlalchemy import delete, update
+    s.execute(update(db.Kullanici).where(db.Kullanici.rol == "kurum").values(rol="kooperatif"))
+    s.execute(delete(db.Kullanici).where(db.Kullanici.rol.not_in(ROLLER)))
+    yoneticiler = list(s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici")
+                                 .order_by((db.Kullanici.eposta == YONETICI_EPOSTA).desc(), db.Kullanici.id)))
+    for fazla in yoneticiler[1:]:
+        log.warning("fazladan yönetici hesabı kaldırıldı (tek yönetici kuralı): id=%s", fazla.id)
+        s.delete(fazla)
+    if yoneticiler and yoneticiler[0].eposta != YONETICI_EPOSTA:
+        yoneticiler[0].eposta, yoneticiler[0].telefon = YONETICI_EPOSTA, None
+    eski_kurum = s.scalars(select(db.Kullanici).where(db.Kullanici.eposta == ESKI_DEMO[0])).first()
+    if eski_kurum:
+        if s.scalars(select(db.Kullanici).where(db.Kullanici.eposta == DEMO_KOOPERATIF_EPOSTA)).first():
+            s.delete(eski_kurum)
+        else:
+            eski_kurum.eposta = DEMO_KOOPERATIF_EPOSTA
+    s.execute(delete(db.Kullanici).where(db.Kullanici.telefon.in_(ESKI_DEMO[1:]), db.Kullanici.rol == "ciftci"))
+    s.flush()
+
+
 def ilk_kurulum() -> None:
-    """Giriş zorunluysa: hiç yönetici yoksa bir yönetici; ORNEK_VERI açıksa demo kurum ve çiftçi hesapları.
-    Şifre YONETICI_SIFRESI / DEMO_SIFRESI ortam değişkeninden; yoksa rastgele üretilip hesaplar.txt'ye yazılır."""
+    """Giriş zorunluysa: rolleri taşır, tek yönetici hesabını ve (ORNEK_VERI açıksa) birer örnek kooperatif ve
+    çiftçi hesabını hazırlar. Şifreler .env'den; yoksa rastgele üretilip hesaplar.txt'ye yazılır."""
     if not yetki.acik_mi():
         return
     from . import ornek_veri
-    notlar = []
+    notlar: list[str] = []
     with db.oturum() as s:
-        env_yonetici = any(r == "yonetici" for _, r in yetki.kullanicilar().values())
-        db_yonetici = s.scalar(select(func.count(db.Kullanici.id)).where(db.Kullanici.rol == "yonetici"))
-        if not env_yonetici and not db_yonetici:
-            sifre = os.getenv("YONETICI_SIFRESI") or _rastgele_sifre()
-            s.add(db.Kullanici(ad="Yönetici", eposta="yonetici@firatech.local", rol="yonetici",
-                               sifre_ozet=yetki.sifre_ozeti(sifre)))
-            notlar.append(f"yönetici  yonetici@firatech.local  "
-                          f"{'(YONETICI_SIFRESI)' if os.getenv('YONETICI_SIFRESI') else sifre}")
+        rolleri_tasi(s)
+        y = s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici")).first()
+        _hesap_ayarla(s, y, "yonetici", YONETICI_EPOSTA, {"ad": "Yönetici", "eposta": YONETICI_EPOSTA}, notlar)
         if os.getenv("ORNEK_VERI", "1") != "0":
             kurum = s.scalars(select(db.Kurum).where(db.Kurum.ad == ornek_veri.KURUM_ADI)).first()
-            if kurum and not s.scalars(select(db.Kullanici).where(db.Kullanici.eposta == DEMO_KURUM_EPOSTA)).first():
-                sifre = os.getenv("DEMO_SIFRESI") or _rastgele_sifre()
-                goster = "(DEMO_SIFRESI)" if os.getenv("DEMO_SIFRESI") else sifre
-                s.add(db.Kullanici(ad="Örnek Kooperatif", eposta=DEMO_KURUM_EPOSTA, rol="kurum", kurum_id=kurum.id,
-                                   sifre_ozet=yetki.sifre_ozeti(sifre)))
-                notlar.append(f"kurum (demo)  {DEMO_KURUM_EPOSTA}  {goster}")
-                for ad, tel in zip(ornek_veri.CIFTCILER, DEMO_TELEFONLAR):
-                    c = s.scalars(select(db.Ciftci).where(db.Ciftci.ad == ad, db.Ciftci.kurum_id == kurum.id)).first()
-                    var = s.scalars(select(db.Kullanici).where(
-                        (db.Kullanici.telefon == tel) | (db.Kullanici.ciftci_id == (c.id if c else -1)))).first()
-                    if c and not var:
-                        s.add(db.Kullanici(ad=ad, telefon=tel, rol="ciftci", ciftci_id=c.id,
-                                           sifre_ozet=yetki.sifre_ozeti(sifre)))
-                        notlar.append(f"çiftçi (demo) {telefon_goster(tel)}  {goster}  ({ad})")
+            if kurum:
+                k = s.scalars(select(db.Kullanici).where(db.Kullanici.eposta == DEMO_KOOPERATIF_EPOSTA)).first()
+                _hesap_ayarla(s, k, "kooperatif", DEMO_KOOPERATIF_EPOSTA,
+                              {"ad": "Örnek Kooperatif", "eposta": DEMO_KOOPERATIF_EPOSTA, "kurum_id": kurum.id}, notlar)
+                ad = ornek_veri.CIFTCILER[0]
+                c = s.scalars(select(db.Ciftci).where(db.Ciftci.ad == ad, db.Ciftci.kurum_id == kurum.id)).first()
+                k = s.scalars(select(db.Kullanici).where(db.Kullanici.telefon == DEMO_CIFTCI_TELEFON)).first()
+                if c and (k is not None or not s.scalars(
+                        select(db.Kullanici).where(db.Kullanici.ciftci_id == c.id)).first()):
+                    _hesap_ayarla(s, k, "ciftci", telefon_goster(DEMO_CIFTCI_TELEFON),
+                                  {"ad": ad, "telefon": DEMO_CIFTCI_TELEFON, "ciftci_id": c.id}, notlar)
+    onbellek_temizle()
     if notlar:
         _hesap_bilgileri_yaz(notlar)
 
@@ -389,27 +458,23 @@ class GirisGirdi(BaseModel):
 
 @router.post("/giris")
 async def giris(g: GirisGirdi, istek: Request, yanit: Response):
-    """kullanici: telefon, e-posta ya da PANEL_KULLANICILAR adı."""
+    """kullanici: telefon ya da e-posta."""
     import asyncio
     from . import gunluk
     anahtarlar = sinirlar("giris", istek, g.kullanici)
-    rol = yetki.dogrula(g.kullanici, g.sifre)
-    if rol:
-        yanit.set_cookie(yetki.CEREZ, yetki.cerez_uret(g.kullanici, rol), max_age=yetki.SURE_SN, httponly=True,
-                         samesite="lax", secure=os.getenv("OTURUM_GUVENLI") == "1")
-        gunluk.yaz("giris", {"kullanici": g.kullanici, "rol": rol})
-        return {"kullanici": g.kullanici, "ad": g.kullanici, "rol": rol, "yonlendir": _yonlendir(rol)}
-    if db.veritabani_adresi():
-        with db.oturum() as s:
-            k = kimlikle_bul(s, g.kullanici)
-            if k and yetki.sifre_dogru(g.sifre, k.sifre_ozet):
-                if not k.onayli:
-                    raise HTTPException(403, "Hesabınız yönetici onayı bekliyor. Onaylanınca giriş yapabilirsiniz.")
-                k.son_giris = datetime.now(timezone.utc)
-                _cerez_yaz(yanit, k)
-                gunluk.yaz("giris", {"kullanici_id": k.id, "rol": k.rol})
-                return {"kullanici": telefon_goster(k.telefon) or k.eposta, "ad": k.ad, "rol": k.rol,
-                        "yonlendir": _yonlendir(k.rol)}
+    _db_gerekli()
+    with db.oturum() as s:
+        k = kimlikle_bul(s, g.kullanici)
+        # kayıt yoksa da şifre özeti hesaplanır: yanıt süresi hesabın varlığını ele vermesin
+        dogru = yetki.sifre_dogru(g.sifre, k.sifre_ozet if k else None)
+        if k and dogru and k.rol in ROLLER:
+            if not k.onayli:
+                raise HTTPException(403, "Hesabınız yönetici onayı bekliyor. Onaylanınca giriş yapabilirsiniz.")
+            k.son_giris = datetime.now(timezone.utc)
+            _cerez_yaz(yanit, k)
+            gunluk.yaz("giris", {"kullanici_id": k.id, "rol": k.rol})
+            return {"kullanici": telefon_goster(k.telefon) or k.eposta, "ad": k.ad, "rol": k.rol,
+                    "yonlendir": _yonlendir(k.rol)}
     hatalari_say(anahtarlar)
     await asyncio.sleep(0.6)                 # kaba kuvvet denemelerini yavaşlat
     raise HTTPException(401, "Telefon/e-posta ya da şifre hatalı")
@@ -436,20 +501,20 @@ def ben(istek: Request):
 
 
 class KayitGirdi(BaseModel):
-    tur: str = Field(pattern="^(ciftci|kurum)$")
+    tur: str = Field(pattern="^(ciftci|kooperatif|kurum)$")    # "kurum": eski istemciler için, kooperatif sayılır
     ad: str = Field(min_length=2, max_length=200)
     sifre: str = Field(max_length=200)
     kvkk: bool = False
     telefon: str | None = Field(None, max_length=30)
     eposta: str | None = Field(None, max_length=200)
-    kayit_kodu: str | None = Field(None, max_length=12)         # kurumun verdiği kod: mevcut çiftçi kaydına bağlanır
-    kurum_adi: str | None = Field(None, max_length=200)
-    kurum_turu: str = Field("kooperatif", pattern="^(kooperatif|belediye|sigorta|diger)$")
+    kayit_kodu: str | None = Field(None, max_length=12)         # kooperatifin verdiği kod: mevcut çiftçi kaydına bağlanır
+    kurum_adi: str | None = Field(None, max_length=200)          # kooperatifin adı
 
 
 @router.post("/hesap/kayit", status_code=201)
 def kayit(g: KayitGirdi, istek: Request, yanit: Response):
-    """Çiftçi: hesap hemen açılır ve oturum başlar. Kurum: yönetici onayından sonra giriş yapılabilir."""
+    """Çiftçi: hesap hemen açılır ve oturum başlar. Kooperatif: yönetici onayından sonra giriş yapılabilir.
+    Yönetici hesabı kayıtla açılamaz."""
     _db_gerekli()
     # sahte hesap yağmuruna karşı: aynı telefon/e-posta için 15 dakikada 5, toplamda 30 kayıt denemesi
     hatalari_say(sinirlar("kayit", istek, g.telefon or g.eposta or "", adet=5))
@@ -485,15 +550,15 @@ def kayit(g: KayitGirdi, istek: Request, yanit: Response):
             raise HTTPException(422, "Geçerli bir e-posta adresi yazın")
         kurum_adi = (g.kurum_adi or "").strip()
         if len(kurum_adi) < 2:
-            raise HTTPException(422, "Kurum adını yazın")
+            raise HTTPException(422, "Kooperatif adını yazın")
         if s.scalars(select(db.Kullanici).where(db.Kullanici.eposta == e)).first():
             raise HTTPException(409, "Bu e-postayla zaten bir hesap var")
-        kurum = db.Kurum(ad=kurum_adi, tur=g.kurum_turu)
+        kurum = db.Kurum(ad=kurum_adi, tur="kooperatif")
         s.add(kurum)
         s.flush()
-        s.add(db.Kullanici(ad=ad, eposta=e, rol="kurum", kurum_id=kurum.id, onayli=False,
+        s.add(db.Kullanici(ad=ad, eposta=e, rol="kooperatif", kurum_id=kurum.id, onayli=False,
                            sifre_ozet=yetki.sifre_ozeti(g.sifre)))
-    return {"rol": "kurum", "onay_bekliyor": True, "yonlendir": "/giris"}
+    return {"rol": "kooperatif", "onay_bekliyor": True, "yonlendir": "/giris"}
 
 
 class KodIste(BaseModel):
@@ -542,6 +607,8 @@ def telegram_sifre(g: TelegramSifre, istek: Request, yanit: Response):
         baska = s.scalars(select(db.Kullanici).where(db.Kullanici.telefon == tel)).first()
         if baska and (not k or baska.id != k.id):
             raise HTTPException(409, "Bu telefon başka bir hesapta kayıtlı")
+        if k and (k.rol != "ciftci" or env_yonetimli(k)):
+            raise HTTPException(409, "Bu hesabın şifresi sunucu ayarlarından yönetiliyor")
         if k:
             k.telefon, k.sifre_ozet = tel, yetki.sifre_ozeti(g.sifre)
         else:
@@ -557,7 +624,7 @@ def telegram_sifre(g: TelegramSifre, istek: Request, yanit: Response):
 
 def _kendi_hesabi(s, o: Oturum) -> db.Kullanici:
     if o.kullanici_id is None:
-        raise HTTPException(400, "Bu hesap ayar dosyasında tanımlı; sitede değiştirilemez")
+        raise HTTPException(401, "giriş gerekli")
     k = s.get(db.Kullanici, o.kullanici_id)
     if not k:
         raise HTTPException(401, "giriş gerekli")
@@ -622,6 +689,8 @@ def sifre_degistir(g: SifreDegistir, istek: Request, yanit: Response):
     _sifre_kontrol(g.yeni)
     with db.oturum() as s:
         k = _kendi_hesabi(s, o)
+        if env_yonetimli(k):
+            raise HTTPException(409, "Bu hesabın şifresi sunucunun .env dosyasından yönetiliyor; oradan değiştirin")
         if not yetki.sifre_dogru(g.eski, k.sifre_ozet):
             hata_say(anahtar)
             raise HTTPException(400, "Mevcut şifre hatalı")
@@ -638,8 +707,8 @@ class HesapSil(BaseModel):
 
 @router.delete("/hesap")
 def hesap_sil(g: HesapSil, istek: Request, yanit: Response):
-    """KVKK: çiftçide kayıt ve bütün verileri; kurumda yalnızca bu web hesabı (son kullanıcıysa ve çiftçisi
-    yoksa kurum kaydı da) silinir. Son yönetici kendini silemez."""
+    """KVKK: çiftçide kayıt ve bütün verileri; kooperatifte yalnızca bu web hesabı (son kullanıcıysa ve çiftçisi
+    yoksa kooperatif kaydı da) silinir. Yönetici ve .env'den yönetilen örnek hesaplar silinemez."""
     from . import gunluk
     _db_gerekli()
     o = istek_oturumu(istek)
@@ -648,10 +717,10 @@ def hesap_sil(g: HesapSil, istek: Request, yanit: Response):
         k = _kendi_hesabi(s, o)
         if not yetki.sifre_dogru(g.sifre, k.sifre_ozet):
             raise HTTPException(400, "Şifre hatalı")
-        if k.rol == "yonetici" and s.scalar(select(func.count(db.Kullanici.id)).where(
-                db.Kullanici.rol == "yonetici")) <= 1 and not any(
-                r == "yonetici" for _, r in yetki.kullanicilar().values()):
-            raise HTTPException(400, "Son yönetici hesabı silinemez")
+        if k.rol == "yonetici":
+            raise HTTPException(400, "Yönetici hesabı silinemez")
+        if env_yonetimli(k):
+            raise HTTPException(400, "Örnek hesap silinemez (sunucu her açılışta yeniden kurar)")
         if k.ciftci:
             sera_idleri = ciftciyi_sil(s, k.ciftci)        # web hesabı zincirleme silinir
         else:
@@ -713,19 +782,22 @@ def hesap_onayla(hid: int, istek: Request):
 
 @router.post("/hesaplar/{hid}/gecici-sifre")
 def gecici_sifre(hid: int, istek: Request):
-    """Şifresini unutan kurum ya da Telegram'ı bağlı olmayan çiftçi için. Şifre yalnızca bu yanıtta görünür."""
+    """Şifresini unutan kooperatif ya da Telegram'ı bağlı olmayan çiftçi için. Şifre yalnızca bu yanıtta görünür."""
     _db_gerekli()
     yonetici_gerekli(istek_oturumu(istek))
-    sifre = _rastgele_sifre(10)
+    sifre = _rastgele_sifre(12)
     with db.oturum() as s:
-        _hesap(s, hid).sifre_ozet = yetki.sifre_ozeti(sifre)
+        k = _hesap(s, hid)
+        if k.rol == "yonetici" or env_yonetimli(k):
+            raise HTTPException(409, "Bu hesabın şifresi sunucunun .env dosyasından yönetiliyor")
+        k.sifre_ozet = yetki.sifre_ozeti(sifre)
     onbellek_temizle()
     return {"sifre": sifre}
 
 
 @router.delete("/hesaplar/{hid}")
 def hesap_kaldir(hid: int, istek: Request):
-    """Web hesabını kaldırır (onay bekleyen kurum başvurusunu reddetmek dahil). Çiftçinin sera ve uyarı
+    """Web hesabını kaldırır (onay bekleyen kooperatif başvurusunu reddetmek dahil). Çiftçinin sera ve uyarı
     kayıtlarına dokunmaz; onlar için çiftçi kendi hesabından ya da bottan /sil kullanır."""
     _db_gerekli()
     o = istek_oturumu(istek)
@@ -734,7 +806,9 @@ def hesap_kaldir(hid: int, istek: Request):
         raise HTTPException(400, "Kendi hesabınızı buradan silemezsiniz")
     with db.oturum() as s:
         k = _hesap(s, hid)
-        kurum = k.kurum if k.rol == "kurum" else None
+        if k.rol == "yonetici":
+            raise HTTPException(400, "Yönetici hesabı silinemez")
+        kurum = k.kurum if k.rol == "kooperatif" else None
         s.delete(k)
         s.flush()
         if kurum and not kurum.ciftciler and not s.scalars(
@@ -754,6 +828,9 @@ if __name__ == "__main__":
                 sys.exit("Hesap bulunamadı")
             k.sifre_ozet = yetki.sifre_ozeti(yeni)
             k.onayli = True
+            env = env_yonetimli(k)
         print("Şifre değişti:", sys.argv[2])
+        if env:
+            print("Not: bu hesabın şifresi .env'de tanımlı; sunucu yeniden başlayınca .env'deki değere döner.")
     else:
         print("kullanım: python -m app.hesap sifre KIMLIK [YENI_SIFRE]")

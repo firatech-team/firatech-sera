@@ -136,13 +136,12 @@ def test_cevrimdisi_yil_donumunde_gecen_yilin_iklim_esikleri_kullanilir(monkeypa
     assert iklim.dinamik_esikler(36.37, 30.29) == {1: {"soguk_c": 0.1, "sicak_c": 20.0}}
 
 
-def test_rol_cerezden_degil_kullanici_listesinden_okunur(monkeypatch):
-    from app import yetki
-    monkeypatch.setenv("PANEL_KULLANICILAR", "ali:s1:yonetici")
-    c = yetki.cerez_uret("ali", "yonetici")
-    monkeypatch.setenv("PANEL_KULLANICILAR", "ali:s1:izleyici")       # rol düşürüldü
-    assert yetki.cerez_coz(c)["r"] == "izleyici"
-    assert yetki.karar("/api/hesapla", "POST", yetki.cerez_coz(c))[0] == 403
+def test_cerez_rol_tasisa_da_yetki_veritabanindan(monkeypatch):
+    """Çerezdeki rol bilgisi gösterim içindir: oturum hesap.oturum_coz ile veritabanından kurulur.
+    Hesap kimliği taşımayan (eski PANEL_KULLANICILAR biçimi) çerez geçersizdir."""
+    from app import hesap, yetki
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert hesap.oturum_coz(yetki.cerez_uret("ali", "yonetici", 1, "d")) is None    # DB yok: oturum yok
 
 
 # ------------------------------------------------------------------ model eğitimi: sızıntı
