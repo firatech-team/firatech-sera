@@ -307,36 +307,49 @@ def _calistir(senaryo: str | None = None, bildir: bool = True, sera_idleri: list
                 except Exception as e:
                     kal = None
                     ozet["hatalar"].append(f"sera {sera['id']} kalibrasyonu: {e}")
-                sera_modeller = sera_ici_tahmin(tahmin["saatler"], ham, modeller, kal)
+                # Bir seranın skor/kayıt adımı beklenmedik bir veriyle hata verirse yalnızca o sera atlanır;
+                # diğer seraların hesabı ve bildirimi sürer. begin_nested: o seranın yarım kalan kayıtları geri
+                # alınır (sayaçlar ve uyarı listesi ancak sera tümüyle başarılıysa güncellenir).
+                try:
+                    with s.begin_nested():
+                        sera_modeller = sera_ici_tahmin(tahmin["saatler"], ham, modeller, kal)
+                        yerel_kayit = yerel_yuksek = 0
+                        sera_adaylar = []
+                        for olay in skor.OLAYLAR:
+                            e, temsili = esik(sera["urun"], olay)
+                            sonuc = skor.olay_degerlendir(tahmin["saatler"], sera_modeller, e, olay, a, dinamik,
+                                                          simdi, olasiliklar[olay])
+                            for h, d in zip(sonuc["saatlik"], dis_ort):
+                                h["dis_c"] = d
+                            pencereler, saatlik = _jsonla(sonuc)
+                            s.add(db.RiskKaydi(
+                                sera_id=sera["id"], olay=olay, en_yuksek_skor=sonuc["en_yuksek_skor"],
+                                seviye=sonuc["seviye"], esik_c=e, temsili_esik=temsili,
+                                dinamik_esik_var=dinamik is not None, model_var=sonuc["model_var"],
+                                veri_kaynagi=tahmin["kaynak"], kalibrasyon=kal,
+                                senaryo=senaryo, pencereler=pencereler, saatlik=saatlik,
+                            ))
+                            yerel_kayit += 1
+                            if sonuc["seviye"] == "yüksek":
+                                yerel_yuksek += 1
+                            en_dusuk = SEVIYE_SIRASI.get(b_ayar["en_dusuk_seviye"], 0)
+                            # Model sayısı mesajı engellemez: iki modelin uyuşmadığı pencere "takip" notu gider (#4)
+                            adaylar = [p for p in pencereler if SEVIYE_SIRASI.get(p["seviye"], 0) >= en_dusuk]
+                            if senaryo:
+                                # demo: yalnızca senaryonun eklediği olay (en güçlü pencere) gider; gerçek
+                                # tahmindeki başka pencereler "DEMO" etiketiyle gönderilmesin
+                                adaylar = [max(adaylar, key=lambda p: p["skor"])] if adaylar and olay == senaryo else []
+                            for p in adaylar:
+                                sera_adaylar.append((sera, olay, p, temsili))
+                except Exception as hata:
+                    ozet["hatalar"].append(f"sera {sera['id']} risk hesabı atlandı: {hata}")
+                    continue
                 if kal:
                     ozet["kalibre_sera"] = ozet.get("kalibre_sera", 0) + 1
                 sera["kalibre"] = kal is not None
-                for olay in skor.OLAYLAR:
-                    e, temsili = esik(sera["urun"], olay)
-                    sonuc = skor.olay_degerlendir(tahmin["saatler"], sera_modeller, e, olay, a, dinamik, simdi,
-                                                  olasiliklar[olay])
-                    for h, d in zip(sonuc["saatlik"], dis_ort):
-                        h["dis_c"] = d
-                    pencereler, saatlik = _jsonla(sonuc)
-                    s.add(db.RiskKaydi(
-                        sera_id=sera["id"], olay=olay, en_yuksek_skor=sonuc["en_yuksek_skor"],
-                        seviye=sonuc["seviye"], esik_c=e, temsili_esik=temsili,
-                        dinamik_esik_var=dinamik is not None, model_var=sonuc["model_var"],
-                        veri_kaynagi=tahmin["kaynak"], kalibrasyon=kal,
-                        senaryo=senaryo, pencereler=pencereler, saatlik=saatlik,
-                    ))
-                    ozet["kayit_sayisi"] += 1
-                    if sonuc["seviye"] == "yüksek":
-                        ozet["yuksek"] += 1
-                    en_dusuk = SEVIYE_SIRASI.get(b_ayar["en_dusuk_seviye"], 0)
-                    # Model sayısı mesajı engellemez: iki modelin uyuşmadığı pencere "takip edin" notu olarak gider (#4)
-                    adaylar = [p for p in pencereler if SEVIYE_SIRASI.get(p["seviye"], 0) >= en_dusuk]
-                    if senaryo:
-                        # demo: yalnızca senaryonun eklediği olay (en güçlü pencere) gider; gerçek tahmindeki
-                        # başka pencereler "DEMO — gerçek tahmin değildir" etiketiyle gönderilmesin
-                        adaylar = [max(adaylar, key=lambda p: p["skor"])] if adaylar and olay == senaryo else []
-                    for p in adaylar:
-                        uyarilacak.append((sera, olay, p, temsili))
+                ozet["kayit_sayisi"] += yerel_kayit
+                ozet["yuksek"] += yerel_yuksek
+                uyarilacak.extend(sera_adaylar)
         s.flush()
 
         if bildir:
