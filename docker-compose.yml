@@ -39,6 +39,7 @@ services:
       CEVRIMDISI: ${CEVRIMDISI:-0}
       OTURUM_ANAHTARI: ${OTURUM_ANAHTARI:-}
       GIRIS_ZORUNLU: ${GIRIS_ZORUNLU:-1}          # sitede kayıt/giriş; 0: giriş kapalı (bkz. .env.example)
+      YONETICILER: ${YONETICILER:-}
       YONETICI_SIFRESI: ${YONETICI_SIFRESI:-}
       KOOPERATIF_SIFRESI: ${KOOPERATIF_SIFRESI:-}
       CIFTCI_SIFRESI: ${CIFTCI_SIFRESI:-}

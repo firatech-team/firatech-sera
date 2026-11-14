@@ -349,7 +349,7 @@ def _hesap_bilgileri_yaz(satirlar: list[str]) -> None:
 
 
 def _env_sifresi(rol: str) -> str | None:
-    """Rolün .env'deki şifresi (boşsa None). Örnek hesaplarda DEMO_SIFRESI yedek."""
+    """Rolün .env'deki ortak şifresi (boşsa None). Örnek hesaplarda DEMO_SIFRESI yedek."""
     ad = {"yonetici": "YONETICI_SIFRESI", "kooperatif": "KOOPERATIF_SIFRESI", "ciftci": "CIFTCI_SIFRESI"}[rol]
     v = (os.getenv(ad) or "").strip()
     if not v and rol != "yonetici":
@@ -357,9 +357,35 @@ def _env_sifresi(rol: str) -> str | None:
     return v or None
 
 
+def yoneticiler_tanimli() -> list[dict]:
+    """.env YONETICILER: ekipteki yöneticiler. Virgülle ayrık girdiler, her girdi 'eposta|Ad Soyad|sifre'
+    (ad ve şifre isteğe bağlı; şifre yoksa YONETICI_SIFRESI, o da yoksa rastgele). Boşsa [] döner ve eski
+    tek-yönetici davranışı (yonetici@firatech.local) geçerli olur.
+
+    Örn: YONETICILER=ali@firatech.local|Ali Veli|Abc-123,ayse@firatech.local|Ayşe Yılmaz|Def-456
+    """
+    sonuc, gorulen = [], set()
+    for parca in (os.getenv("YONETICILER") or "").split(","):
+        alanlar = [x.strip() for x in parca.split("|")]
+        eposta = alanlar[0].strip().lower()
+        if not eposta or eposta in gorulen:
+            continue
+        gorulen.add(eposta)
+        sifre = alanlar[2].strip() if len(alanlar) > 2 and alanlar[2].strip() else (
+            os.getenv("YONETICI_SIFRESI") or "").strip() or None
+        sonuc.append({"eposta": eposta,
+                      "ad": (alanlar[1].strip() if len(alanlar) > 1 and alanlar[1].strip() else eposta),
+                      "sifre": sifre})
+    return sonuc
+
+
 def env_yonetimli(k: db.Kullanici) -> bool:
     """Şifresi .env'den gelen hesap mı (yönetici ya da örnek hesaplar)? Bunların şifresi sitede değiştirilemez."""
     if k.rol == "yonetici":
+        tanimli = {y["eposta"]: y for y in yoneticiler_tanimli()}
+        if tanimli:
+            y = tanimli.get((k.eposta or "").lower())
+            return bool(y and y["sifre"])
         return _env_sifresi("yonetici") is not None
     if k.eposta == DEMO_KOOPERATIF_EPOSTA:
         return _env_sifresi("kooperatif") is not None
@@ -383,19 +409,51 @@ def _hesap_ayarla(s, k: db.Kullanici | None, rol: str, kimlik: str, yeni: dict, 
     return k
 
 
+def _yonetici_ayarla(s, y: dict, notlar: list[str]) -> None:
+    """Tanımlı bir yöneticiyi açar ya da .env'deki ad/şifreyle eşitler. E-posta başka rolde kayıtlıysa dokunmaz."""
+    k = s.scalars(select(db.Kullanici).where(func.lower(db.Kullanici.eposta) == y["eposta"])).first()
+    sifre = y["sifre"] or _rastgele_sifre()
+    if k is None:
+        k = db.Kullanici(rol="yonetici", ad=y["ad"], eposta=y["eposta"], onayli=True,
+                         sifre_ozet=yetki.sifre_ozeti(sifre))
+        s.add(k)
+        s.flush()
+        notlar.append(f"{'yonetici':<10}  {y['eposta']}  {'(.env)' if y['sifre'] else sifre}")
+        return
+    if k.rol != "yonetici":
+        log.warning("yönetici e-postası başka bir hesapta kayıtlı, atlandı: %s", y["eposta"])
+        return
+    k.onayli = True
+    if y["ad"] and k.ad != y["ad"]:
+        k.ad = y["ad"]
+    if y["sifre"] and not yetki.sifre_dogru(y["sifre"], k.sifre_ozet):
+        k.sifre_ozet = yetki.sifre_ozeti(y["sifre"])
+        log.info("yönetici %s şifresi .env'deki değerle eşitlendi", y["eposta"])
+
+
 def rolleri_tasi(s) -> None:
-    """Eski sürümden geçiş: kurum → kooperatif, izleyici hesapları kaldırılır, tek yönetici kalır,
-    önceki sürümün fazladan örnek hesapları (kurum@ornek.test, 0500 000 00 02/03) silinir."""
+    """Eski sürümden geçiş: kurum → kooperatif, izleyici hesapları kaldırılır, yönetici kümesi .env'e göre
+    sadeleştirilir (YONETICILER tanımlıysa yalnızca listedekiler kalır; değilse tek yönetici), önceki sürümün
+    fazladan örnek hesapları (kurum@ornek.test, 0500 000 00 02/03) silinir."""
     from sqlalchemy import delete, update
     s.execute(update(db.Kullanici).where(db.Kullanici.rol == "kurum").values(rol="kooperatif"))
     s.execute(delete(db.Kullanici).where(db.Kullanici.rol.not_in(ROLLER)))
-    yoneticiler = list(s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici")
-                                 .order_by((db.Kullanici.eposta == YONETICI_EPOSTA).desc(), db.Kullanici.id)))
-    for fazla in yoneticiler[1:]:
-        log.warning("fazladan yönetici hesabı kaldırıldı (tek yönetici kuralı): id=%s", fazla.id)
-        s.delete(fazla)
-    if yoneticiler and yoneticiler[0].eposta != YONETICI_EPOSTA:
-        yoneticiler[0].eposta, yoneticiler[0].telefon = YONETICI_EPOSTA, None
+    tanimli = yoneticiler_tanimli()
+    if tanimli:
+        epostalar = {y["eposta"] for y in tanimli}
+        for k in s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici")):
+            if (k.eposta or "").lower() not in epostalar:
+                log.warning("tanımlı olmayan yönetici hesabı kaldırıldı: id=%s eposta=%s", k.id, k.eposta)
+                s.delete(k)
+    else:
+        yoneticiler = list(s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici")
+                                     .order_by((db.Kullanici.eposta == YONETICI_EPOSTA).desc(), db.Kullanici.id)))
+        for fazla in yoneticiler[1:]:
+            log.warning("fazladan yönetici hesabı kaldırıldı (tek yönetici kuralı): id=%s", fazla.id)
+            s.delete(fazla)
+        if yoneticiler and yoneticiler[0].eposta != YONETICI_EPOSTA:
+            yoneticiler[0].eposta, yoneticiler[0].telefon = YONETICI_EPOSTA, None
+    s.flush()
     eski_kurum = s.scalars(select(db.Kullanici).where(db.Kullanici.eposta == ESKI_DEMO[0])).first()
     if eski_kurum:
         if s.scalars(select(db.Kullanici).where(db.Kullanici.eposta == DEMO_KOOPERATIF_EPOSTA)).first():
@@ -407,16 +465,22 @@ def rolleri_tasi(s) -> None:
 
 
 def ilk_kurulum() -> None:
-    """Giriş zorunluysa: rolleri taşır, tek yönetici hesabını ve (ORNEK_VERI açıksa) birer örnek kooperatif ve
-    çiftçi hesabını hazırlar. Şifreler .env'den; yoksa rastgele üretilip hesaplar.txt'ye yazılır."""
+    """Giriş zorunluysa: rolleri taşır, yönetici hesaplarını (.env YONETICILER; tanımlı değilse tek yönetici)
+    ve (ORNEK_VERI açıksa) birer örnek kooperatif ve çiftçi hesabını hazırlar. Şifreler .env'den; yoksa
+    rastgele üretilip hesaplar.txt'ye yazılır."""
     if not yetki.acik_mi():
         return
     from . import ornek_veri
     notlar: list[str] = []
     with db.oturum() as s:
         rolleri_tasi(s)
-        y = s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici")).first()
-        _hesap_ayarla(s, y, "yonetici", YONETICI_EPOSTA, {"ad": "Yönetici", "eposta": YONETICI_EPOSTA}, notlar)
+        tanimli = yoneticiler_tanimli()
+        if tanimli:
+            for y in tanimli:
+                _yonetici_ayarla(s, y, notlar)
+        else:
+            y = s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici")).first()
+            _hesap_ayarla(s, y, "yonetici", YONETICI_EPOSTA, {"ad": "Yönetici", "eposta": YONETICI_EPOSTA}, notlar)
         if os.getenv("ORNEK_VERI", "1") != "0":
             kurum = s.scalars(select(db.Kurum).where(db.Kurum.ad == ornek_veri.KURUM_ADI)).first()
             if kurum:
