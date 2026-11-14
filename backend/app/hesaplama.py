@@ -196,7 +196,8 @@ def duzeltme_acik() -> bool:
 def demo_gercek_seralar() -> bool:
     """Demo senaryosu gerçek (örnek olmayan) seralara da uygulansın mı? DEMO_GERCEK_SERALAR=1 (varsayılan 0).
     Sunum için: ekibin telefonu bir örnek çiftçiye değil kendi serasına bağlıysa demo mesajı ancak böyle gider.
-    Isıtıcı kararı ölçüme bağlı olduğu için sahte risk kaydı cihazı çalıştırmaz; yalnızca panel ve mesaj etkilenir.
+    Isıtıcı kararı ölçüme bağlı olduğu için sahte risk kaydı ısıtıcıyı açmaz. Cihaz yine de son risk kaydını okur:
+    demo don penceresi boyunca bağlı serada pompa sulama yapmaz ve OLED'de don uyarısı görünür.
     Gerçek çiftçilerin olduğu bir kurulumda açık bırakmayın."""
     return os.getenv("DEMO_GERCEK_SERALAR", "0").strip().lower() in ("1", "true", "evet")
 
