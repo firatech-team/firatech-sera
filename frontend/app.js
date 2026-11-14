@@ -42,9 +42,10 @@ const durum = { olay: "hepsi", katmanlar: {}, secili: null, grafik: null, cizelg
 
 const harita = L.map("harita", { zoomControl: false }).setView([36.356, 30.288], 14);
 L.control.zoom({ position: "topleft" }).addTo(harita);
-// Altlık: OpenStreetMap (sokak) + Esri World Imagery (uydu; seralar görünür). İkisi de anahtarsız, atıf zorunlu.
-const sokak = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, className: "sokak-katmani", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları',
+// Altlık: Esri World Street Map (sokak) + Esri World Imagery (uydu; seralar görünür). İkisi de anahtarsız,
+// atıf zorunlu. (OpenStreetMap karoları doğrudan kullanımda engellendiği için Esri sağlayıcısı kullanılıyor.)
+const sokak = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19, className: "sokak-katmani", attribution: "Harita &copy; Esri, HERE, Garmin, OpenStreetMap katkıcıları",
 });
 const uydu = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
   maxZoom: 19, attribution: "Görüntü &copy; Esri, Maxar, Earthstar Geographics",
