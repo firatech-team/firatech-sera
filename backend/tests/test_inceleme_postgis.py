@@ -284,3 +284,26 @@ def test_cihaz_ucu_olcume_gore_isitir_pencere_ekranda_gorunur(istemci, monkeypat
     istemci.post("/okumalar", json={"cihaz_id": "sera-t", "ic_sicaklik_c": 0.5})
     d = istemci.get("/cihaz/durum?cihaz_id=sera-t").json()
     assert d["isitici"] == "acik" and d["isitici_ac_c"] == 1.0 and d["isitici_kapat_c"] == 3.0
+
+
+def test_bir_seranin_hatasi_digerlerini_durdurmaz(istemci, monkeypatch):
+    """Bir seranın skor adımı beklenmedik bir hata verirse yalnızca o sera atlanır; kalanların risk kaydı
+    yazılır ve hat çökmez (begin_nested ile yarım kayıt geri alınır)."""
+    from app import hesaplama, skor, veri
+    monkeypatch.setattr(veri, "tahmin_cek", lambda *a, **k: _tahmin(hesaplama.simdi_yerel(), soguyan=()))
+    gercek = skor.olay_degerlendir
+    durum = {"ilk": True}
+
+    def patlak(*a, **k):
+        if durum["ilk"]:
+            durum["ilk"] = False
+            raise RuntimeError("test: bozuk veri")
+        return gercek(*a, **k)
+
+    monkeypatch.setattr(skor, "olay_degerlendir", patlak)
+    o = hesaplama.calistir(bildir=False)
+    atlanan = [h for h in o["hatalar"] if "atlandı" in h]
+    assert len(atlanan) == 1                      # yalnızca bir sera atlandı
+    assert o["sera_sayisi"] >= 2
+    # atlanan seranın iki kaydı da yazılmadı; kalan her sera için don+sıcak iki kayıt
+    assert o["kayit_sayisi"] == (o["sera_sayisi"] - 1) * 2

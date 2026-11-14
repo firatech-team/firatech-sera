@@ -40,6 +40,15 @@ def test_risk_yoksa_pencere_yok():
     assert risk.risk_pencereleri(SAATLER, sicak, 2.0) == []
 
 
+def test_pencere_ortasinda_tum_modeller_eksikken_coKmez():
+    """Open-Meteo veri boşluğu: riskli saatler arasında tek saat her modelde None olabilir. Boşluk toleransı
+    o saati pencereye katar; ortalama hesabında atlanmalı, yoksa 0'a bölme olur."""
+    saatler = [datetime(2026, 1, 14, 2) + timedelta(hours=i) for i in range(3)]
+    modeller = {"ecmwf": [-1.0, None, -1.0], "gfs": [-1.0, None, -1.0], "icon": [-1.0, None, -1.0]}
+    pencereler = risk.risk_pencereleri(saatler, modeller, 2.0)
+    assert len(pencereler) == 1 and pencereler[0].en_dusuk == -1.0
+
+
 def test_sablon_mesaj_her_zaman_dogrulamayi_gecer():
     r = risk_sozlugu()
     gecerli, sorunlar = dogrulama.dogrula(uyari.sablon_mesaj(r), r)

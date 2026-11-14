@@ -72,16 +72,21 @@ def risk_pencereleri(saatler, modeller: dict, esik: float, yon: str = "don", tem
     for bas, bit in birlestir(herhangi, saatler, en_kisa_sure):
         aralik = [s for s in saatler if bas <= s < bit]
         sayi = sum(1 for r in model_riskleri.values() if r & set(aralik))
-        # uç değer (don: en düşük, sıcak: en yüksek): modellerin saatlik ortalamasından
+        # uç değer (don: en düşük, sıcak: en yüksek): modellerin saatlik ortalamasından.
+        # Boşluk toleransıyla pencereye katılan bir saatte her üç model de eksik olabilir (Open-Meteo veri
+        # boşluğu); o saat ortalamaya girmez, yoksa 0'a bölme olur ve bütün risk hesabı çökerdi.
         ort = []
         for s in aralik:
             i = saatler.index(s)
             degerler = [t[i] for t in modeller.values() if t[i] is not None]
-            ort.append(sum(degerler) / len(degerler))
+            if degerler:
+                ort.append((s, sum(degerler) / len(degerler)))
+        if not ort:
+            continue
         sec = max if yon == "sicak" else min
-        k = sec(range(len(ort)), key=ort.__getitem__)
+        uc_saat, uc_deger = sec(ort, key=lambda x: x[1])
         guven = "yüksek" if sayi == len(modeller) else ("orta" if sayi >= 2 else "düşük")
-        pencereler.append(Pencere(bas, bit, round(ort[k], 1), aralik[k], sayi, guven, yon))
+        pencereler.append(Pencere(bas, bit, round(uc_deger, 1), uc_saat, sayi, guven, yon))
     return pencereler
 
 
