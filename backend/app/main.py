@@ -249,7 +249,7 @@ def cihaz_durumu(cihaz_id: str | None = None, x_cihaz_anahtari: str | None = Hea
 
 @app.get("/mod")
 def mod_oku(istek: Request):
-    """Genel otomatik mod / elle kapatma durumu ve cihazların anlık ısıtıcı kararı (panel için; yönetici, izleyici)."""
+    """Genel otomatik mod / elle kapatma durumu ve cihazların anlık ısıtıcı kararı (panel için; yalnızca yönetici)."""
     from . import hesap
     hesap.tum_okuma_gerekli(hesap.istek_oturumu(istek))
     return {"otomatik_mod": DURUM.otomatik_mod, "elle_kapatma": DURUM.elle_kapatma,
@@ -288,13 +288,54 @@ def mod_degistir(m: Mod):
 
 @app.get("/gunluk")
 def gunluk_oku(istek: Request, adet: int = 20):
-    """Çalıştırma günlüğü (uyarı metinleri içerir): yalnızca yönetici ve izleyici."""
+    """Çalıştırma günlüğü (uyarı metinleri içerir): yalnızca yönetici."""
     from . import hesap
     hesap.tum_okuma_gerekli(hesap.istek_oturumu(istek))
     return gunluk.son(adet)
 
 
 # --------------------------------------------------------------- giriş ve roller
+GOVDE_SINIRI = 256 * 1024           # en büyük istek gövdesi (bayt); en büyüğü çok seralı kayıt, birkaç KB
+GUVENSIZ_YONTEMLER = ("POST", "PUT", "PATCH", "DELETE")
+CSP = ("default-src 'self'; "
+       # sayfalardaki küçük tema/başlatma betikleri satır içi; dış kaynaktan betik yüklenmez
+       "script-src 'self' 'unsafe-inline'; "
+       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src 'self' https://fonts.gstatic.com data:; "
+       "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org "
+       "https://server.arcgisonline.com; "
+       "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+BELGE_YOLLARI = ("/docs", "/redoc", "/openapi.json")
+
+
+def _guvenlik_basliklari(yanit: Response, onbelleksiz: bool = False) -> Response:
+    h = yanit.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Referrer-Policy", "same-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=()")
+    h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    h.setdefault("Content-Security-Policy", CSP)
+    if os.getenv("OTURUM_GUVENLI") == "1":       # HTTPS arkasında
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    if onbelleksiz:                               # hesap ve sera bilgisi tarayıcı/ara sunucu önbelleğinde kalmasın
+        h.setdefault("Cache-Control", "no-store")
+    return yanit
+
+
+def _baska_kaynak_mi(istek: Request) -> bool:
+    """Tarayıcıdan gelen yazma isteği başka bir siteden mi (CSRF)? Origin (yoksa Referer) bu sunucuyla
+    aynı değilse evet. Cihaz ve bot bu başlıkları göndermez; onlar kendi anahtarlarıyla korunur."""
+    from urllib.parse import urlsplit
+    kaynak = istek.headers.get("origin") or istek.headers.get("referer")
+    if not kaynak:
+        return False
+    if kaynak == "null":
+        return True
+    k = urlsplit(kaynak)
+    return (k.netloc or "").lower() != (istek.headers.get("host") or "").lower()
+
+
 @app.middleware("http")
 async def yetki_kontrolu(istek: Request, sonraki):
     from . import hesap
@@ -308,8 +349,29 @@ async def yetki_kontrolu(istek: Request, sonraki):
         if kod == 401 and sayfa:
             return RedirectResponse(f"/giris?sonra={istek.url.path}")
         return JSONResponse({"detail": neden}, status_code=kod)
+    if yetki.acik_mi() and istek.url.path.startswith(BELGE_YOLLARI) and (oturum is None or oturum.rol != "yonetici"):
+        # API belgeleri bütün uçları ve alanları listeler: giriş zorunluyken yalnızca yönetici görür
+        return JSONResponse({"detail": "bulunamadı"}, status_code=404)
     istek.state.oturum = oturum
     return await sonraki(istek)
+
+
+@app.middleware("http")
+async def guvenlik(istek: Request, sonraki):
+    """En dıştaki katman (en son eklenen önce çalışır). Her yanıta güvenlik başlıkları; büyük gövde ve başka siteden gelen yazma istekleri reddedilir."""
+    if istek.method in GUVENSIZ_YONTEMLER:
+        try:
+            boy = int(istek.headers.get("content-length") or 0)
+        except ValueError:
+            boy = GOVDE_SINIRI + 1
+        if boy > GOVDE_SINIRI:
+            return _guvenlik_basliklari(JSONResponse({"detail": "istek çok büyük"}, status_code=413), True)
+        if istek.cookies.get(yetki.CEREZ) and _baska_kaynak_mi(istek):
+            return _guvenlik_basliklari(JSONResponse({"detail": "başka siteden gelen istek reddedildi"},
+                                                     status_code=403), True)
+    yol = istek.url.path
+    api = yol.startswith("/api/") or yol in ("/giris", "/kayit", "/sifre", "/gunluk", "/mod", "/cihaz/durum")
+    return _guvenlik_basliklari(await sonraki(istek), api)
 
 
 @app.get("/giris", include_in_schema=False)

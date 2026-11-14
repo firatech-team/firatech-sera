@@ -1,4 +1,4 @@
-/* Kurum paneli (yönetici, kurum, izleyici). Çiftçi bu sayfaya gelirse kendi ekranına yönlendirilir.
+/* Yönetim paneli (yönetici, kooperatif). Çiftçi bu sayfaya gelirse kendi ekranına yönlendirilir.
    Veri: /api/risk-map (seralar, durum, pencereler, sensör), /api/ozet (sayılar, sistem durumu, son uyarılar),
    /api/seralar/{id}/risk ve /canli (detay), /api/urunler, /api/model, /api/veri-durumu (ayrıntılar). */
 (function () {
@@ -6,7 +6,7 @@
     cikis, basHarfler, renk, OLAY, DURUM, SIRA } = window.F;
   const durum = { olay: "hepsi", veri: null, ozet: null, ben: null, secili: null, grafik: null, katman: null, ilk: true,
     secimIsareti: null, arama: "" };
-  const yazabilir = () => ["yonetici", "kurum"].includes(durum.ben?.rol);
+  const yazabilir = () => ["yonetici", "kooperatif"].includes(durum.ben?.rol);
   const yonetici = () => durum.ben?.rol === "yonetici";
 
   /* ---------------- harita ---------------- */
@@ -393,7 +393,7 @@
       <td>${kacis(x.telefon || x.eposta || "")}</td><td>${kacis(x.kurum || "–")}</td>
       <td>${x.onayli ? "Aktif" : '<span class="etiket takip">Onay bekliyor</span>'}</td><td>${tarih(x.son_giris)}</td>
       <td style="white-space:nowrap;text-align:right">${!x.onayli ? `<button type="button" class="dugme birincil kucuk" data-onayla="${x.id}">Onayla</button> ` : ""}
-        ${x.id !== durum.ben.kullanici_id ? `<button type="button" class="dugme kucuk" data-sifre="${x.id}">Geçici şifre</button>
+        ${x.sunucu_sifreli ? '<span class="soluk kucuk">şifresi .env\'de</span>' : x.id !== durum.ben.kullanici_id ? `<button type="button" class="dugme kucuk" data-sifre="${x.id}">Geçici şifre</button>
         <button type="button" class="dugme tehlike kucuk" data-sil="${x.id}" data-ad="${kacis(x.ad)}">${x.onayli ? "Sil" : "Reddet"}</button>` : '<span class="soluk kucuk">siz</span>'}</td></tr>`).join("");
     const t = $("hesap-tablosu");
     // Bottan kaydolmuş, web hesabı olmayan çiftçiler: ayrı satırlar (giriş yapamazlar; şifre/silme yok)

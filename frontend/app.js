@@ -481,10 +481,10 @@ temaEtiketi();
 async function kullaniciYukle() {
   const b = await api("/api/ben").catch(() => null);
   if (!b) return;
-  document.body.classList.toggle("izleyici", b.rol !== "yonetici");
+  document.body.classList.toggle("izleyici", b.rol !== "yonetici");   // CSS sınıfı: yönetici dışındakilere düğmeleri gizler
   if (!b.giris_gerekli) return;
   const k = $("kullanici-satiri");
-  k.innerHTML = `<span>${kacis(b.kullanici)} · ${b.rol === "yonetici" ? "yönetici" : "izleyici (salt okunur)"}</span><button type="button" id="btn-cikis">Çıkış</button>`;
+  k.innerHTML = `<span>${kacis(b.kullanici)} · ${({ yonetici: "yönetici", kooperatif: "kooperatif", ciftci: "çiftçi" })[b.rol] || ""}</span><button type="button" id="btn-cikis">Çıkış</button>`;
   k.hidden = false;
   $("btn-cikis").addEventListener("click", async () => { await fetch("/api/cikis", { method: "POST" }); location.href = "/giris"; });
 }

@@ -43,7 +43,7 @@ if ($dockerVar) {
     if ($saglikli) {
         Yaz "Servis ayakta; hat çalıştırılıyor"
         $py = 'import json; from app import hesaplama; print(json.dumps(hesaplama.calistir(bildir=False), ensure_ascii=False, default=str))'
-        $py | docker compose exec -T backend python - 2>&1 | Out-File (Join-Path $Sonuc "hesapla.json") -Encoding utf8
+        $py | docker compose exec -T -u uygulama backend python - 2>&1 | Out-File (Join-Path $Sonuc "hesapla.json") -Encoding utf8
         docker compose ps 2>&1 | Out-File (Join-Path $Sonuc "compose_ps.txt") -Encoding utf8
         docker compose logs --tail 80 backend 2>&1 | Out-File (Join-Path $Sonuc "backend_log.txt") -Encoding utf8
         docker compose logs --tail 30 bot 2>&1 | Out-File (Join-Path $Sonuc "bot_log.txt") -Encoding utf8

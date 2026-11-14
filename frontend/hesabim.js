@@ -1,16 +1,15 @@
 /* Hesabım: ad, (çiftçi) Telegram bağlantısı ve bildirim ayarı, şifre değiştirme, çıkış, hesabı silme.
-   F.hesabimCiz(kap) bir kapsayıcıya çizer; kurum panelinde modalde, çiftçi ekranında sekmede kullanılır. */
+   F.hesabimCiz(kap) bir kapsayıcıya çizer; yönetim panelinde modalde, çiftçi ekranında sekmede kullanılır. */
 (function () {
   const { kacis, api, jsonGonder, cikis } = window.F;
-  const ROL = { yonetici: "Yönetici", kurum: "Kurum", ciftci: "Çiftçi", izleyici: "İzleyici" };
+  const ROL = { yonetici: "Yönetici", kooperatif: "Kooperatif", ciftci: "Çiftçi" };
 
   async function hesabimCiz(kap) {
     kap.innerHTML = `<p class="bos">Yükleniyor…</p>`;
     let h;
     try { h = await api("/api/hesap"); }
     catch (e) {
-      kap.innerHTML = `<p class="bos">${e.message.includes("ayar dosyasında") ? "Bu hesap sunucu ayarlarında tanımlı; ad ve şifresi buradan değiştirilemez."
-        : "Hesap bilgileri alınamadı: " + kacis(e.message)}</p><button type="button" class="dugme" data-cikis>Çıkış yap</button>`;
+      kap.innerHTML = `<p class="bos">Hesap bilgileri alınamadı: ${kacis(e.message)}</p><button type="button" class="dugme" data-cikis>Çıkış yap</button>`;
       kap.querySelector("[data-cikis]").onclick = cikis;
       return;
     }
@@ -31,13 +30,14 @@
         <div><span>Hesap türü</span><b>${ROL[h.rol] || kacis(h.rol)}</b></div>
         ${h.telefon ? `<div><span>Telefon</span><b>${kacis(h.telefon)}</b></div>` : ""}
         ${h.eposta ? `<div><span>E-posta</span><b>${kacis(h.eposta)}</b></div>` : ""}
-        ${h.kurum || c?.kurum ? `<div><span>Kurum</span><b>${kacis(h.kurum || c.kurum)}</b></div>` : ""}
+        ${h.kurum || c?.kurum ? `<div><span>Kooperatif</span><b>${kacis(h.kurum || c.kurum)}</b></div>` : ""}
       </div>
       ${telegram}
       <form id="h-ad-formu" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
         <label class="alan" style="flex:1;min-width:200px">Ad soyad<input name="ad" value="${kacis(h.ad)}" maxlength="200" autocomplete="name"></label>
         <button type="submit" class="dugme">Kaydet</button>
       </form>
+      ${h.sunucu_sifreli ? `<p class="kucuk soluk">Bu hesabın şifresi sunucunun ayar dosyasından (.env) yönetilir; buradan değiştirilemez.</p>` : `
       <details class="acilir"><summary>Şifre değiştir</summary>
         <form id="h-sifre-formu" style="display:flex;flex-direction:column;gap:12px">
           <label class="alan">Mevcut şifre<input name="eski" type="password" autocomplete="current-password" required></label>
@@ -45,18 +45,18 @@
             <span class="ipucu">Diğer cihazlardaki oturumlarınız kapanır.</span></label>
           <button type="submit" class="dugme birincil">Şifreyi değiştir</button>
         </form>
-      </details>
+      </details>`}
       <p class="hata" role="alert" id="h-hata"></p>
       <p class="basari" role="status" id="h-basari" hidden></p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;border-top:1px solid var(--kenar);padding-top:14px">
         <button type="button" class="dugme" data-cikis>Çıkış yap</button>
-        <details class="acilir" style="text-align:right"><summary style="color:var(--onlem-metin)">Hesabımı sil</summary>
+        ${h.sunucu_sifreli || h.rol === "yonetici" ? "" : `<details class="acilir" style="text-align:right"><summary style="color:var(--onlem-metin)">Hesabımı sil</summary>
           <form id="h-sil-formu" style="display:flex;flex-direction:column;gap:10px;text-align:left;max-width:340px">
             <p class="kucuk soluk">${c ? "Adınız, telefonunuz, seralarınız ve konumları, uyarı geçmişiniz kalıcı olarak silinir. Telegram sohbetindeki eski mesajlar Telegram'da kalır."
-              : "Bu web hesabı kalıcı olarak silinir. Kurumunuzun çiftçi kayıtları silinmez."}</p>
+              : "Bu web hesabı kalıcı olarak silinir. Kooperatifinizin çiftçi kayıtları silinmez."}</p>
             <label class="alan">Onay için şifreniz<input name="sifre" type="password" autocomplete="current-password" required></label>
             <button type="submit" class="dugme tehlike">Kalıcı olarak sil</button>
-          </form></details>
+          </form></details>`}
       </div>`;
     const hata = kap.querySelector("#h-hata"), basari = kap.querySelector("#h-basari");
     const sonuc = (mesaj, iyi) => { hata.textContent = iyi ? "" : mesaj; basari.textContent = iyi ? mesaj : ""; basari.hidden = !iyi; };
@@ -82,14 +82,15 @@
       try { await jsonGonder("/api/hesap", "PATCH", { ad }); sonuc("Adınız kaydedildi.", true); document.dispatchEvent(new Event("hesap-degisti")); }
       catch (er) { sonuc(er.message); }
     };
-    kap.querySelector("#h-sifre-formu").onsubmit = async (e) => {
+    const sifreFormu = kap.querySelector("#h-sifre-formu"), silFormu = kap.querySelector("#h-sil-formu");
+    if (sifreFormu) sifreFormu.onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target;
       if (f.yeni.value.length < 8) return sonuc("Yeni şifre en az 8 karakter olmalı.");
       try { await jsonGonder("/api/hesap/sifre", "POST", { eski: f.eski.value, yeni: f.yeni.value }); f.reset(); sonuc("Şifreniz değişti.", true); }
       catch (er) { sonuc(er.message); }
     };
-    kap.querySelector("#h-sil-formu").onsubmit = async (e) => {
+    if (silFormu) silFormu.onsubmit = async (e) => {
       e.preventDefault();
       if (!confirm("Hesabınız kalıcı olarak silinecek. Emin misiniz?")) return;
       try { await api("/api/hesap", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ sifre: e.target.sifre.value }) });

@@ -25,7 +25,7 @@ foreach ($t in @(@("don", "sonuc_antalya_istasyon.md", "don, 3 kış"), @("sicak
     $Rapor = Join-Path $Kok ("backtest\" + $dosya)
     # stderr'i log dosyasına doğrudan (2>>) yönlendirmek Windows PowerShell 5.1'de UTF-16 yazıp log'u bozuyordu.
     # Bu yüzden çıktı yakalanır, hata satırları ayrılıp UTF-8 olarak yazılır; rapor yalnızca test başarılıysa yazılır.
-    $cikti = $py | docker compose exec -T -e PYTHONIOENCODING=utf-8 backend python - --olay $olay --rapor - 2>&1
+    $cikti = $py | docker compose exec -T -u uygulama -e PYTHONIOENCODING=utf-8 backend python - --olay $olay --rapor - 2>&1
     $kod = $LASTEXITCODE
     $hatalar = @($cikti | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() })
     $metin = @($cikti | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
