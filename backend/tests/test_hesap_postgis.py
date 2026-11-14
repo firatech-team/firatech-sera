@@ -574,3 +574,40 @@ def test_hesaplar_telegram_ciftcileri(istemci):
     # web hesabı olan örnek çiftçi (A) bu listede yok; hesabı olmayan B ve C var
     adlar = {x["ad"] for x in tg}
     assert "Örnek Çiftçi A" not in adlar and {"Örnek Çiftçi B", "Örnek Çiftçi C"} <= adlar
+
+
+def test_env_tanimli_coklu_yonetici(istemci, monkeypatch):
+    """YONETICILER tanımlıysa ekipteki her yönetici ayrı hesapla kurulur; listede olmayan yöneticiler
+    (eski genel hesap ve elle eklenenler) açılışta silinir; .env şifreli oldukları için sitede değişmez."""
+    from app import db, hesap
+    from sqlalchemy import select
+    with db.oturum() as s:    # önceki sürümden kalmış gibi fazladan bir yönetici
+        s.add(db.Kullanici(ad="Eski Mehmet", eposta="mehmet@eski.local", rol="yonetici", sifre_ozet="pbkdf2!1!a!b"))
+    monkeypatch.setenv("YONETICILER", "alieren@firatech.local|Alieren KAYA|Pass-Ali-1,"
+                                      "abdullah@firatech.local|Muhammed Abdullah DEMİR|Pass-Abd-2")
+    hesap.ilk_kurulum()
+    with db.oturum() as s:
+        epostalar = sorted(k.eposta for k in s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici")))
+        adlar = {k.eposta: k.ad for k in s.scalars(select(db.Kullanici).where(db.Kullanici.rol == "yonetici"))}
+    assert epostalar == ["abdullah@firatech.local", "alieren@firatech.local"]   # iki yeni; eski ikisi silindi
+    assert adlar["abdullah@firatech.local"] == "Muhammed Abdullah DEMİR"        # ad .env'den
+    assert gir(istemci, "alieren@firatech.local", "Pass-Ali-1").json()["rol"] == "yonetici"
+    assert istemci.get("/api/hesap").json()["sunucu_sifreli"] is True
+    assert gir(istemci, "abdullah@firatech.local", "Pass-Abd-2").status_code == 200
+    assert gir(istemci, "yonetici@firatech.local", "yonetici-sifre").status_code == 401   # eski genel yönetici gitti
+    assert gir(istemci, "mehmet@eski.local", "x").status_code == 401
+    with db.oturum() as s:    # örnek kooperatif ve çiftçi dokunulmadan kaldı
+        assert s.scalars(select(db.Kullanici).where(db.Kullanici.eposta == "kooperatif@ornek.test")).first()
+        assert s.scalars(select(db.Kullanici).where(db.Kullanici.telefon == "5000000001")).first()
+
+
+def test_yoneticiler_sifre_yoksa_ortak_sifreyi_kullanir(monkeypatch):
+    """Girdide şifre yoksa YONETICI_SIFRESI; o da yoksa rastgele (env_yonetimli False → sitede değişebilir)."""
+    from app import hesap
+    monkeypatch.setenv("YONETICI_SIFRESI", "Ortak-9")
+    monkeypatch.setenv("YONETICILER", "a@x.local|A,b@x.local|B|Kendi-Sifresi-2,c@x.local")
+    t = {y["eposta"]: y for y in hesap.yoneticiler_tanimli()}
+    assert t["a@x.local"]["sifre"] == "Ortak-9" and t["b@x.local"]["sifre"] == "Kendi-Sifresi-2"
+    assert t["c@x.local"]["ad"] == "c@x.local"          # ad verilmezse e-posta
+    monkeypatch.delenv("YONETICI_SIFRESI", raising=False)
+    assert hesap.yoneticiler_tanimli()[0]["sifre"] is None   # şifre yok → rastgele (kurulumda üretilir)
