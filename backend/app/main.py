@@ -403,9 +403,11 @@ app.include_router(hesap_router)
 
 
 # --------------------------------------------------------------- kurum paneli ve REST API
+from .api import genel_router as api_genel_router  # noqa: E402
 from .api import router as api_router  # noqa: E402
 
 app.include_router(api_router)
+app.include_router(api_genel_router)
 
 
 @app.get("/", include_in_schema=False)
