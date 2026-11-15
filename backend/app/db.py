@@ -36,7 +36,9 @@ def _simdi() -> datetime:
 
 
 def kayit_kodu_uret() -> str:
-    return secrets.token_hex(3).upper()  # ör. "A1B2C3" — bota /start A1B2C3 yazılır
+    # 40 bit (10 onaltılık): kod çiftçi hesabını sahiplenmeye yarar (sitede kayıt, Telegram /start KOD), kalıcıdır
+    # ve internete açık sistemde tahmin/kaba kuvvet hedefidir; token_hex(3)=24 bit zayıftı. Ör. "A1B2C3D4E5".
+    return secrets.token_hex(5).upper()
 
 
 class Taban(DeclarativeBase):

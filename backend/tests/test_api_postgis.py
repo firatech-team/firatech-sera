@@ -134,6 +134,20 @@ def test_bot_ucları_anahtar_ister_ve_baglar(istemci):
     assert d["ciftci_id"] == k["ciftci_id"]
 
 
+def test_bagla_kod_tahminine_sinirli(istemci):
+    """Telegram bağlama ucu kod tahminine karşı sınırlı: bir sohbet 15 dakikada en çok 10 yanlış kod deneyebilir.
+    Ayrıca kayıt kodu artık 40 bit (>= 10 onaltılık karakter), kaba kuvvetle sahiplenme pratikte imkânsız."""
+    H = {"X-Bot-Anahtari": "gizli"}
+    cid = "9001"
+    for _ in range(10):
+        assert istemci.post("/api/telegram/bagla", json={"kayit_kodu": "ZZZZZZZZZZ", "chat_id": cid},
+                            headers=H).status_code == 404
+    assert istemci.post("/api/telegram/bagla", json={"kayit_kodu": "ZZZZZZZZZZ", "chat_id": cid},
+                        headers=H).status_code == 429
+    k = istemci.post("/api/register-farmer", json={"ad": "Uzun Kod", "seralar": []}).json()
+    assert len(k["kayit_kodu"]) >= 10
+
+
 def test_demo_senaryosu_isaretlenir(istemci, monkeypatch):
     monkeypatch.delenv("DEMO_GERCEK_SERALAR", raising=False)
     o = istemci.post("/api/hesapla?senaryo=don&bildir=false").json()
