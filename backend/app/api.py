@@ -649,9 +649,16 @@ class Baglama(BaseModel):
 def telegram_bagla(b: Baglama, x_bot_anahtari: str | None = Header(None)):
     """Bot, /start KOD mesajında çiftçinin sohbet kimliğini kayda bağlar."""
     _bot_yetkisi(x_bot_anahtari)
+    # Kod tahminine karşı: bir sohbet 15 dakikada en çok 10 yanlış kod, tüm sohbetler toplamda 300 deneyebilir.
+    # İstek bottan geldiği için IP ayırt etmez; sınır sohbet kimliğine (chat_id) bağlanır.
+    sohbet, genel = f"bagla:{b.chat_id}", "bagla:genel"
+    hesap.sinir(sohbet, 10)
+    hesap.sinir(genel, 300)
     with db.oturum() as s:
         c = s.scalars(select(db.Ciftci).where(db.Ciftci.kayit_kodu == b.kayit_kodu.strip().upper())).first()
         if not c:
+            hesap.hata_say(sohbet)
+            hesap.hata_say(genel)
             raise HTTPException(404, "Kayıt kodu bulunamadı")
         # Kod, kayıt bir Telegram'a bağlanınca kullanılmış sayılır: kodu sonradan öğrenen biri /start KOD ile
         # çiftçinin uyarılarını kendi sohbetine alamaz. Telefon değişirse çiftçi sitede Hesabım'dan bağlantıyı
