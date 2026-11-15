@@ -1,0 +1,82 @@
+# Fıratech — ÜRETİM (canlı sunucu). Yerel geliştirme için docker-compose.yml kullanın; bu dosya yalnızca
+# internete açık sunucu içindir.
+#
+# Kullanım (sunucuda):
+#   cp .env.prod.example .env      # doldurun (alan adı, güçlü şifreler, token)
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Caddy 80/443'ü dinler, Let's Encrypt ile HTTPS sertifikasını otomatik alır ve istekleri içerideki
+# backend'e yönlendirir. SADECE Caddy dışarı açıktır; backend ve veritabanı yalnızca iç ağdan erişilir
+# (host'a port açılmaz). Ayrıntılı adımlar: docs/canliya-alma.md
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    env_file: [.env]
+    volumes:
+      - db_veri:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-firatech} -d ${POSTGRES_DB:-firatech}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-firatech}:${POSTGRES_PASSWORD:-firatech}@db:5432/${POSTGRES_DB:-firatech}
+      TZ: Europe/Istanbul
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uygulama_veri:/veri                       # tahmin ve iklim önbelleği, günlük
+      - ./kurulum/sertifika:/app/sertifika:ro
+    expose:
+      - "8000"                                    # yalnızca iç ağ; host'a açılmaz (Caddy erişir)
+
+  bot:
+    build:
+      context: .
+      dockerfile: docker/bot.Dockerfile
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    env_file: [.env]
+    environment:
+      API_ADRESI: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./kurulum/sertifika:/app/sertifika:ro
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN .env'de tanımlı olmalı}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data                          # Let's Encrypt sertifikaları burada kalıcı
+      - caddy_config:/config
+
+volumes:
+  db_veri:
+  uygulama_veri:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,6 @@
+# Fıratech üretim ters vekili. Alan adı .env'deki SITE_DOMAIN'den gelir.
+# Caddy bu alan adı için Let's Encrypt sertifikasını otomatik alır ve yeniler; HTTP'yi HTTPS'e yönlendirir.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy backend:8000
+}
