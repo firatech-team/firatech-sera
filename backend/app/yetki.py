@@ -32,7 +32,7 @@ ROLLER = ("yonetici", "kooperatif", "ciftci")
 _rastgele_anahtar = secrets.token_bytes(32)
 
 # oturum istemeyen yollar (önek)
-ACIK = ("/giris", "/kayit", "/sifre", "/api/giris", "/api/cikis", "/api/ben", "/api/saglik",
+ACIK = ("/giris", "/kayit", "/sifre", "/api/giris", "/api/cikis", "/api/ben", "/api/saglik", "/api/hava/",
         "/api/hesap/kayit", "/api/hesap/telegram-sifre", "/api/hesap/kod-iste", "/assets/", "/panel/vendor/",
         "/panel/style.css", "/panel/giris.js", "/panel/tasarim.css", "/panel/hesap-sayfasi.js",
         "/panel/aydinlatma.html",

@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select, text
 
-from . import bildirim, canli, db, gunluk, hesap, hesaplama, sensor, yetki, zamanlayici
+from . import bildirim, canli, db, gunluk, hesap, hesaplama, il_hava, sensor, yetki, zamanlayici
 from .model import cikarim, duzeltme
 from .ayar import AYAR, URUN_ADLARI, urun_tablosu
 
@@ -33,6 +33,26 @@ def _yerel(dt) -> str:
         return dt.isoformat(timespec="minutes")
     return dt.astimezone(TZ).isoformat(timespec="minutes")
 router = APIRouter(prefix="/api", tags=["api"], dependencies=[Depends(_veritabani_gerekli)])
+
+# Veritabanı gerektirmeyen, herkese açık uçlar (ana sayfadaki il/ilçe hava kutusu).
+genel_router = APIRouter(prefix="/api", tags=["genel"])
+
+
+@genel_router.get("/hava/iller")
+def hava_iller():
+    """Açılır kutu için il listesi: {"iller": [{plaka, ad}, ...]}."""
+    return {"iller": il_hava.il_listesi()}
+
+
+@genel_router.get("/hava/il/{plaka}")
+def hava_il(plaka: int):
+    """Seçilen ilin ve ilçelerinin o anki havası. İl yoksa 404, veri alınamazsa 503."""
+    sonuc = il_hava.il_hava(plaka)
+    if sonuc is None and not (1 <= plaka <= 81):
+        raise HTTPException(404, "il bulunamadı")
+    if sonuc is None:
+        raise HTTPException(503, "hava verisi şu an alınamadı")
+    return sonuc
 
 SON_RISK_SQL = text("""
     SELECT DISTINCT ON (sera_id, olay)

@@ -124,11 +124,42 @@
     footer { background: var(--kart); border-top: 1px solid var(--kenar); }
     footer .kap { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--soluk); }
 
+    /* Türkiye hava kutusu */
+    .hava { background: var(--kart); border-bottom: 1px solid var(--kenar); }
+    .hava .kap { padding-top: 56px; padding-bottom: 56px; }
+    .hava-bas { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 20px; }
+    .hava-bas h2 { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+    .hava-bas p { font-size: 14px; color: var(--soluk); margin-top: 4px; }
+    .hava-kart { background: var(--zemin); border: 1px solid var(--kenar); border-radius: 18px; padding: 20px; }
+    .hava-sec { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+    .hava-sec label { font-size: 14px; font-weight: 600; color: var(--soluk-2); }
+    .hava-sec select { font: inherit; font-size: 15px; font-weight: 600; padding: 10px 14px; border: 1.5px solid var(--kenar-2);
+                       border-radius: 10px; background: #fff; color: var(--metin); min-width: 190px; cursor: pointer; }
+    .hava-sec .durum { margin-left: auto; font-size: 12px; color: var(--soluk); }
+    .hava .svg { flex: none; }
+    .hava .svg svg { width: 100%; height: 100%; display: block; }
+    .il-kart { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 14px;
+               background: var(--marka-acik); border: 1px solid var(--kenar); margin-bottom: 16px; }
+    .il-kart .svg { width: 48px; height: 48px; }
+    .il-kart .ad { font-size: 18px; font-weight: 800; }
+    .il-kart .ddurum { font-size: 14px; color: var(--soluk-2); text-transform: capitalize; }
+    .il-kart .derece { margin-left: auto; font-size: 40px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+    .ilce-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 10px; }
+    .ilce { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1px solid var(--kenar); border-radius: 12px; background: #fff; }
+    .ilce .svg { width: 30px; height: 30px; }
+    .ilce .ad { font-size: 14px; font-weight: 700; line-height: 1.25; min-width: 0; }
+    .ilce .ad small { display: block; font-weight: 400; color: var(--soluk); font-size: 11.5px; text-transform: capitalize; }
+    .ilce .derece { margin-left: auto; font-size: 18px; font-weight: 800; }
+    .hava-bos { padding: 28px; text-align: center; color: var(--soluk); font-size: 14px; }
+
     @media (max-width: 640px) {
       .kap { padding-left: 18px; padding-right: 18px; }
       nav .bag { display: none; }
       .slayt { gap: 28px; padding-top: 36px; }
       .dugme { padding: 0 16px; }
+      .hava .kap { padding-top: 36px; padding-bottom: 36px; }
+      .il-kart .derece { font-size: 32px; }
+      .hava-sec select { min-width: 0; flex: 1 1 auto; }
     }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .nokta { transition: none; } }
   </style>
@@ -264,6 +295,26 @@
   </div>
 </section>
 
+<section class="hava" aria-labelledby="hava-baslik">
+  <div class="kap">
+    <div class="hava-bas">
+      <div>
+        <span class="ust-etiket" style="color:var(--marka)">Türkiye geneli</span>
+        <h2 id="hava-baslik">Şu an hava durumu</h2>
+        <p>Bir il seçin; o ilin ve ilçelerinin o anki havasını görün.</p>
+      </div>
+    </div>
+    <div class="hava-kart">
+      <div class="hava-sec">
+        <label for="hava-il">İl</label>
+        <select id="hava-il" aria-label="İl seçin"></select>
+        <span class="durum" id="hava-durum"></span>
+      </div>
+      <div id="hava-govde"><div class="hava-bos">Yükleniyor…</div></div>
+    </div>
+  </div>
+</section>
+
 <section class="bolum kap" id="nasil" aria-labelledby="nasil-baslik">
   <span class="ust-etiket" style="color:var(--marka)">Nasıl çalışır</span>
   <h2 id="nasil-baslik">Dört adımda erken uyarı</h2>
@@ -339,6 +390,85 @@
         p.hidden = false;
       }
     }).catch(function () {});
+  })();
+
+  // Türkiye hava kutusu: il seç → o ilin ve ilçelerinin o anki havası (/api/hava/...).
+  (function () {
+    var sel = document.getElementById("hava-il");
+    var govde = document.getElementById("hava-govde");
+    var durum = document.getElementById("hava-durum");
+    if (!sel || !govde) return;
+
+    function svgHava(kod, gunduz) {
+      var s = '<span class="svg">', e = '</span>';
+      function w(ic, renk) {
+        return s + '<svg viewBox="0 0 24 24" fill="none" stroke="' + renk +
+          '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ic + '</svg>' + e;
+      }
+      var gunes = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+      var ay = '<path d="M21 12.8A8.5 8.5 0 1 1 11.2 3 6.6 6.6 0 0 0 21 12.8z"/>';
+      var bulut = '<path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z"/>';
+      if (kod == null) return w('<circle cx="12" cy="12" r="9"/>', "#9aa6a0");
+      if (kod <= 1) return gunduz ? w(gunes, "#E9A23B") : w(ay, "#8aa0b4");
+      if (kod === 2) return w(bulut + (gunduz ? '<circle cx="17.5" cy="7" r="2.3" fill="#E9A23B" stroke="none"/>' : ''), "#90a4ae");
+      if (kod === 3 || kod === 45 || kod === 48) return w(bulut, "#90a4ae");
+      if (kod >= 71 && kod <= 77 || kod === 85 || kod === 86)
+        return w(bulut + '<path d="M9 20h.01M13 20h.01M11 22h.01"/>', "#7fb8d8");       // kar
+      if (kod >= 95) return w(bulut + '<path d="M12 14l-2 4h4l-2 4"/>', "#8a6fd0");       // fırtına
+      if (kod >= 51) return w(bulut + '<path d="M9 19l-1 2M13 19l-1 2M17 19l-1 2"/>', "#4b94d6"); // yağmur
+      return w(bulut, "#90a4ae");
+    }
+
+    function renk(t) {
+      if (t == null) return "var(--soluk)";
+      if (t <= -3) return "#2563c9";
+      if (t < 6) return "#2f80d0";
+      if (t < 14) return "#1F9D55";
+      if (t < 22) return "#157A42";
+      if (t < 29) return "#E9A23B";
+      return "#B42318";
+    }
+    function derece(t) { return t == null ? "—" : Math.round(t) + "°"; }
+
+    function ciz(d) {
+      var il = d.il;
+      var h = '<div class="il-kart">' + svgHava(il.durum_kodu, il.gunduz) +
+        '<div><div class="ad">' + il.ad + '</div><div class="ddurum">' + il.durum + '</div></div>' +
+        '<div class="derece" style="color:' + renk(il.sicaklik_c) + '">' + derece(il.sicaklik_c) + '</div></div>';
+      h += '<div class="ilce-izgara">';
+      d.ilceler.forEach(function (ic) {
+        h += '<div class="ilce">' + svgHava(ic.durum_kodu, ic.gunduz) +
+          '<div class="ad">' + ic.ad + '<small>' + ic.durum + '</small></div>' +
+          '<div class="derece" style="color:' + renk(ic.sicaklik_c) + '">' + derece(ic.sicaklik_c) + '</div></div>';
+      });
+      h += '</div>';
+      govde.innerHTML = h;
+      durum.textContent = "Güncelleme " + d.guncelleme + (d.kaynak === "onbellek" ? " · önbellek" : "");
+    }
+
+    function yukle(plaka) {
+      govde.innerHTML = '<div class="hava-bos">Yükleniyor…</div>';
+      durum.textContent = "";
+      fetch("/api/hava/il/" + plaka, { credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .then(ciz)
+        .catch(function () { govde.innerHTML = '<div class="hava-bos">Hava verisi şu an alınamadı. Biraz sonra tekrar deneyin.</div>'; });
+    }
+
+    fetch("/api/hava/iller", { credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        d.iller.forEach(function (il) {
+          var o = document.createElement("option");
+          o.value = il.plaka; o.textContent = il.ad;
+          if (il.plaka === 7) o.selected = true;              // Antalya (Kumluca pilotu) açılışta
+          sel.appendChild(o);
+        });
+        yukle(sel.value || 7);
+      })
+      .catch(function () { govde.innerHTML = '<div class="hava-bos">İl listesi alınamadı.</div>'; });
+
+    sel.addEventListener("change", function () { yukle(sel.value); });
   })();
 </script>
 </body>
