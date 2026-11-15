@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 
 import httpx
 
@@ -19,6 +20,10 @@ ADRES = "https://nominatim.openstreetmap.org/reverse"
 BASLIK = {"User-Agent": "firatech-sera/1.0 (+https://github.com/firatech-team/firatech-sera)"}
 ONBELLEK = VERI_DIZINI / "yer_adlari_v2.json"   # v2: mahalle adı yerine ilçe/il (v1 yanlış seviyedeydi)
 _bellek: dict[str, str | None] | None = None
+# Başarısız sorgular (429, 403, zaman aşımı) diske yazılmaz ama bu süre boyunca yeniden denenmez: yer adı panel ve
+# bot isteklerinin içinde çağrılır; her istekte sera başına 10 sn beklemek paneli yavaşlatırdı.
+HATA_BEKLEME_SN = 600
+_hatali: dict[str, float] = {}
 
 
 def _anahtar(enlem: float, boylam: float) -> str:
@@ -54,6 +59,8 @@ def bul(enlem: float, boylam: float) -> str | None:
     k = _anahtar(enlem, boylam)
     if k in onbellek:
         return onbellek[k]
+    if time.monotonic() - _hatali.get(k, float("-inf")) < HATA_BEKLEME_SN:
+        return None
     if not ag.cevrimici("nominatim.openstreetmap.org"):
         return None                          # kalıcı yazılmaz: internet gelince tekrar denenir
     try:
@@ -62,7 +69,8 @@ def bul(enlem: float, boylam: float) -> str | None:
         r.raise_for_status()
         ad = adres_adi(r.json().get("address") or {})
     except Exception as e:  # noqa: BLE001 — yer adı yoksa mesaj yine gider
-        log.warning("yer adı alınamadı (%s): %s", k, e)
+        log.warning("yer adı alınamadı (%s): %s; %s sn yeniden denenmeyecek", k, e, HATA_BEKLEME_SN)
+        _hatali[k] = time.monotonic()
         return None
     onbellek[k] = ad
     try:

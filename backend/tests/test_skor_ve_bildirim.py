@@ -179,3 +179,25 @@ def test_nominatim_adresinden_kisa_yer_adi():
     assert yer_adi.adres_adi({"town": "Kovancılar", "province": "Elazığ İli"}) == "Kovancılar"
     assert yer_adi.adres_adi({"state": "Elazığ"}) == "Elazığ"
     assert yer_adi.adres_adi({}) is None
+
+
+def test_nominatim_hatasi_kisa_sure_yeniden_denenmez(monkeypatch):
+    """Nominatim hata dönünce (429 vb.) her panel isteği sera başına yeniden beklemesin; süre dolunca tekrar dener."""
+    from app import ag, yer_adi
+    cagri = []
+
+    def hatali_get(*a, **kw):
+        cagri.append(1)
+        raise yer_adi.httpx.HTTPError("429 Too Many Requests")
+
+    monkeypatch.setattr(yer_adi, "_bellek", {})
+    monkeypatch.setattr(yer_adi, "_hatali", {})
+    monkeypatch.setattr(ag, "cevrimici", lambda *a, **kw: True)
+    monkeypatch.setattr(yer_adi.httpx, "get", hatali_get)
+    assert yer_adi.bul(38.69, 39.17) is None
+    assert yer_adi.bul(38.69, 39.17) is None
+    assert len(cagri) == 1                                   # ikinci istek ağa çıkmadı
+    assert "38.69,39.17" not in yer_adi._bellek              # hata kalıcı önbelleğe yazılmadı
+    yer_adi._hatali["38.69,39.17"] -= yer_adi.HATA_BEKLEME_SN + 1
+    assert yer_adi.bul(38.69, 39.17) is None
+    assert len(cagri) == 2                                   # bekleme bitince yeniden denendi

@@ -76,7 +76,7 @@ docker compose up --build
 
 Açılışta PostGIS şeması kurulur, Kumluca'ya 8 temsili sera yüklenir ve hat hemen bir kez, sonra saat başı çalışır.
 Final demosu için panelde yönetici hesabıyla **Demo senaryosu → Don senaryosu** canlı tahmine yapay bir don gecesi ekler; kayıtlar ve mesajlar "DEMO" olarak işaretlenir. Aynı menüdeki "Gerçek tahminle yeniden hesapla" demoyu bitirir.
-Senaryo varsayılan olarak yalnızca örnek seralara uygulanır (`DEMO_GERCEK_SERALAR=0`). `DEMO_GERCEK_SERALAR=1` olursa gerçek seralara da uygulanır ve bağlı çiftçilere "DEMO" etiketli Telegram mesajı gider; panelde "Demo kapsamı: gerçek seralar dahil" çipi görünür. Yalnızca sunum içindir, gerçek çiftçilerin olduğu kurulumda kapatın. Isıtıcı kararı ölçüme bağlı olduğundan sahte risk cihazı çalıştırmaz.
+Senaryo varsayılan olarak yalnızca örnek seralara uygulanır (`DEMO_GERCEK_SERALAR=0`). `DEMO_GERCEK_SERALAR=1` olursa gerçek seralara da uygulanır ve bağlı çiftçilere "DEMO" etiketli Telegram mesajı gider; panelde "Demo kapsamı: gerçek seralar dahil" çipi görünür. Yalnızca sunum içindir, gerçek çiftçilerin olduğu kurulumda kapatın. Isıtıcı kararı ölçüme bağlı olduğundan sahte risk ısıtıcıyı açmaz; ancak bağlı cihazda demo don penceresi boyunca pompa sulama yapmaz ve OLED'de don uyarısı görünür.
 
 Temel akış: Open-Meteo (ECMWF, GFS, ICON) → sensör kalibrasyonu (tahmin düzeltme canlıda kapalı) → ürün eşiği (+ temkin payı) ile risk penceresi, ürün eşiği ve dinamik eşikle 0–1 risk skoru (ML modeli eğitilir ama `skor.model_agirligi: 0` iken skora girmez) → PostGIS → her risk penceresi güven etiketiyle Telegram'a, iki kademeli: en az iki model eşiği 0,5 °C temkin payıyla aşıyorsa "önlem alın" uyarısı, değilse "takip edin" notu (aynı gece için tekrar yok; takipten önleme geçerse ya da güven artarsa güncelleme; `esikler.yaml → bildirim`) → skor ≥ 0,6 haritada kırmızı.
 
@@ -208,7 +208,7 @@ pytest                       # risk hesabının testleri
 uvicorn app.main:app --reload
 ```
 
-Servis açıldıktan sonra `http://localhost:8000/docs` adresinde API dokümantasyonu görünür.
+Servis açıldıktan sonra `http://localhost:8000/docs` adresinde API dokümantasyonu görünür (burada giriş kapalı; `GIRIS_ZORUNLU=1` iken `/docs` yalnızca yönetici oturumuyla açılır).
 
 ## Ekip
 
