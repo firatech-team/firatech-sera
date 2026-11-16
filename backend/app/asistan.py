@@ -9,6 +9,7 @@ GEMINI_API_ANAHTARI varlığına bakar. Model ücretsiz katmanda Flash olmalı (
 from __future__ import annotations
 
 import os
+import time
 
 import httpx
 
@@ -47,21 +48,35 @@ def yanitla(soru: str, istemci=httpx) -> str:
     if not soru:
         raise ValueError("boş soru")
 
-    r = istemci.post(
-        ADRES.format(model=model_adi()),
-        headers={"Content-Type": "application/json", "x-goog-api-key": anahtar},
-        json={
-            "system_instruction": {"parts": [{"text": SISTEM}]},
-            "contents": [{"role": "user", "parts": [{"text": soru[:SORU_SINIRI]}]}],
-            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 512},
-        },
-        timeout=float(os.getenv("GEMINI_ZAMAN_ASIMI", "30")),
-    )
-    r.raise_for_status()
-    j = r.json()
-    try:
-        parcalar = j["candidates"][0]["content"]["parts"]
-        metin = "".join(p.get("text", "") for p in parcalar).strip()
-    except (KeyError, IndexError, TypeError):
-        metin = ""
-    return metin or "Bu soruya şu an yanıt üretemedim. Lütfen biraz farklı sorun."
+    govde = {
+        "system_instruction": {"parts": [{"text": SISTEM}]},
+        "contents": [{"role": "user", "parts": [{"text": soru[:SORU_SINIRI]}]}],
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 512},
+    }
+    basliklar = {"Content-Type": "application/json", "x-goog-api-key": anahtar}
+    zaman_asimi = float(os.getenv("GEMINI_ZAMAN_ASIMI", "30"))
+
+    # Gemini ücretsiz katmanı ara sıra geçici hata (429/5xx) ya da zaman aşımı döndürür;
+    # bunlarda kısa aralıkla birkaç kez tekrar dener, kalıcı hatada (400/401/403) hemen yükselir.
+    for deneme in range(3):
+        try:
+            r = istemci.post(ADRES.format(model=model_adi()), headers=basliklar, json=govde, timeout=zaman_asimi)
+            r.raise_for_status()
+            j = r.json()
+        except httpx.HTTPStatusError as e:
+            kod = e.response.status_code if e.response is not None else None
+            if kod in (429, 500, 502, 503, 504) and deneme < 2:
+                time.sleep(0.8 * (deneme + 1))
+                continue
+            raise
+        except httpx.RequestError:                       # zaman aşımı / ağ hatası
+            if deneme < 2:
+                time.sleep(0.8 * (deneme + 1))
+                continue
+            raise
+        try:
+            parcalar = j["candidates"][0]["content"]["parts"]
+            metin = "".join(p.get("text", "") for p in parcalar).strip()
+        except (KeyError, IndexError, TypeError):
+            metin = ""
+        return metin or "Bu soruya şu an yanıt üretemedim. Lütfen biraz farklı sorun."
