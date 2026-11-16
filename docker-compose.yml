@@ -55,6 +55,9 @@ services:
       DEMO_ETIKETI: ${DEMO_ETIKETI:-1}            # 0: demo mesajları gerçek uyarı gibi görünür (sunum)
       DEMO_GERCEK_SERALAR: ${DEMO_GERCEK_SERALAR:-0}   # 1: demo senaryosu gerçek seralara da uygulanır (sunum)
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
+      GEMINI_API_ANAHTARI: ${GEMINI_API_ANAHTARI:-}   # tarım asistanı (boş: asistan kapalı)
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      ASISTAN_SINIR: ${ASISTAN_SINIR:-20}
       TZ: Europe/Istanbul
     extra_hosts:
       - "host.docker.internal:host-gateway"   # Ollama bilgisayarda çalışır
