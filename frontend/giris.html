@@ -38,8 +38,14 @@
     </form>
     <div class="bilgi-kutu"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l6 2.5M21 4l-4 16-8-6.5M21 4L9 13.5V19l3-3"/></svg><p>Telegram botundan kaydolduysanız bota <b>/web</b> yazın; gelen kodla <a href="/sifre">şifrenizi oluşturun</a>.</p></div>
     <p class="alt-bag">Hesabınız yok mu? <a href="/kayit">Kaydolun</a></p>
+    <section class="hk" id="hava-kutusu" aria-label="Türkiye hava durumu">
+      <div class="hk-bas"><span class="nokta"></span>Şu an Türkiye'de hava</div>
+      <select id="hk-il" aria-label="İl seçin"></select>
+      <div id="hk-govde"><div class="hk-bos">Yükleniyor…</div></div>
+    </section>
   </div>
 </main>
 <script src="/panel/hesap-sayfasi.js"></script>
+<script src="/panel/hava-kutusu.js"></script>
 </body>
 </html>

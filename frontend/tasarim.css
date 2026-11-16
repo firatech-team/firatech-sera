@@ -313,3 +313,25 @@ body.secim-modu #harita { cursor: crosshair; }
 html[data-tema="koyu"] .avatar { color: #08130C; }
 .ciftci-kutular .sk { padding: 12px; }
 .ciftci-kutular .sk .d { font-size: 19px; white-space: nowrap; }
+
+/* ---- tekrar kullanılabilir il/ilçe hava kutusu (giriş sayfası) ---- */
+.hk { background: var(--kart); border: 1px solid var(--kenar); border-radius: 14px; padding: 16px; }
+.hk-bas { font-size: 14px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.hk-bas .nokta { width: 7px; height: 7px; border-radius: 50%; background: var(--logo); box-shadow: 0 0 0 3px var(--marka-acik); }
+.hk select { width: 100%; font: inherit; font-size: 14px; font-weight: 600; padding: 9px 12px; border: 1.5px solid var(--kenar-2);
+             border-radius: 10px; background: var(--kart); color: var(--metin); margin-bottom: 12px; cursor: pointer; }
+.hk select:focus { outline: none; border-color: var(--marka); box-shadow: 0 0 0 3px var(--marka-acik); }
+.hk .svg { flex: none; }
+.hk .svg svg { width: 100%; height: 100%; display: block; }
+.hk-il { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+         background: var(--marka-acik); border: 1px solid var(--kenar); margin-bottom: 10px; }
+.hk-il .svg { width: 36px; height: 36px; }
+.hk-il .ad { font-weight: 800; font-size: 15px; }
+.hk-il .d { font-size: 13px; color: var(--soluk-2); text-transform: capitalize; }
+.hk-il .derece { margin-left: auto; font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.hk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 210px; overflow-y: auto; }
+.hk-ilce { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--kenar); border-radius: 10px; background: var(--kart); }
+.hk-ilce .svg { width: 24px; height: 24px; }
+.hk-ilce .ad { font-size: 13px; font-weight: 600; line-height: 1.2; min-width: 0; }
+.hk-ilce .derece { margin-left: auto; font-size: 15px; font-weight: 800; }
+.hk-bos { padding: 16px; text-align: center; color: var(--soluk); font-size: 13px; }
