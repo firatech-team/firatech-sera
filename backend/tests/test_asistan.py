@@ -54,6 +54,42 @@ def test_yanitla_bos_soru_degerhatasi(monkeypatch):
         asistan.yanitla("   ")
 
 
+def test_yanitla_gecici_hatada_tekrar_dener(monkeypatch):
+    import httpx
+    monkeypatch.setenv("GEMINI_API_ANAHTARI", "x")
+    monkeypatch.setattr(asistan.time, "sleep", lambda s: None)
+
+    class IstemciGecici:
+        def __init__(self): self.n = 0
+        def post(self, *a, **k):
+            self.n += 1
+            if self.n == 1:  # ilk denemede 503 (aşırı yük)
+                raise httpx.HTTPStatusError(
+                    "503", request=httpx.Request("POST", "http://x"), response=httpx.Response(503))
+            return _Cevap({"candidates": [{"content": {"parts": [{"text": "Tamam."}]}}]})
+
+    ist = IstemciGecici()
+    assert asistan.yanitla("Don için ne yapmalıyım?", istemci=ist) == "Tamam."
+    assert ist.n == 2  # bir kez tekrar denedi
+
+
+def test_yanitla_kalici_hatada_hemen_yukselir(monkeypatch):
+    import httpx
+    monkeypatch.setenv("GEMINI_API_ANAHTARI", "x")
+
+    class Istemci400:
+        def __init__(self): self.n = 0
+        def post(self, *a, **k):
+            self.n += 1
+            raise httpx.HTTPStatusError(
+                "400", request=httpx.Request("POST", "http://x"), response=httpx.Response(400))
+
+    ist = Istemci400()
+    with pytest.raises(httpx.HTTPStatusError):
+        asistan.yanitla("soru", istemci=ist)
+    assert ist.n == 1  # 400'de tekrar denemez
+
+
 # ---- uç nokta ----
 
 def test_uc_kapaliyken_503(monkeypatch):
