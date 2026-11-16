@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select, text
 
-from . import bildirim, canli, db, gunluk, hesap, hesaplama, il_hava, sensor, yetki, zamanlayici
+from . import asistan, bildirim, canli, db, gunluk, hesap, hesaplama, il_hava, sensor, yetki, zamanlayici
 from .model import cikarim, duzeltme
 from .ayar import AYAR, URUN_ADLARI, urun_tablosu
 
@@ -53,6 +53,32 @@ def hava_il(plaka: int):
     if sonuc is None:
         raise HTTPException(503, "hava verisi şu an alınamadı")
     return sonuc
+
+
+class AsistanSor(BaseModel):
+    soru: str = Field(min_length=1, max_length=asistan.SORU_SINIRI)
+
+
+@genel_router.post("/asistan")
+def asistan_sor(g: AsistanSor, istek: Request):
+    """Girişli kullanıcı için tarım asistanı (Gemini). DB gerektirmez; giriş ara katmanda zorunlu
+    (ACIK listesinde değil). Kullanıcı başına 15 dk'da en çok ASISTAN_SINIR soru."""
+    o = hesap.istek_oturumu(istek)                      # giriş kapalıysa 401
+    if not asistan.etkin():
+        raise HTTPException(503, "Asistan şu an kapalı")
+    soru = g.soru.strip()
+    if not soru:
+        raise HTTPException(422, "Soru boş olamaz")
+    anahtar = f"asistan:{o.kullanici_id or o.kimlik}"
+    hesap.sinir(anahtar, int(os.getenv("ASISTAN_SINIR", "20")))   # her soru (başarılı da olsa) sayılır
+    try:
+        yanit = asistan.yanitla(soru)
+    except Exception as hata:                           # noqa: BLE001 — dışarıya ayrıntı sızdırma
+        log.warning("asistan hatası: %s", hata)
+        hesap.hata_say(anahtar)
+        raise HTTPException(502, "Asistana şu an ulaşılamadı. Lütfen biraz sonra deneyin.") from None
+    hesap.hata_say(anahtar)
+    return {"yanit": yanit}
 
 SON_RISK_SQL = text("""
     SELECT DISTINCT ON (sera_id, olay)
@@ -162,6 +188,7 @@ def saglik():
         s.execute(text("SELECT 1"))
     from . import ag
     return {"durum": "tamam", "veritabani": "bagli", "internet": ag.cevrimici(),
+            "asistan": asistan.etkin(),
             "sonraki_calisma": zamanlayici.sonraki_calisma()}
 
 
