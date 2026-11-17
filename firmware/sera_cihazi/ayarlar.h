@@ -11,6 +11,12 @@
 //   ampulün (−) ucu → güç kaynağının (−) ucu. NC ucu boş kalır.
 const int PIN_ISITICI = D0;
 
+// Deneyap Röle modülü (I2C'li, kare Deneyap kartı) kullanılıyorsa 1 yapın: röle diğer modüller gibi I2C zincirine
+// kabloyla takılır, jumper kablo gerekmez; PIN_ISITICI ve ROLE_TETIK_DUSUK kullanılmaz.
+// Kütüphane Yöneticisi: "Deneyap Role". Mavi, pinli (5 V) röle kartı kullanılıyorsa 0 yapın.
+#define ROLE_I2C 1
+const uint8_t ROLE_I2C_ADRES = 0x0C;   // modülün varsayılan adresi
+
 // Bu röle kartlarının çoğu "düşük seviye tetiklemeli"dir: IN ucu GND'ye çekilince röle çeker.
 // donanim_testi "A adımında" tık sesi geldiyse 1, "B adımında" geldiyse 0 yazın.
 #define ROLE_TETIK_DUSUK 1
@@ -31,12 +37,12 @@ const int PIN_ACIL_BUTON = GPKEY;
 // donanim_testi ya da ekrandaki "Toprak ham" satırından okuyun:
 //   KURU : sensör havada, kupkuruyken görünen sayı       ISLAK: sensör suya / ıslak toprağa batıkken görünen sayı
 // İkisi de 0 kaldıkça toprak nemi servise gönderilmez (yanlış "kuru" uyarısı gitmesin), ekranda ham değer görünür.
-const long TOPRAK_KURU_HAM = 0;
-const long TOPRAK_ISLAK_HAM = 0;
+const long TOPRAK_KURU_HAM = 850;
+const long TOPRAK_ISLAK_HAM = 465;
 
 // ---------------------------------------------------------------- zamanlama
 const uint32_t OLCUM_ARALIGI_MS = 2000UL;         // sensör okuma ve ekran yenileme
-const uint32_t GONDERIM_ARALIGI_MS = 15000UL;     // servise gönderme ve komut alma
+const uint32_t GONDERIM_ARALIGI_MS = 10000UL;     // servise gönderme ve komut alma
 const uint32_t SERVIS_ZAMAN_ASIMI_MS = 120000UL;  // servisten bu kadar süre yanıt gelmezse YEREL TERMOSTATA geçilir
 const uint32_t KAYIT_ARALIGI_MS = 60000UL;        // bağlantı yokken hafızaya yazma sıklığı
 const uint32_t TARAMA_ARALIGI_MS = 90000UL;       // sunucu bulunamazsa ağ taramasını yineleme sıklığı

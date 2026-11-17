@@ -83,7 +83,7 @@ void setup() {
     if (!i2cVar(a)) continue;
     bulunan++;
     const char *ad = a == ADRES_SICAKLIK ? "sicaklik-nem (SHT4x)" : a == ADRES_TOPRAK ? "toprak nemi" : a == ADRES_OLED ? "OLED ekran"
-                     : a == ADRES_SAAT ? "gercek zamanli saat" : a == 0x76 ? "barometre (kullanilmiyor)" : "bilinmeyen";
+                     : a == ADRES_SAAT ? "gercek zamanli saat" : a == 0x76 ? "barometre (kullanilmiyor)" : a == 0x0C ? "role (Deneyap I2C)" : "bilinmeyen";
     Serial.printf("  0x%02X  %s\n", a, ad);
   }
   if (!bulunan) Serial.println("  Hicbir parca bulunamadi: I2C kablosu kartin I2C soketine takili mi?");

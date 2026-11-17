@@ -22,6 +22,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <Wire.h>
 #include <Preferences.h>
 #include <ArduinoJson.h>                       // Kütüphane Yöneticisi: "ArduinoJson" (Benoit Blanchon), sürüm 7
@@ -33,6 +34,9 @@
 #include "ayarlar.h"
 #include "gizli.h"                             // gizli.h.ornek dosyasını "gizli.h" adıyla kopyalayıp doldurun
 #include "mantik.h"
+#if ROLE_I2C
+#include <Deneyap_Role.h>                      // "Deneyap Role"
+#endif
 
 // ---------------------------------------------------------------- I2C adresleri
 const uint8_t ADRES_SICAKLIK = 0x44;           // SHT4x (sıcaklık ve nem)
@@ -45,6 +49,10 @@ SHT4x sicaklikSensoru;
 SoilMoisture toprakSensoru;
 OLED ekran;
 RTC saatModulu;
+#if ROLE_I2C
+Relay roleModulu;
+#endif
+bool roleVar = false;           // I2C röle modülü bulundu mu
 Preferences depo;
 static OkumaKuyrugu kuyruk;
 
@@ -112,6 +120,12 @@ bool i2cVar(uint8_t adres) {
 // 5 V ile çalışır ve 3,3 V'luk "HIGH" bazılarında röleyi tam bıraktırmaz; boşta bırakmak her kartta bıraktırır.
 void roleYaz(int pin, bool ac) {
   if (pin < 0) return;
+#if ROLE_I2C
+  if (pin == PIN_ISITICI) {        // ısıtıcı I2C röle modülünde
+    if (roleVar) roleModulu.RelayDrive(ac ? 1 : 0);
+    return;
+  }
+#endif
 #if ROLE_TETIK_DUSUK
   if (ac) {
     digitalWrite(pin, LOW);
@@ -147,6 +161,9 @@ void isiticiUygula() {
     roleYaz(PIN_ISITICI, ac);
     Serial.printf("[isitici] %s%s\n", ac ? "ACIK" : "kapali", yerelModda ? " (yerel termostat)" : "");
   }
+#if ROLE_I2C
+  else if (roleVar) roleModulu.RelayDrive(isiticiAcik ? 1 : 0);   // I2C: durumu her ölçümde yinele
+#endif
 }
 
 void pompaCalistir(int saniye) {
@@ -195,6 +212,11 @@ void sensorleriBaslat() {
   saatVar = i2cVar(ADRES_SAAT) && saatModulu.begin();
   if (saatVar && !saatModulu.deviceStatus()) saatModulu.deviceStart();
   toprakVar = i2cVar(ADRES_TOPRAK) && toprakSensoru.begin(ADRES_TOPRAK);
+#if ROLE_I2C
+  roleVar = i2cVar(ROLE_I2C_ADRES) && roleModulu.begin(ROLE_I2C_ADRES);
+  if (roleVar) roleModulu.RelayDrive(0);       // açılışta röle kapalı
+  Serial.printf("[i2c] role (I2C 0x%02X): %s\n", ROLE_I2C_ADRES, roleVar ? "var" : "YOK - isitici calismaz!");
+#endif
   Serial.printf("[i2c] sicaklik-nem:%s  toprak:%s  ekran:%s  saat:%s\n", sicaklikVar ? "var" : "YOK",
                 toprakVar ? "var" : "YOK", ekranVar ? "var" : "YOK", saatVar ? "var" : "YOK");
 }
@@ -314,7 +336,20 @@ void wifiBaglan(bool bekle) {
 // HTTP isteği. govde verilirse POST (JSON), verilmezse GET. HTTP durum kodunu döndürür (bağlantı hatasında < 0).
 int httpIstek(const char *taban, const char *yol, const String *govde, String *yanit, uint16_t zamanAsimiMs) {
   if (WiFi.status() != WL_CONNECTED || taban[0] == '\0') return -1;
-  WiFiClient istemci;
+  // Bulut sunucu (https://...) için şifreli bağlantı; yerel ağdaki bilgisayar (http://...) için düz bağlantı.
+  bool guvenli = strncmp(taban, "https://", 8) == 0;
+  if (guvenli && zamanAsimiMs < 8000) zamanAsimiMs = 8000;   // TLS el sıkışması kartta 1-3 sn sürer
+  WiFiClient duz;
+  WiFiClientSecure sifreli;
+  if (guvenli) {
+#ifdef SUNUCU_KOK_SERTIFIKA
+    sifreli.setCACert(SUNUCU_KOK_SERTIFIKA);   // gizli.h'de tanımlıysa sunucunun kimliği de doğrulanır
+#else
+    sifreli.setInsecure();                     // bağlantı şifreli, ancak sertifika doğrulanmaz (prototip)
+#endif
+    sifreli.setHandshakeTimeout(zamanAsimiMs / 1000);
+  }
+  WiFiClient &istemci = guvenli ? static_cast<WiFiClient &>(sifreli) : duz;
   HTTPClient http;
   http.setConnectTimeout(zamanAsimiMs);
   http.setTimeout(zamanAsimiMs);
@@ -351,6 +386,10 @@ bool sunucuBul() {
     strcpy(sunucu, aday);
     Serial.printf("[sunucu] gizli.h adresi calisiyor: %s\n", sunucu);
     return true;
+  }
+  if (strncmp(aday, "https://", 8) == 0) {   // bulut adresi verilmiş: yerel bilgisayara/taramaya düşme
+    Serial.printf("[sunucu] bulut sunucusuna ulasilamadi: %s (internet var mi?)\n", aday);
+    return false;
   }
   String kayitli = depo.getString("sunucu", "");
   adresDuzelt(kayitli.c_str(), aday, sizeof aday);
