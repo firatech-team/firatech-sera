@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -230,3 +230,65 @@ def uyari_metni(sera: dict, olay: str, pencere: dict, temsili_esik: bool = False
     if temsili_esik:
         satirlar.append("Not: ürün eşiği uzman teyidi bekliyor.")
     return {"metin": "\n".join(satirlar), "kaynak": "dil_modeli", "denemeler": s["denemeler"]}
+
+
+# ---------------------------------------------------------------- cihaz çevrimdışı bildirimi
+# Okuma göndermeyi kesen (sensörü kapanan / bağlantısı kopan) cihaz için çiftçiye Telegram bilgisi,
+# yeniden veri gelince "aktif" bilgisi. Durum bellekte tutulur; sunucu yeniden başlarsa ilk tarama
+# sessizce mevcut durumu kaydeder (açılışta eski çevrimdışı cihazlar için mesaj yağmuru olmaz).
+_CEVRIMDISI_BILDIRILEN: set[str] = set()
+_cevrimdisi_ilk_tarama = True
+
+
+def cihaz_cevrimdisi_esigi_dk() -> int:
+    """Bir cihaz kaç dakika veri göndermezse 'çevrimdışı' sayılır (CIHAZ_CEVRIMDISI_DK, varsayılan 10)."""
+    try:
+        return max(1, int(os.getenv("CIHAZ_CEVRIMDISI_DK", "10")))
+    except ValueError:
+        return 10
+
+
+def _cihaz_durum_bildir(s, cihaz, kapandi: bool) -> None:
+    from . import db
+    sera = s.get(db.Sera, cihaz.sera_id)
+    if sera is None:
+        return
+    ciftci = sera.ciftci
+    if ciftci is None or not ciftci.telegram_chat_id or not ciftci.bildirim_acik:
+        return
+    if kapandi:
+        metin = (f"⚠️ \"{sera.ad}\" serasının sensöründen {cihaz_cevrimdisi_esigi_dk()} dakikadır veri gelmiyor; "
+                 "bağlantısı kopmuş olabilir. Cihazın elektriğini ve Wi-Fi bağlantısını kontrol edin.")
+    else:
+        metin = f"✅ \"{sera.ad}\" serasının sensörü yeniden veri göndermeye başladı."
+    telegram_gonder(ciftci.telegram_chat_id, metin)
+
+
+def cihaz_cevrimdisi_tara() -> None:
+    """Son CIHAZ_CEVRIMDISI_DK dakikadır veri göndermeyen cihazlar için çiftçiye 'sensör kapandı',
+    yeniden veri gelince 'sensör aktif' bildirir. Yalnızca en az bir kez bağlanmış gerçek cihazları izler."""
+    global _cevrimdisi_ilk_tarama
+    from sqlalchemy import select
+
+    from . import db
+    if not db.veritabani_adresi():
+        return
+    esik = timedelta(minutes=cihaz_cevrimdisi_esigi_dk())
+    simdi = datetime.now(timezone.utc)
+    with db.oturum() as s:
+        for c in s.scalars(select(db.Cihaz).where(db.Cihaz.tur == "cihaz")).all():
+            if c.son_gorulme is None:
+                continue                                   # hiç veri göndermemiş: "kapandı" sayılmaz
+            cevrimdisi = (simdi - c.son_gorulme) > esik
+            bildirilmis = c.cihaz_id in _CEVRIMDISI_BILDIRILEN
+            if _cevrimdisi_ilk_tarama:
+                if cevrimdisi:
+                    _CEVRIMDISI_BILDIRILEN.add(c.cihaz_id)  # açılışta sessizce kaydet
+                continue
+            if cevrimdisi and not bildirilmis:
+                _CEVRIMDISI_BILDIRILEN.add(c.cihaz_id)
+                _cihaz_durum_bildir(s, c, kapandi=True)
+            elif not cevrimdisi and bildirilmis:
+                _CEVRIMDISI_BILDIRILEN.discard(c.cihaz_id)
+                _cihaz_durum_bildir(s, c, kapandi=False)
+    _cevrimdisi_ilk_tarama = False

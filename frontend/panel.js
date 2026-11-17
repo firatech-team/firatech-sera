@@ -17,6 +17,10 @@
     { maxZoom: 19, className: "sokak-katmani", attribution: "Harita &copy; Esri, HERE, Garmin, OpenStreetMap katkıcıları" });
   uydu.addTo(harita);
   L.control.layers({ "Uydu": uydu, "Harita": sokak }, null, { position: "topright" }).addTo(harita);
+  // Kap tam boyutuna geç gelirse (grid yerleşimi, sekme geçişi, pencere boyutu) Leaflet'e yeni boyutu bildir;
+  // yoksa harita tek sıra karo yükleyip gerisi siyah kalır.
+  let haritaRaf;
+  new ResizeObserver(() => { cancelAnimationFrame(haritaRaf); haritaRaf = requestAnimationFrame(() => harita.invalidateSize({ pan: false })); }).observe($("harita"));
   let karoHatasi = 0;
   [uydu, sokak].forEach((k) => {
     k.on("tileerror", () => { if (++karoHatasi >= 4) $("harita").classList.add("harita-cevrimdisi"); });
