@@ -47,6 +47,7 @@ def test_roller_ve_yazma_kurallari(monkeypatch):
         assert yetki.karar("/api/hesapla", "POST", {"r": rol})[0] == 403
         assert yetki.karar("/api/seralar/3", "PATCH", {"r": rol}) is None      # kapsamı uç denetler
         assert yetki.karar("/api/ozet", "GET", {"r": rol}) is None
+        assert yetki.karar("/api/asistan", "POST", {"r": rol}) is None         # tarım asistanı girişliye açık
     assert yetki.karar("/api/seralar/3", "PATCH", {"r": "izleyici"})[0] == 403  # bilinmeyen rol yazamaz
     assert yetki.karar("/api/ozet", "GET", None)[0] == 401
 
