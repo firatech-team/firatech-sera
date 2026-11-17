@@ -3,6 +3,22 @@
 (function () {
   const { $, kacis, derece, saat, gunSaat, gunUzun, pencereCumlesi, seraDurumu, api, jsonGonder, OLAY, DURUM, SIRA } = window.F;
   const durum = { veri: null, ozet: null, ben: null, grafik: null, seraId: null };
+  const URUN_IKON = { domates: "🍅", biber: "🫑", salatalik: "🥒" };
+
+  function ozetSeritCiz(liste) {
+    const uyariSayisi = liste.filter((s) => s.durum === "onlem" || s.durum === "takip").length;
+    const yakin = liste.map((s) => s.pencere).filter(Boolean).sort((a, b) => (a.baslangic < b.baslangic ? -1 : 1))[0];
+    const ilk = liste[0] && liste[0].p;
+    const cipler = [];
+    if (ilk) cipler.push(`<span class="ozet-cip" id="hava-cip">📍 ${kacis(ilk.ilce || "–")}</span>`);
+    cipler.push(`<span class="ozet-cip"><b>${liste.length}</b> sera</span>`);
+    cipler.push(uyariSayisi ? `<span class="ozet-cip vurgu"><b>${uyariSayisi}</b> uyarı</span>` : `<span class="ozet-cip">Risk yok</span>`);
+    if (yakin) cipler.push(`<span class="ozet-cip">En yakın risk: ${gunUzun(yakin.baslangic)} ${saat(yakin.baslangic)}</span>`);
+    $("ozet-serit").innerHTML = cipler.join("");
+    if (ilk) api(`/api/seralar/${ilk.id}/canli`).then((cv) => {
+      if (cv && cv.dis && cv.dis.sicaklik_c != null && $("hava-cip")) $("hava-cip").innerHTML = `📍 ${kacis(ilk.ilce || "")} · ${F.sayi(cv.dis.sicaklik_c)}°`;
+    }).catch(() => {});
+  }
 
   async function yukle() {
     const [veri, ozet] = await Promise.all([api("/api/risk-map?olay=hepsi"), api("/api/ozet")]);
@@ -31,12 +47,15 @@
       $("ozet-kutu").innerHTML = `<div class="uyari-kutu yok"><p class="baslik">Önümüzdeki ${durum.ozet.tahmin_gun} gün</p>
         <p class="ana">Seralarınız için don ya da aşırı sıcak riski görünmüyor.</p></div>`;
     }
+    if (liste.length) ozetSeritCiz(liste); else $("ozet-serit").innerHTML = "";
     $("sera-listesi").innerHTML = liste.map(({ p, durum: d, pencere }) => {
       const ne = d === "veri_yok" ? "Hesaplanıyor" : DURUM[d] + (pencere ? ` · ${gunUzun(pencere.baslangic)} ${saat(pencere.baslangic)}` : "");
       const ic = p.sensor && p.sensor.ic_sicaklik_c != null
         ? `<span class="sag"><span class="sicaklik">${F.sayi(p.sensor.ic_sicaklik_c)}°</span><small>sera içi</small></span>` : "";
-      return `<a class="sera-kart" href="#sera=${p.id}"><span class="nokta ${d}" aria-hidden="true"></span>
-        <span class="orta"><span class="ad">${kacis(p.ad)}</span><span class="alt">${kacis(F.buyuk(p.urun_adi))} · ${ne}</span></span>${ic}</a>`;
+      const ikon = URUN_IKON[p.urun] || "🌱";
+      const rozet = d === "veri_yok" ? "" : `<span class="etiket ${d}">${DURUM[d]}</span>`;
+      return `<a class="sera-kart" href="#sera=${p.id}"><span class="sera-ikon" aria-hidden="true">${ikon}</span>
+        <span class="orta"><span class="ad">${kacis(p.ad)}${rozet}</span><span class="alt">${kacis(F.buyuk(p.urun_adi))} · ${ne}</span></span>${ic}</a>`;
     }).join("");
     telegramKartCiz();
   }

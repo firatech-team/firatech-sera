@@ -21,12 +21,17 @@
 </head>
 <body class="ciftci-govde">
 <main class="ciftci-icerik">
+  <header class="ciftci-marka">
+    <img src="/assets/logo/firatech_ikon.svg" alt="" class="marka-logo">
+    <span class="marka-ad">Fıratech Sera</span>
+  </header>
   <!-- Seralarım -->
   <section data-ekran="seralar" hidden style="display:flex;flex-direction:column;gap:16px">
     <div class="ciftci-ust">
       <div><p class="soluk kucuk" id="bugun"></p><h1>Seralarım</h1></div>
       <button type="button" class="ikon-dugme" id="btn-sera-ekle" aria-label="Sera ekle"><svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
+    <div id="ozet-serit" class="ozet-serit"></div>
     <div id="ozet-kutu"></div>
     <div id="sera-listesi" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="telegram-kart"></div>
@@ -104,10 +109,34 @@
   </form>
 </dialog>
 
+<!-- tarım asistanı sohbet balonu (alt menünün üstünde) -->
+<div id="asistan" class="asistan asistan-alt" hidden>
+  <div class="asistan-pencere" id="asistan-pencere" role="dialog" aria-label="Tarım asistanı" hidden>
+    <div class="asistan-ust">
+      <span class="asistan-baslik"><span class="asistan-nokta"></span>Tarım Asistanı</span>
+      <button type="button" class="ikon-dugme duz" id="asistan-kapat" aria-label="Kapat">
+        <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="asistan-akis" id="asistan-akis" aria-live="polite">
+      <div class="asistan-balon bot">Merhaba! Tarım ve seracılıkla ilgili sorularınızı yanıtlayabilirim. Örneğin "Don riskine karşı ne yapmalıyım?" diye sorabilirsiniz.</div>
+    </div>
+    <form class="asistan-giris" id="asistan-form">
+      <input id="asistan-soru" type="text" autocomplete="off" maxlength="2000" placeholder="Sorunuzu yazın…" required>
+      <button type="submit" class="asistan-gonder" id="asistan-gonder" aria-label="Gönder">
+        <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 8 6 8z"/></svg></button>
+    </form>
+    <p class="asistan-dip">Yapay zeka yanıtları hatalı olabilir; önemli kararlarda uzmana danışın.</p>
+  </div>
+  <button type="button" class="asistan-fab" id="asistan-ac" aria-label="Tarım asistanını aç" aria-expanded="false">
+    <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.2 7.7L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z"/></svg>
+  </button>
+</div>
+
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/chart.umd.js"></script>
 <script src="ortak.js"></script>
 <script src="hesabim.js"></script>
 <script src="ciftci.js"></script>
+<script src="asistan.js"></script>
 </body>
 </html>
