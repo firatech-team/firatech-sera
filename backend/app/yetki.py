@@ -42,7 +42,7 @@ OKUMA_YONTEMLERI = ("GET", "HEAD", "OPTIONS")
 # (hesap.sera_erisimi / ciftci_erisimi): kooperatif yalnızca kendi çiftçilerine, çiftçi yalnızca kendine dokunur.
 KAPSAMLI_YAZMA = (re.compile(r"/api/hesap"), re.compile(r"/api/hesap/sifre"),
                   re.compile(r"/api/register-farmer"), re.compile(r"/api/ciftciler/\d+/seralar"),
-                  re.compile(r"/api/seralar/\d+"))
+                  re.compile(r"/api/seralar/\d+"), re.compile(r"/api/asistan"))
 
 
 def acik_mi() -> bool:
