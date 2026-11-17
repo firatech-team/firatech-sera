@@ -283,6 +283,19 @@ body.secim-modu #harita { cursor: crosshair; }
 .sera-kart .sicaklik { font-size: 18px; font-weight: 600; display: block; }
 .sera-kart .sag small { font-size: 12px; color: var(--soluk); display: block; }
 .sera-kart .nokta { width: 12px; height: 12px; }
+/* çiftçi marka başlığı (sabit üst) */
+.ciftci-marka { position: sticky; top: 0; z-index: 900; display: flex; align-items: center; gap: 8px; margin: -24px -20px 0; padding: 14px 20px 10px; background: var(--zemin); }
+.ciftci-marka .marka-logo { width: 26px; height: 26px; }
+.ciftci-marka .marka-ad { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+/* özet şeridi (durum çipleri) */
+.ozet-serit { display: flex; flex-wrap: wrap; gap: 8px; }
+.ozet-serit:empty { display: none; }
+.ozet-cip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--kart); border: 1px solid var(--kenar); font-size: 13px; font-weight: 500; color: var(--metin); }
+.ozet-cip b { font-weight: 700; }
+.ozet-cip.vurgu { background: var(--onlem-zemin); border-color: var(--onlem-kenar); color: var(--onlem-metin); }
+/* sera kartı ürün ikonu + durum rozeti */
+.sera-kart .sera-ikon { width: 42px; height: 42px; border-radius: 12px; background: var(--kart-2); display: inline-flex; align-items: center; justify-content: center; font-size: 22px; flex: none; }
+.sera-kart .ad .etiket { margin-left: 6px; vertical-align: middle; padding: 1px 8px; font-size: 11px; }
 .ciftci-kutular { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .alt-menu { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; background: var(--kart); border-top: 1px solid var(--kenar);
             display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
@@ -347,6 +360,8 @@ html[data-tema="koyu"] .asistan-balon.ben { color: #08130C; }
   .asistan { right: 14px; bottom: 14px; }
   .asistan-pencere { width: calc(100vw - 28px); height: 70vh; }
 }
+/* Çiftçi panelinde altta sabit menü var; sohbet balonunu onun üstüne al (çakışmasın) */
+.asistan.asistan-alt { bottom: 88px; }
 
 /* ---- il/ilçe hava kutusu (panel genel bakış kartı) ---- */
 #hava-kutusu select { width: 100%; font: inherit; font-size: 14px; font-weight: 600; padding: 9px 12px; border: 1.5px solid var(--kenar-2);
