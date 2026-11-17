@@ -111,29 +111,58 @@
       : `<li class="bos">Henüz uyarı yok. Risk yaklaştığında burada ve Telegram'da görünür.</li>`;
   }
 
-  /* ---------------- sera ekle ---------------- */
-  let ekleHarita = null, ekleIsaret = null, konum = null;
+  /* ---------------- sera ekle (tek nokta ya da dikdörtgen alan) ---------------- */
+  let ekleHarita = null, ekleIsaret = null, konum = null;          // tek nokta (ya da çizilen alanın merkezi)
+  let cizimModu = "nokta", koseIlk = null, alanDikdortgen = null, alanPoligon = null;
   const konumYaz = (lat, lng) => {
     konum = [lat, lng];
     if (ekleIsaret) ekleIsaret.setLatLng(konum); else ekleIsaret = L.marker(konum).addTo(ekleHarita);
     $("konum-yazi").textContent = `Seçilen konum: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
   };
+  const noktaTemizle = () => { konum = null; if (ekleIsaret) { ekleHarita.removeLayer(ekleIsaret); ekleIsaret = null; } };
+  const alaniTemizle = () => {
+    koseIlk = null; alanPoligon = null; konum = null;
+    if (alanDikdortgen) { ekleHarita.removeLayer(alanDikdortgen); alanDikdortgen = null; }
+  };
+  const yaziGuncelle = () => {
+    if (cizimModu === "nokta") { $("konum-yazi").textContent = konum ? `Seçilen konum: ${konum[0].toFixed(5)}, ${konum[1].toFixed(5)}` : "Haritada seranızın üstüne dokunun."; return; }
+    $("konum-yazi").textContent = alanPoligon ? "Alan çizildi. Değiştirmek için yeni köşeler seçin ya da temizleyin."
+      : koseIlk ? "Şimdi karşı köşeye dokunun." : "Tarlanızın bir köşesine, sonra karşı köşesine dokunun.";
+  };
+  const haritaTik = (e) => {
+    const { lat, lng } = e.latlng;
+    if (cizimModu === "nokta") { alaniTemizle(); konumYaz(lat, lng); return; }
+    noktaTemizle();
+    if (!koseIlk) { koseIlk = [lat, lng]; yaziGuncelle(); return; }
+    const sinir = L.latLngBounds(koseIlk, [lat, lng]);
+    if (alanDikdortgen) ekleHarita.removeLayer(alanDikdortgen);
+    alanDikdortgen = L.rectangle(sinir, { color: "#2e7d32", weight: 2, fillOpacity: 0.15 }).addTo(ekleHarita);
+    const g = sinir.getSouthWest(), k = sinir.getNorthEast(), m = sinir.getCenter();
+    alanPoligon = { type: "Polygon", coordinates: [[[g.lng, g.lat], [k.lng, g.lat], [k.lng, k.lat], [g.lng, k.lat], [g.lng, g.lat]]] };
+    konum = [m.lat, m.lng];                                        // merkez konum olarak da gönderilir
+    koseIlk = null; yaziGuncelle();
+  };
+  const moduAyarla = (m) => { cizimModu = m; $("btn-alan-temizle").style.display = m === "alan" ? "" : "none"; yaziGuncelle(); };
+  document.querySelectorAll('input[name="konum-mod"]').forEach((r) => r.addEventListener("change", () => { if (r.checked) moduAyarla(r.value); }));
+  $("btn-alan-temizle").onclick = () => { alaniTemizle(); yaziGuncelle(); };
   $("btn-sera-ekle").onclick = () => {
     const f = $("ekle-formu"); f.reset(); f.querySelector(".hata").textContent = ""; f.querySelector("button[type=submit]").disabled = false;
-    konum = null; $("konum-yazi").textContent = "Konum seçilmedi.";
     $("ekle-modal").showModal();
     if (!ekleHarita) {
       ekleHarita = L.map("ekle-harita").setView([36.356, 30.288], 13);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
         { maxZoom: 19, attribution: "Görüntü &copy; Esri" }).addTo(ekleHarita);
-      ekleHarita.on("click", (e) => konumYaz(e.latlng.lat, e.latlng.lng));
+      ekleHarita.on("click", haritaTik);
     }
-    if (ekleIsaret) { ekleHarita.removeLayer(ekleIsaret); ekleIsaret = null; }
+    noktaTemizle(); alaniTemizle(); moduAyarla("nokta");          // f.reset() radyoyu "nokta"ya aldı
     const ilk = durum.veri.features[0];
     ekleHarita.setView(ilk ? ilk.properties.merkez : [36.356, 30.288], ilk ? 15 : 13);
     setTimeout(() => ekleHarita.invalidateSize(), 50);
   };
   $("btn-konumum").onclick = () => {
+    const nokta = document.querySelector('input[name="konum-mod"][value="nokta"]');
+    if (nokta) { nokta.checked = true; moduAyarla("nokta"); }
+    alaniTemizle();
     if (!navigator.geolocation) { $("konum-yazi").textContent = "Tarayıcınız konum vermiyor; haritada seçin."; return; }
     $("konum-yazi").textContent = "Konum alınıyor…";
     navigator.geolocation.getCurrentPosition((p) => { konumYaz(p.coords.latitude, p.coords.longitude); ekleHarita.setView(konum, 16); },
@@ -144,11 +173,12 @@
     const f = e.target, hata = f.querySelector(".hata"), dugme = f.querySelector("button[type=submit]");
     hata.textContent = "";
     if (!f.ad.value.trim()) return (hata.textContent = "Sera adını yazın.");
-    if (!konum) return (hata.textContent = "Haritada seranızın yerine dokunun ya da konumunuzu kullanın.");
+    if (!konum) return (hata.textContent = cizimModu === "alan" ? "Tarlanızın iki köşesine dokunarak alanı çizin." : "Haritada seranızın yerine dokunun ya da konumunuzu kullanın.");
     dugme.disabled = true;
+    const govde = { ad: f.ad.value.trim(), urun: f.urun.value, enlem: +konum[0].toFixed(6), boylam: +konum[1].toFixed(6) };
+    if (alanPoligon) govde.poligon = alanPoligon;
     try {
-      const v = await jsonGonder(`/api/ciftciler/${durum.ben.ciftci_id}/seralar`, "POST",
-        { ad: f.ad.value.trim(), urun: f.urun.value, enlem: +konum[0].toFixed(6), boylam: +konum[1].toFixed(6) });
+      const v = await jsonGonder(`/api/ciftciler/${durum.ben.ciftci_id}/seralar`, "POST", govde);
       $("ekle-modal").close();
       await yukle(); location.hash = `#sera=${v.sera_id}`; git();
       setTimeout(async () => { await yukle(); git(); }, 3000);     // ilk risk hesabı arka planda biter

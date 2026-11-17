@@ -51,6 +51,9 @@ const uydu = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/W
   maxZoom: 19, attribution: "Görüntü &copy; Esri, Maxar, Earthstar Geographics",
 });
 uydu.addTo(harita);
+// Kap tam boyutuna geç gelirse Leaflet'e yeni boyutu bildir; yoksa harita tek sıra karo yükleyip siyah kalır.
+let haritaRaf;
+new ResizeObserver(() => { cancelAnimationFrame(haritaRaf); haritaRaf = requestAnimationFrame(() => harita.invalidateSize({ pan: false })); }).observe(document.getElementById("harita"));
 /* Karo hataları birikirse (internet yok) altlığı gizle; ilk başarılı karoda geri getir */
 let karoHatasi = 0;
 [uydu, sokak].forEach((k) => {

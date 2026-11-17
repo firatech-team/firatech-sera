@@ -87,10 +87,17 @@
     <label class="alan">Sera adı<input name="ad" maxlength="200" placeholder="ör. Sahil serası" required></label>
     <label class="alan">Ürün<select name="urun"><option value="domates">Domates</option><option value="biber">Biber</option><option value="salatalik">Salatalık</option></select></label>
     <div>
-      <p style="font-size:14px;font-weight:500;margin-bottom:6px">Konum <span class="soluk" style="font-weight:400">· haritada seranızın üstüne dokunun</span></p>
+      <p style="font-size:14px;font-weight:500;margin-bottom:6px">Konum</p>
+      <div style="display:flex;gap:16px;margin-bottom:8px;font-size:14px">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="radio" name="konum-mod" value="nokta" checked> 📍 Tek nokta</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="radio" name="konum-mod" value="alan"> ⬛ Alan (dikdörtgen)</label>
+      </div>
       <div id="ekle-harita" class="harita-mini"></div>
-      <button type="button" class="dugme kucuk" id="btn-konumum" style="margin-top:8px">Bulunduğum konumu kullan</button>
-      <p class="soluk kucuk" id="konum-yazi" style="margin-top:6px">Konum seçilmedi.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button type="button" class="dugme kucuk" id="btn-konumum">Bulunduğum konumu kullan</button>
+        <button type="button" class="dugme kucuk" id="btn-alan-temizle" style="display:none">Alanı temizle</button>
+      </div>
+      <p class="soluk kucuk" id="konum-yazi" style="margin-top:6px">Haritada seranızın üstüne dokunun.</p>
     </div>
     <p class="hata" role="alert"></p>
     <div class="modal-alt"><button type="button" class="dugme" data-kapat>Vazgeç</button><button type="submit" class="dugme birincil">Ekle</button></div>

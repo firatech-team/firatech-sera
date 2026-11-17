@@ -292,3 +292,42 @@ def test_bot_urun_degisince_ozel_ad_korunur_silinince_gunluk_temizlenir(istemci)
     assert not gunlukteki({oto}) and gunlukteki({ozel})
     assert istemci.delete("/api/telegram/kayit", headers=H, params={"chat_id": "901"}).status_code == 200
     assert not gunlukteki({ozel, oto}) and gunlukteki(veli)
+
+
+def test_cihaz_cevrimdisi_telegram_bildirimi(istemci, monkeypatch):
+    """Cihaz veri göndermeyi kesince çiftçiye 'sensör kapandı', yeniden gelince 'aktif' bildirimi gider."""
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from app import bildirim, db
+
+    istemci.post("/api/cihazlar", json={"cihaz_id": "test-cvd", "sera_id": 1})
+    istemci.post("/okumalar", json={"cihaz_id": "test-cvd", "ic_sicaklik_c": 8.0, "toprak_nemi_yuzde": 40})
+    with db.oturum() as s:                                   # seranın çiftçisine Telegram bağla
+        sera = s.get(db.Sera, 1)
+        sera.ciftci.telegram_chat_id, sera.ciftci.bildirim_acik = "999", True
+
+    giden: list[tuple] = []
+    monkeypatch.setattr(bildirim, "telegram_gonder", lambda cid, metin: giden.append((cid, metin)) or "gonderildi")
+    bildirim._CEVRIMDISI_BILDIRILEN.clear()
+    bildirim._cevrimdisi_ilk_tarama = True
+
+    def son_gorulme_ayarla(dk_once):
+        with db.oturum() as s:
+            c = s.scalars(select(db.Cihaz).where(db.Cihaz.cihaz_id == "test-cvd")).first()
+            c.son_gorulme = datetime.now(timezone.utc) - timedelta(minutes=dk_once)
+
+    bildirim.cihaz_cevrimdisi_tara()                         # 1) taze cihaz + ilk tarama → sessiz
+    assert giden == []
+
+    son_gorulme_ayarla(20)                                   # 2) çevrimdışı → "kapandı"
+    bildirim.cihaz_cevrimdisi_tara()
+    assert len(giden) == 1 and giden[0][0] == "999" and "veri gelmiyor" in giden[0][1]
+
+    son_gorulme_ayarla(0)                                    # 3) tekrar çevrimiçi → "aktif"
+    bildirim.cihaz_cevrimdisi_tara()
+    assert len(giden) == 2 and "yeniden" in giden[1][1]
+
+    bildirim._CEVRIMDISI_BILDIRILEN.clear()                  # durumu testler arası sızdırma
+    bildirim._cevrimdisi_ilk_tarama = True

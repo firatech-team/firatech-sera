@@ -57,6 +57,14 @@ def _simulasyon_baslangic():
         log.exception("Sensör simülasyonu başlatılamadı")
 
 
+def _cihaz_cevrimdisi():
+    try:
+        from . import bildirim
+        bildirim.cihaz_cevrimdisi_tara()
+    except Exception:
+        log.exception("Cihaz çevrimdışı taraması başarısız")
+
+
 def baslat() -> BackgroundScheduler:
     """ZAMANLAYICI_DAKIKA (varsayılan 0 → her saatin 0. dakikası) ile cron işi kurar."""
     global _zamanlayici
@@ -73,6 +81,7 @@ def baslat() -> BackgroundScheduler:
     else:
         z.add_job(_is, id="acilis_risk")  # açılışta hemen bir kez
     z.add_job(_temizlik, "cron", hour=3, minute=41, id="gunluk_temizlik", max_instances=1, coalesce=True)
+    z.add_job(_cihaz_cevrimdisi, "interval", minutes=2, id="cihaz_cevrimdisi", max_instances=1, coalesce=True)
     from .ayar import AYAR
     if AYAR.get("veri", {}).get("haftalik_guncelleme", False):
         z.add_job(_haftalik, "cron", day_of_week="mon", hour=3, minute=17, id="haftalik_guncelleme",
